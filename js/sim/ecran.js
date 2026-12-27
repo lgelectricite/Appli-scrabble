@@ -188,7 +188,8 @@
         film.addEventListener('ended', tiens);                        /* page figée deux secondes au mauvais moment : il est allé au bout, on le relance. Jamais « loop » : Safari ne retient pas l'écran pour un film en boucle */
         ou.insertBefore(film, ou.firstChild);
       }
-      if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
+      /* il a une piste son : en partant, il met en pause la musique du menu. On la relance ; elle, ne l'arrête pas */
+      if (film.paused) { try { var p = film.play(); if (p && p.then) p.then(function () { if (GG.sfx) GG.sfx.unlock(); }).catch(function () {}); } catch (x) {} }
     }
     function rends() { if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; } }
     function tiens() {

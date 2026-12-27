@@ -24,7 +24,11 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_4 like Mac OS X) AppleWebK
       window.__allume = window.__demandes = 0; const tenus = []; window.__lache = () => tenus.splice(0).forEach(w => w.release());
       Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { window.__demandes++; if (window.__doigt && performance.now() - doigt > 5000) return Promise.reject(new DOMException('Sans un doigt, non', 'NotAllowedError')); return new Promise(f => setTimeout(() => {
         let tenu = true, dit = null; const w = { addEventListener(n, g) { dit = g; }, release() { if (tenu) { tenu = false; window.__allume--; if (dit) dit(); } return Promise.resolve(); } }; window.__allume++; tenus.push(w); f(w); }, 40)); } } });
-      if (vieux) { Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }); Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'iPhone' }); }
+      if (vieux) { Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }); Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'iPhone' });
+        /* iOS : un film qui a du son ne part que pendant le geste lui-même, pas après une réponse du réseau ; une fois parti, il a le droit de repartir */
+        let geste = false; ['pointerup', 'touchend', 'click'].forEach(n => addEventListener(n, e => { if (e.isTrusted) { geste = true; setTimeout(() => { geste = false; }, 0); } }, true));
+        const joue = HTMLMediaElement.prototype.play, permis = new WeakSet(); window.__refuses = 0;
+        HTMLMediaElement.prototype.play = function () { if (this.tagName === 'VIDEO' && !permis.has(this)) { if (!geste) { window.__refuses++; return Promise.reject(new DOMException('Sans un geste, non', 'NotAllowedError')); } permis.add(this); } return joue.call(this); }; }
       localStorage.setItem('gg-bienvenue-vu', 'true');
       localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 1, reglages: { qualite: 'eco', commande: 'doigt' } }));
       localStorage.setItem('gg-voiture', JSON.stringify({ m: {}, reglages: { qualite: 'eco', commande: 'doigt' } }));
@@ -96,6 +100,22 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_4 like Mac OS X) AppleWebK
     check('le petit film muet tourne pendant le téléchargement, sans verrou', await T.film(true) && (await T.combien())[1] === 0 && await p.evaluate(() => { const f = document.querySelector('video[title="Écran allumé"]'), b = f.getBoundingClientRect(); return b.width <= 2 && b.height <= 2 && f.getAttribute('aria-hidden') === 'true' && !f.loop && document.documentElement.scrollWidth <= innerWidth; }), await T.combien());
     T.laisse(); await JEUX.avion.pret(p); await fini(T);
     check('… et s’arrête avec lui', await T.film(false)); await T.ctx.close(); }
+  { /* ce film a une piste son : en partant, il met en pause les autres lecteurs de la page (WebKit). La musique du menu s’arrêtait là, et ne revenait qu’en changeant d’écran */
+    const T = await telephone(true), p = T.p, son = Buffer.alloc(44 + 16000 * 30); son.write('RIFF', 0); son.writeUInt32LE(36 + 16000 * 30, 4); son.write('WAVEfmt ', 8); son.writeUInt32LE(16, 16); son.writeUInt16LE(1, 20); son.writeUInt16LE(1, 22); son.writeUInt32LE(8000, 24); son.writeUInt32LE(16000, 28); son.writeUInt16LE(2, 32); son.writeUInt16LE(16, 34); son.write('data', 36); son.writeUInt32LE(16000 * 30, 40);
+    await T.ctx.addInitScript(() => { const joue = HTMLMediaElement.prototype.play, lecteurs = new Set(), A = window.Audio; window.Audio = function (u) { const a = u ? new A(u) : new A(); lecteurs.add(a); return a; }; window.__coupes = 0;
+      HTMLMediaElement.prototype.play = function () { if (this.tagName === 'VIDEO' && !this.muted) lecteurs.forEach(a => { if (!a.paused) { a.pause(); window.__coupes++; } }); return joue.call(this); }; });
+    await T.ctx.route(/\/audio\/musique\/[a-z-]+\.m4a$/, r => r.fulfill({ status: 200, contentType: 'audio/wav', body: son }));
+    const musique = oui => p.waitForFunction(oui => GG.musique.etat().lecture === oui, oui, { timeout: 15000 }).then(() => true, () => false);
+    await p.reload(); await p.waitForSelector('#catalog .game-tile'); await p.click('.game-tile[data-g="avion"]'); const avant = await musique(true);
+    await p.click('.az-hero [data-a="partir"]'); await p.click('[data-a="telecharger"]'); await enRoute(T); const film = await T.film(true), coupes = await p.evaluate(() => window.__coupes), pendant = await musique(true); await attends(1500);
+    check('le film part : la musique du menu, qu’il coupe, revient aussitôt, et lui tourne toujours', avant && film && coupes > 0 && pendant && await p.evaluate(() => GG.musique.etat().lecture) && await T.film(true), [avant, film, coupes, pendant]);
+    T.laisse(); await JEUX.avion.pret(p); await fini(T); await T.film(false); check('… et elle joue encore quand il s’arrête', await musique(true)); await T.ctx.close(); }
+  { /* la grande touche de Crampons pèse d’abord ce qui manque : la réponse venue, le geste était passé, et l’écran s’éteignait au milieu du téléchargement */
+    const T = await telephone(true), p = T.p;
+    await p.click('.game-tile[data-g="quad"]'); await p.waitForFunction(() => /Mo à télécharger/.test((document.querySelector('.qd-affiche .qd-poids-go') || {}).textContent || '') && GG.sim.ecran && GG.sim.ecran.tenir);
+    await p.click('.qd-affiche .qd-go'); await enRoute(T); await p.waitForSelector('.qd-prep.roule'); await attends(1500); const film = await p.evaluate(() => { const f = document.querySelector('video[title="Écran allumé"]'); return [!!f && !f.paused, GG.sim.charge.occupe(), window.__refuses]; });
+    check('Crampons, un seul toucher sur l’affiche : le film part avec lui, et tourne pendant tout le téléchargement', film.join() === 'true,true,0', film);
+    T.laisse(); await T.ctx.close(); }
 
   await browser.close();
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nÉcran allumé : tout est bon.');

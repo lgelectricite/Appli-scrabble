@@ -323,7 +323,7 @@
     t = propre(t, 200);
     if (/^Reconnexion/.test(t)) return S && S.ouvert ? 'Le réseau s’est coupé\u00a0: on se reconnecte…' : S && S.reprise ? 'Elle ne répond pas encore\u00a0: on insiste…' : 'Le réseau se fait attendre\u00a0: on insiste…';
     if (/^Connexion au serveur perdue/.test(t)) return 'Le réseau n’est pas revenu. Si la sortie dure encore, vous pouvez la reprendre.';
-    if (/^Impossible/.test(t) && S && S.reprise) return 'La sortie ne répond plus. Elle est peut-être fermée.';
+    if (/^(Impossible|Aucune partie)/.test(t) && S && S.reprise) return 'La sortie ne répond plus. Elle est peut-être fermée.';
     if (/serveur/.test(t)) return 'Le réseau ne répond pas. Vérifiez votre connexion Internet, puis réessayez.';
     if (/^Aucune partie sur ce code/.test(t)) return 'Aucune sortie sur ce code. Vérifiez-le auprès ' + (S && S.de ? de(S.de) : 'de la personne qui vous invite') + '\u00a0: il ne sert plus une fois la sortie fermée.';
     return t.replace(/\bpartie\b/g, 'sortie').replace(/L’hôte|Votre guide/g, n).replace(/l’hôte/g, n === 'Votre guide' ? 'votre guide' : n);

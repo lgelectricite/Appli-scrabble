@@ -207,6 +207,11 @@ Exigences :
 - L'hôte de retour attend les bonjours ; à qui se tait, il demande `{t:'qui'}`
   au bout de 1,2 s, et l'invité redit `hello`. Seul un `hello` fait reconnaître
   un siège : un coup joué ne dit pas de qui il vient.
+- Une place gardée dont l'hôte n'est plus là : le relais répond « inconnu ».
+  L'invité attend quand même (l'hôte peut rouvrir son code), l'écran dit « L’hôte
+  n’est pas là… », et au bout de la patience « Aucune partie sur ce code » ou, en
+  pleine partie, « L’hôte a quitté la partie. » : jamais « vérifiez Internet ».
+  `onErreur(texte, definitif, 'inconnu')` fait alors oublier la place (`gg-siege`).
 - La même partie ouverte deux fois sur un appareil : le relais ferme la plus
   ancienne connexion (code 4005). Trois fois en une minute sans qu'on ait
   regardé la page, et elle s'arrête (« continue sur un autre écran »).
@@ -244,6 +249,15 @@ Exigences :
   la partie de cette page, reconnue à sa marque `p`). Une seule partie par
   jeu à jetons (`cashout`) ou à étapes (`enPlan`) : la plus récente chasse
   l'autre. Test : `tests/browser/test_parties.js`.
+- Une table à jetons que l'on ne reprendra plus (oubliée, chassée, trop
+  vieille) se règle comme si l'on s'en levait : `regleTable` appelle `cashout`,
+  toujours **après** avoir retiré la partie de la liste. `cashout` doit donc
+  pouvoir être rappelé sans rien rendre deux fois, et ne toucher qu'à **sa**
+  table : au poker la marque `gg-poker-open`, au blackjack un compte par table
+  dans `gg-bj-compte`.
+- Un jeu qui a besoin du dictionnaire passe par `dicoIci(besoin, deja)` : au bout
+  de 0,7 s on dit qu'il se charge, et si l'on est parti ailleurs entre-temps,
+  la réponse est « non » et rien ne s'ouvre par-dessus.
 - `bilan(state)` → `{id, issue: 'gagne'|'perdu'}` : pour les jeux sans fin,
   chaque étape terminée compte une fois dans les statistiques du profil.
 - Écran de fin : « 👀 Voir le jeu » laisse admirer le plateau final.

@@ -326,12 +326,17 @@
     return GG.carteStd(c, o);
   }
 
-  function lireJournal() {
-    try { return JSON.parse(localStorage.getItem(JOURNAL) || 'null'); } catch (e) { return null; }
+  /* Un compte par table, la dernière d'abord : une main laissée en plan (js/app.js, les parties gardées) garde le sien pendant que l'on
+     joue ailleurs. (Une seule table, un seul objet : c'était le format d'avant.) */
+  function lireJournaux() {
+    try { return [].concat(JSON.parse(localStorage.getItem(JOURNAL) || '[]')).filter(function (j) { return j && j.id; }); } catch (e) { return []; }
   }
-  function ecrireJournal(j) {
+  function lireJournal(id) { return lireJournaux().filter(function (j) { return j.id === id; })[0] || null; }
+  function ecrireJournal(id, j) {
+    var l = lireJournaux().filter(function (x) { return x.id !== id; });
+    if (j) l.unshift(j);
     try {
-      if (j) localStorage.setItem(JOURNAL, JSON.stringify(j));
+      if (l.length) localStorage.setItem(JOURNAL, JSON.stringify(l.slice(0, 6)));
       else localStorage.removeItem(JOURNAL);
     } catch (e) {}
   }
@@ -350,8 +355,8 @@
     if (!GG.wallet || !s || !s.players || !s.players[me]) return null;
     var p = s.players[me];
     var id = idTable(s) + ':' + me;
-    var j = lireJournal();
-    if (!j || j.id !== id) {
+    var j = lireJournal(id);
+    if (!j) {
       // première fois à cette table (ou retour après l'avoir quittée) : on
       // repart de l'état, en facturant les mises encore en jeu
       j = { id: id, e: (p.engage || 0) - enJeu(s, p), r: p.retour || 0 };
@@ -362,7 +367,7 @@
     if (dr > 0) GG.wallet.add(dr);
     else if (dr < 0) GG.wallet.retire(-dr);
     j.e = p.engage || 0; j.r = p.retour || 0;
-    ecrireJournal(j);
+    ecrireJournal(id, j);
     return j;
   }
 
@@ -521,7 +526,7 @@
         // mise posée, cartes pas distribuées : elle revient
         GG.wallet.add(q.bet);
       }
-      ecrireJournal(null);
+      ecrireJournal(idTable(s) + ':' + me, null);
     },
 
     apply: function (state, player, action) {

@@ -261,6 +261,7 @@ function familles(src, nomVar) {
     await p.evaluate(() => { GG.musique.ambiance('silence'); GG.sfx.partager(true, true); }); await pause(1500); const taite = !(await etat(p)).lecture;
     await p.evaluate(() => { GG.sfx.partager(false); GG.musique.ambiance('avion'); }); await pause(2500);
     check('une partie 3D se ferme : la musique du menu revient, et reste', jouait && taite && (await etat(p)).lecture, [jouait, taite, await etat(p)]);
+    await p.evaluate(() => { GG.reglages.set('musique', false); setTimeout(() => GG.reglages.set('musique', true), 150); }); await pause(2500); check('coupée puis remise aussitôt : elle joue', (await etat(p)).lecture, await etat(p));
     await p.evaluate(() => GG.reglages.set('musique', false)); await pause(700); check('… et la couper l’arrête toujours', !(await etat(p)).lecture, await etat(p)); await p.evaluate(() => GG.reglages.set('musique', true));
 
     /* sur un iPhone en silencieux, les bruitages ne s'entendent que si un lecteur <audio> a joué : le premier geste les prépare aussi quand la musique est coupée */

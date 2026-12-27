@@ -2847,7 +2847,7 @@
     function demanderPhoto(tu) {
       if (tu.attente || !o.image || tu.essais > 3 && heure() < tu.quand) return;
       tu.attente = true; decodages++; var gen = tu.generation || 0;
-      Promise.resolve().then(function () { return o.image('sol/' + tu.nom + '.webp'); }).then(function (img) { decodages--; tu.attente = false; if (mort || (tu.generation || 0) !== gen || tu.couche < 0) { if (img.close) img.close(); return; } envois.push({ tu: tu, img: img, gen: gen }); }, function () { decodages--; tu.attente = false; tu.essais++; tu.quand = heure() + 20000; });
+      Promise.resolve().then(function () { return o.image('sol/' + tu.nom + '.webp'); }).then(function (img) { decodages--; tu.attente = false; if (mort || (tu.generation || 0) !== gen || tu.couche < 0) { if (img.close) img.close(); return; } envois.push({ tu: tu, img: img, gen: gen }); }, function (e) { decodages--; tu.attente = false; tu.essais++; tu.quand = heure() + (e && /^(change|abime|absent)$/.test(e.code) ? 1e9 : 20000); }); // arrivée, mais mauvaise : une autre fois ne ferait pas mieux
     }
     function envoyerPhoto() {                                      // un étage par image : jamais plus de deux ou trois millisecondes d’un coup
       var e = envois[0], tu = e.tu, l = e.etage || 0, c = 520, m, d, src = e.img, bon = tu.couche >= 0 && (tu.generation || 0) === e.gen;

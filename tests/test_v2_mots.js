@@ -261,6 +261,23 @@ if (partie('motus')) {
     check('partage : grille en émojis, sans aucune lettre du mot', /🟩/.test(txt) && txt.indexOf(g.secret) === -1 &&
       /\d\/6/.test(txt), txt);
   }
+  // une partie gardée se reprend des jours plus tard : elle ne compte pas deux fois, et le défi d’hier n’efface pas celui d’aujourd’hui
+  {
+    const vrai = global.localStorage; global.localStorage = fauxStockage();
+    const lu = k => JSON.parse(global.localStorage.getItem(k) || 'null'), stats = () => lu('gg-motus-stats');
+    const mot = (mode, jour, ts) => ({ mode, jour, roundTs: ts, round: 1, length: 5, foundBy: 0, tries: [{ marks: [2, 2, 2, 2, 2] }] });
+    ['2026-09-26', '2026-09-27', '2026-09-28'].forEach((j, i) => motus._enregistre(mot('jour', j, 100 + i)));
+    const trois = stats().jour.serie;
+    motus._enregistre(mot('jour', '2026-09-27', 101));                          // le même, repris fini
+    motus._enregistre(mot('jour', '2026-09-27', 555));                          // commencé hier, terminé aujourd’hui, après l’autre
+    check('défi d’hier terminé après celui d’aujourd’hui : la série tient, et le résultat du jour reste',
+      trois === 3 && stats().jour.serie === 3 && stats().jour.j === 3 && stats().jour.dernier === '2026-09-28' && lu('gg-motus-jour').date === '2026-09-28', stats().jour);
+    motus._enregistre(mot('classique', '', 700)); motus._enregistre(mot('classique', '', 701));
+    check('un mot fini, repris après un autre : compté une seule fois', motus._enregistre(mot('classique', '', 700)) === false && stats().classique.j === 2, stats().classique);
+    global.localStorage.setItem('gg-motus-enreg', JSON.stringify('900:1'));     // écrit par une version d’avant : le dernier mot, seul
+    check('… même si c’est la version d’avant qui l’avait compté', motus._enregistre(mot('classique', '', 900)) === false);
+    global.localStorage = vrai;
+  }
   // gagnants() en série et à plusieurs
   {
     const g = motus.create(['A', 'B'], ctx);

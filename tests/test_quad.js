@@ -352,6 +352,11 @@ check('un téléphone plein roule quand même, et le menu ne promet rien de faux
   check('garder le reste du jeu : proposé après la première sortie, son poids dit, un refus retenu', propose(gl(() => {})) && /Garder aussi Saint-Barnabé et l’Estéron \? 7,0 Mo à télécharger, une seule fois, machines comprises/.test(clair(gl(() => {}))) && !propose(gl(x => { x.sorties = 0; })) && !propose(gl(x => { x.vus['suite-non'] = 1; })) && !propose(gl(x => { x.vus['suite-oui'] = 1; })) && !propose(avecPlein(() => gl(() => {}))), clair(gl(() => {})).slice(0, 900));
   check('… et jamais à côté d’un premier téléchargement : une seule demande à la fois', !propose(g(() => {})) && /En route 1\d Mo à télécharger/.test(mots('riche missions pesé')), mots('riche missions pesé').slice(0, 400));
   reseau(false); const horsL = gl(() => {}); reseau(true, { type: 'wifi', effectiveType: '4g' }); const libreL = gl(() => {}); reseau(true);
+  { // une version neuve en ligne, celle d’avant entière : hors ligne aussi, on joue ; le menu disait « il manque »
+    const pese = o => { const cartes = {}; Object.keys(w.cartes).forEach(c => { cartes[c] = Object.assign({ octets: 3e6, manquants: 4e5 }, o); }); return Object.assign({}, w, { base: 0, communs: { octets: 4e6, manquants: 0 }, cartes: cartes, machines: {} }); };
+    const dit = o => { const h = g(() => {}, { w: pese(o) }); return [/class="qd-poids-go">([^<]*)</.exec(h)[1], /class="qd-poids">([^<]*)</.exec(h)[1]].join(' / ').replace(/[\u00a0\s]+/g, ' '); };
+    reseau(false); const l = [dit({ avant: true }), dit({})]; reseau(true); l.push(dit({ avant: true }));
+    check('hors ligne avec la version d’avant : on peut jouer, et c’est ce qui est dit', l[0] === 'Jouable sans Internet / La version d’avant est toujours là.' && /^Hors ligne : il manque 0,4 Mo \/ Le terrain se télécharge avec Internet/.test(l[1]) && l[2] === 'Mise à jour : 0,4 Mo / La version d’avant est toujours là, si vous préférez.', l); }
   check('… jamais hors ligne, ni quand le téléphone se dit sur une connexion sans compteur : là, il se sert seul', !propose(horsL) && !propose(libreL) && /Hors ligne : il manque/.test(nu(horsL).replace(/[\u00a0\s]+/g, ' ')));
   mod._D.w = null;
 }
@@ -923,6 +928,8 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
     const E = GG.sim.ecran, dits = []; GG.sim.ecran = { tenir: (n, oui) => dits.push(n + ' ' + oui) }; publie(); await neuf(); QC.oublier();
     const p1 = await part('barnabe'); await attends(30); const depart = dits.splice(0).join(); await QC.suite({ accord: true }).then(null, () => 0); await attends(30); const fond = dits.splice(0).join(); await rouvre(); B.boites = {}; await QC.suite({ force: true }).then(null, () => 0); await attends(30); const garder = dits.splice(0).join();
     check('un terrain que l’on attend, ou « Tout garder », tient l’écran allumé ; la suite, en fond, laisse le téléphone s’éteindre', !!p1 && depart === 'decor true,decor false' && fond === '' && garder === 'decor true,decor false', [depart, fond, garder]);
+    await neuf(); await part('barnabe', { suite: true, accord: true }); await attends(10); dits.length = 0; await jusqua(async () => (await QC.poids()).manquants === 0); await attends(30);
+    check('… même quand elle part toute seule, vingt secondes après une sortie', (await QC.poids()).manquants === 0 && !dits.length, dits);
     if (E) GG.sim.ecran = E; else delete GG.sim.ecran; publie(); await neuf(); }
   { // plus de place : le décor reste en mémoire le temps de la séance, et le menu ne redemande pas dix millions d’octets
     const outils = GG.sim.outils; GG.sim.outils = { lirePaquet: () => ({}) }; global.THREE = {};

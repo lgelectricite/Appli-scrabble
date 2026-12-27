@@ -1073,7 +1073,7 @@
   function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
     var e = enjeu(), q = reste(e[0], e[1]);
     if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent avec Internet' + uneFois() + '.' : '';
-    if (q.n) return horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : ensuite();
+    if (q.n) return q.avant ? 'La version d’avant est toujours là' + (horsLigne() ? '.' : ', si vous préférez.') : horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : ensuite();
     return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone ne peut pas garder le terrain.' : 'Tout est sur ce téléphone' + (D.w.base + D.w.reste ? ' pour cette sortie' : '') + '\u00a0: jouable sans Internet.';
   }
 
@@ -1134,7 +1134,7 @@
   function poidsGo() {
     var e = enjeu(), q = reste(e[0], e[1]), h = fin('apres', e[0], e[1]);      // h : la haute finesse qui suivra, si le joueur l’a voulue
     if (q.n <= 0 || q.avant && D.avant) return (V.sinon || '') + (h ? (V.sinon ? ' · ' : '') + 'puis ' + mo(h) + ' en fond' : '');
-    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : (q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger') + (h ? ', puis ' + mo(h) + ' en fond' : q.avant ? '' : uneFois());
+    return horsLigne() ? (q.avant ? 'Jouable sans Internet' : 'Hors ligne\u00a0: il manque ' + mo(q.n)) : (q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger') + (h ? ', puis ' + mo(h) + ' en fond' : q.avant ? '' : uneFois());
   }
   function sousGo(sinon) { V.sinon = sinon || ''; return '<span class="qd-poids-go">' + poidsGo() + '</span>'; }
   function blocAide() {
@@ -1582,7 +1582,7 @@
     V.cible = c; V.erreur = '';
     D.attend = c;
     fige(true);
-    peser(c.carte, c.vehicules).then(function (w) {
+    GG.sim.charge.tenir(peser(c.carte, c.vehicules)).then(function (w) { // l’écran se garde dès ce geste : un vieil iPhone n’accepte qu’un doigt posé à l’instant
       var lente = GG.sim.charge.connexionLente();
       if (w.manquants > 0 && horsLigne()) { D.w = D.w || w; throw erreurDe('hors-ligne'); } // rien à proposer : autant le dire ici
       if (!attendu(c)) return;

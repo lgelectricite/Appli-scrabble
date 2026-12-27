@@ -1269,9 +1269,10 @@
     if (!mus.pret) return;
     mus.demande = '';
     mus.lecteurs.forEach(function (l) {
+      l.piste = ''; // il s'éteint : remise aussitôt, la musique repart, sur l'autre lecteur
       rampe(l.g.gain, 0, fondu);
       setTimeout(function () {
-        if (mus.piste && lecteurActif() === l) return; // relancée entre-temps, sur ce lecteur : au retour d'une partie 3D, l'arrêt et la reprise se suivent
+        if (l.piste) return; // un morceau l'a repris entre-temps : au retour d'une partie 3D, l'arrêt et la reprise se suivent
         try { l.el.pause(); } catch (e) {}
       }, fondu * 1000 + 120);
     });

@@ -578,7 +578,7 @@
       });
     }
     return essaie(true).then(function (p) {
-      if (o.suite !== false) memoire.minuteur = setTimeout(function () { compte(suite({ accord: o.accord })).catch(function () {}); }, DELAIS.suite);
+      if (o.suite !== false) memoire.minuteur = setTimeout(function () { compte(suite({ accord: o.accord }), true).catch(function () {}); }, DELAIS.suite);
       return p;
     });
   }

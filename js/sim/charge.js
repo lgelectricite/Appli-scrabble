@@ -247,14 +247,20 @@
     }
     return tente();
   }
-  /* le contenu d'un fichier : téléphone d'abord, réseau sinon (et on le garde) */
+  /* le contenu d'un fichier : téléphone d'abord, réseau sinon (et on le garde). Un fichier rangé abîmé n'a plus sa taille, ou ne vient plus du tout : un neuf
+     prend sa place, si le réseau peut le rendre ; sinon il sert tel quel, et chacun s'en arrange */
   function contenu(f, signal, surOctets, douce, plus) {
-    surOctets = surOctets || function () {};
     if (memoire.enCours[f.url]) return memoire.enCours[f.url];
-    var p = ouvreCache().then(function (c) { return c ? c.match(f.url) : null; }).then(function (r) {
-      if (r) return r.blob().catch(function () { return new Blob([]); });      /* son contenu ne vient plus : vide, donc abîmé, et traité comme tel */
-      return insiste(f, signal, surOctets, douce, plus).then(function (b) {
+    function neuf(dit) {
+      return insiste(f, signal, dit || function () {}, douce, plus).then(function (b) {
         return ranger(f.url, b).then(function () { return b; });
+      });
+    }
+    var p = ouvreCache().then(function (c) { return c ? c.match(f.url) : null; }).then(function (r) {
+      if (!r) return neuf(surOctets);
+      return r.blob().catch(function () { return new Blob([]); }).then(function (b) {
+        if (b.size === f.octets) return b;
+        return (memoire.sourd ? Promise.resolve(false) : repond()).then(function (oui) { return oui ? neuf() : b; }).then(null, function (e) { if (e && e.code === 'annule') throw e; return b; });
       });
     });
     memoire.enCours[f.url] = p;
@@ -359,9 +365,8 @@
     return obtientPostes().then(function (t) {
       var f = listePostes(t).filter(function (x) { return x.chemin === 'cockpits/' + fichier; })[0];
       if (!f) throw erreur('absent', 'Poste de pilotage absent\u00a0: ' + fichier);
-      return contenu(f, null, null, false).then(function (b) { // abîmé : un neuf prendra sa place, comme pour une photo du décor
-        if (genre === 'bin') { if (b.size !== f.octets) reprend(f); return tampon(b); }
-        return bitmap(b).catch(function (e) { reprend(f); throw e; });
+      return contenu(f, null, null, false).then(function (b) { // une image illisible : une neuve prendra sa place, comme pour une photo du décor
+        return genre === 'bin' ? tampon(b) : bitmap(b).catch(function (e) { reprend(f); throw e; });
       });
     });
   }
@@ -761,7 +766,8 @@
   var charge = {
     coherent: true, // ce chargeur ne marie pas deux versions de l'appli (avion-jeu.js le demande)
     base: '',
-    jeu: jeu, occupe: function () { return enCharge > 0; }, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
+    jeu: jeu, occupe: function () { return enCharge > 0; }, poids: poids, pret: pret, hdAuto: hdAuto,
+    hd: function (o) { return o && o.force ? tenir(hd(o)) : hd(o); }, // « Tout garder » : on l'attend, l'écran reste allumé
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
     garder: garder, tenir: tenir, eclaire: eclaire, messageDe: messageDe, ceder: ceder,

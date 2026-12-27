@@ -103,6 +103,11 @@ Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise 
 Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
 survit aux mises à jour de l’appli.
 
+**Un fichier rangé abîmé** (vide, coupé, illisible) ne doit ni bloquer un jeu ni se perdre hors ligne. À la lecture, sa taille est comparée à celle de la
+table ; si elle ne va pas, on demande au réseau s’il répond vraiment (`charge._repond()` : une page de connexion d’hôtel ne compte pas), et seulement alors
+un fichier neuf prend sa place. Sans réseau, celui que l’on a sert tel quel : le jeu a presque toujours un repli. Même règle dans `voiture-charge.js`,
+`quad-charge.js` et `europe.js`. Une photo du sol qui arrive mauvaise après quatre essais n’est plus redemandée : le forfait du joueur n’est pas à nous.
+
 **Une nouvelle version pendant qu’on est dans le menu.** L’appli se met à jour en arrière-plan : le menu ouvert est alors l’ancien, et les scripts chargés
 au moment de décoller seraient les nouveaux. `charge.js` ne les marie pas : `GG.versionNeuve` le lui dit, et `GG.recharger(id)` (js/app.js) recharge la page,
 qui revient au même endroit avec « Nouvelle version installée ». Chaque jeu 3D doit donc offrir `mod.avantRecharge()` (noter où l’on en est dans
@@ -172,7 +177,9 @@ Verrou d’écran allumé (`wakeLock`) pendant la partie seulement : rendu en pa
 en quittant, jamais demandé deux fois à la fois. Hors d’une partie aussi, le temps d’un téléchargement que l’on attend ou d’un salon : tout passe par
 `GG.sim.charge.eclaire(nom, bool)`, qui va chercher `ecran.js` s’il n’est pas là (`tenir(promesse)` et `jeu()` le font d’eux-mêmes ; `tenir(promesse, true)`
 pour ce que personne n’attend). Ne jamais appeler `navigator.wakeLock` ailleurs : l’iPhone d’avant iOS 18.4, appli posée sur l’écran d’accueil, l’accorde sans
-rien tenir, et c’est `ecran.js` qui a le petit film. Essai : `tests/browser/test_veille.js`. Pause automatique quand l’appli passe en arrière-plan, encoches
+rien tenir, et c’est `ecran.js` qui a le petit film. Ce film a une piste son : en partant il met en pause la musique du menu (règle de WebKit), que
+`GG.sfx.unlock()` relance ; et il ne part que d’un geste : appeler `tenir(promesse)` dans le toucher lui-même, avant toute réponse du réseau.
+Essai : `tests/browser/test_veille.js`. Pause automatique quand l’appli passe en arrière-plan, encoches
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
@@ -240,6 +247,8 @@ GG.sim.sons.rendre(scenario, secondes) → Promise<AudioBuffer>     hors ligne, 
 ```
 Les avions sont entièrement calculés. Les voitures de « Corniche » jouent de vrais enregistrements (`docs/JEU-VOITURE.md`, § 8.6) ; paquet absent,
 abîmé ou refusé par le téléphone : le moteur calculé prend sa place, sans erreur ni silence. `maj()` ne crée ni nœud ni objet en régime établi.
+**iPhone en silencieux** : Web Audio seul s’y tait. D’ordinaire un lecteur `<audio>` qui a déjà joué suffit (`js/sfx.js`), mais un appel reçu l’efface :
+`creer()` met donc `navigator.audioSession.type` sur `playback` quand le son naît, et sur `auto` quand le dernier est détruit ou que l’on coupe nos sons.
 Tests : `tests/test_sim_sons.js` (Node, un Web Audio de papier : `tests/outils/faux-audio.js`) et `tests/browser/test_sim_sons.js` (le vrai).
 
 ### 4.7 `GG.sim.vol` (js/sim/avion-vol.js) — pur calcul

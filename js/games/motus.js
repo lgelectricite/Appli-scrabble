@@ -385,12 +385,14 @@
     var dt = new Date(d * 86400000);
     return dt.getUTCFullYear() + '-' + deux(dt.getUTCMonth() + 1) + '-' + deux(dt.getUTCDate());
   }
-  /* enregistre la fin d’un mot joué seul (une seule fois par mot) */
+  /* enregistre la fin d’un mot joué seul : une seule fois par mot, même repris plus tard parmi les parties gardées ; un défi du jour, seulement s’il est plus
+     récent que le dernier compté (celui d’hier, terminé après celui d’aujourd’hui, casserait la série) */
   function enregistre(s) {
-    var cle = String(ent(s.roundTs)) + ':' + ent(s.round);
-    if (lire('gg-motus-enreg', '') === cle) return false;
-    ecrire('gg-motus-enreg', cle);
+    var cle = String(ent(s.roundTs)) + ':' + ent(s.round), vus = [].concat(lire('gg-motus-enreg', []));
+    if (vus.indexOf(cle) !== -1) return false;
+    ecrire('gg-motus-enreg', vus.concat(cle).slice(-30));
     var st = lisStats();
+    if (s.mode === 'jour' && st.jour.dernier >= s.jour) return false;
     var gagne = s.foundBy === 0;
     var n = s.tries.length;
     if (s.mode === 'serie') {
@@ -665,7 +667,7 @@
       else renderJeu(el, ctx);
     },
 
-    _marks: marks, _pickSecret: pickSecret, _motDuJour: motDuJour, _jourCle: jourCle,
+    _marks: marks, _pickSecret: pickSecret, _motDuJour: motDuJour, _jourCle: jourCle, _enregistre: enregistre,
     _choixIA: choixIA, _NIVEAUX_IA: NIVEAUX_IA, _texteDePartage: texteDePartage,
     _motDuJeu: motDuJeu // tests
   };

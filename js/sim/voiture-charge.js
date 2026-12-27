@@ -154,14 +154,21 @@
         throw e;
       });
     }
-    var p = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) {
-      if (r) return r.blob().catch(function () { return new Blob([]); });      /* son contenu ne vient plus : vide, donc abîmé, et traité comme tel */
-      if (horsLigne()) return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); });
-      return ch()._telecharge({ url: url, octets: octets }, o.signal, o.surOctets || rien, o.douce).then(function (b) {
+    function neuf(dit) {
+      return ch()._telecharge({ url: url, octets: octets }, o.signal, dit, o.douce).then(function (b) {
         // le site vient d’être mis à jour pendant que l’on jouait : ce fichier n’est plus de la même version que les autres
         if (b.size !== octets) throw erreur('change', 'La route a été mise à jour. Relancez la partie pour en profiter.');
         return ranger(url, b).then(function () { return b; });
-      }, function (e) { if (e && e.code) throw e; return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); }); });
+      });
+    }
+    function dAvant() { return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); }); }
+    var p = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) {
+      if (!r) return horsLigne() ? dAvant() : neuf(o.surOctets || rien).catch(function (e) { if (e && e.code) throw e; return dAvant(); });
+      /* Rangé abîmé : il n’a plus sa taille, ou son contenu ne vient plus. Un neuf prend sa place si le réseau peut le rendre ; sinon il sert tel quel, et « lu » le dit */
+      return r.blob().catch(function () { return new Blob([]); }).then(function (b) {
+        if (b.size === octets) return b;
+        return (ch()._repond ? ch()._repond() : Promise.resolve(!horsLigne())).then(function (oui) { return oui ? neuf(rien) : b; }).catch(function (e) { if (e && e.code === 'annule') throw e; return b; });
+      });
     });
     M.enCours[url] = p;
     function fini() { delete M.enCours[url]; }

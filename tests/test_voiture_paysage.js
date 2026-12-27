@@ -504,6 +504,15 @@ Promise.all([]).then(function () { return matieres('normale'); }).then(function 
     verifie(n[4] - n[3] === tuiles && n[5] === tuiles, '… et le réseau revenu, le sol retrouve ses photos', n[5] + ' photos sur ' + tuiles);
   });
 }).catch(function (e) { verifie(false, 'photo du sol redemandée', e && e.stack); }).then(function () {
+  /* elle est venue, mais ne va pas (abîmée, d’une autre version, absente du site) : la redemander toutes les vingt secondes coûterait trois mégaoctets par minute */
+  var demandes = 0, avance = 0, vraie = performance.now;
+  performance.now = function () { return vraie.call(performance) + avance; };
+  return arret('eco', 17404, -9550, 700, function () { demandes++; var e = new Error('illisible'); e.code = ['abime', 'change', 'absent'][demandes % 3]; return Promise.reject(e); }, function (p, tour) {
+    function images(n) { return n ? new Promise(function (oui) { tour(); setImmediate(oui); }).then(function () { return images(n - 1); }) : Promise.resolve(); }
+    var n = [];
+    return images(150).then(function () { n.push(demandes); avance += 21000; return images(60); }).then(function () { avance += 21000; return images(60); }).then(function () { n.push(demandes); return n; });
+  }).then(function (n) { performance.now = vraie; verifie(n[0] > 0 && n[1] === n[0], 'une photo du sol qui arrive mauvaise : quatre essais, puis plus rien', n.join(' puis ')); });
+}).catch(function (e) { verifie(false, 'photo du sol mauvaise', e && e.stack); }).then(function () {
   console.log('\n' + ok + ' contrôles réussis, ' + rates.length + ' ratés, ' + rond((Date.now() - T0) / 1000, 1) + ' s');
   if (rates.length) { console.log('RATÉS : ' + rates.join(' ; ')); process.exit(1); }
 });
