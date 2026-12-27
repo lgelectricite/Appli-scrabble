@@ -93,7 +93,7 @@
   ].join('\n');
 
   var EAU_U = [
-    'uniform highp sampler2D uFenH; uniform vec4 uFenO; uniform vec3 uFenC;',  /* fenêtre fine : hauteur du sol, coin et pas, coin courant et validité */
+    'uniform highp sampler2D uFenH; uniform vec4 uFenO; uniform vec4 uFenC;',  /* fenêtre fine : hauteur du sol, coin et pas, rectangle tenu par la carte graphique */
     'uniform sampler2D uTuiles; uniform vec2 uTuilesT;',                       /* tuiles d’un mètre : profondeur, agitation */
     'uniform float uPixel; uniform highp float uEauT;',
     'uniform highp sampler2D uOndes; uniform vec4 uOndesO; uniform vec4 uOndesC;', /* vagues du véhicule : décalage, 1/côté, force ; centre, rayon */
@@ -195,9 +195,9 @@
     '  if ( pas > 1.2 ) { vec2 u = normalize( V.xz + 1e-5 ) * min( pas, 14.0 ) * 0.25; r = 0.5 * ( tuile( vL.zw - u ) + tuile( vL.zw + u ) ); }',
     '  else r = tuile( vL.zw );',
     '  float d = ( r.x * 255.0 - 128.0 ) * 0.025, ml = smoothstep( 5.0, 16.0, pas ); d = mix( d, vT.z, ml ); r.y = mix( r.y, vT.w, ml );',
-    '  if ( uFenC.z > 0.0 && dist < 48.0 ) {',
-    '    vec2 g = vL.xy / uFenO.z, w = g - uFenC.xy; float b = min( min( w.x, w.y ), min( uFenO.w - 1.0 - w.x, uFenO.w - 1.0 - w.y ) );',
-    '    if ( b > 2.0 ) { float df = vC.z - solFin( g ); d = mix( d, df, min( uFenC.z, 1.0 ) * smoothstep( 2.0, 26.0, b ) * ( 1.0 - smoothstep( 0.9, 1.5, abs( df - d ) ) ) ); }',
+    '  if ( dist < 48.0 ) {',
+    '    vec2 g = vL.xy / uFenO.z, w = min( g - uFenC.xy, uFenC.zw - g ); float b = min( w.x, w.y );',
+    '    if ( b > 2.0 ) { float df = vC.z - solFin( g ); d = mix( d, df, smoothstep( 2.0, 26.0, b ) * ( 1.0 - smoothstep( 0.9, 1.5, abs( df - d ) ) ) ); }',
     '  }',
     '  return vec3( d, r.y, pas );',
     '}',
@@ -878,7 +878,7 @@
   var GRAIN_V = [
     'attribute vec4 iP; attribute vec4 iV; attribute vec4 iC; attribute vec4 iE; attribute vec4 iS;',
     'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform vec3 uSolE; uniform float uPixel; uniform float uNuit;', PHARES,
-    'varying vec4 vUvD; varying vec4 vCol; varying vec4 vG; varying vec3 vSun; varying vec3 vAmb; varying vec3 vLs; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc; varying vec2 vY; varying vec4 vM;', 'uniform vec4 uFenO; uniform vec3 uFenC;',
+    'varying vec4 vUvD; varying vec4 vCol; varying vec4 vG; varying vec3 vSun; varying vec3 vAmb; varying vec3 vLs; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc; varying vec2 vY; varying vec4 vM;', 'uniform vec4 uFenO; uniform vec4 uFenC;',
     'float hg( float c, float g ) { return ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * c, 1.5 ) * 0.0795775; }',
     'void main() {',
     '  vec3 rel = iP.xyz - cameraPosition; float dist = max( length( rel ), 0.01 ); vec3 vue = rel / dist;',
@@ -900,7 +900,7 @@
     '  vG = vec4( iE.z, iE.w, iS.x, iE.z < 0.5 ? 0.6 + 7.0 * iE.w : 2.2 * file * step( 1.5, iE.z ) * step( iE.z, 2.5 ) );',
     '  vY = vec2( iP.y + ( X.y * co.x * ry + Y.y * co.y * lo ) - iS.x, max( 0.05, min( 0.20, iP.w * 0.30 ) ) );',
     /* la poussière touche le vrai sol : vM, où lire sa hauteur dans la fenêtre fine (en points de 12,5 cm), le sol sous le grain, et si la fenêtre y est */
-    '  vM = vec4( 0.0 ); if ( iE.z < 0.5 && uFenC.z > 0.0 ) { vec2 g = ( p.xz + ( cameraPosition.xz - uFenO.xy ) ) / uFenO.z, w = g - uFenC.xy; float b = min( min( w.x, w.y ), min( uFenO.w - 1.0 - w.x, uFenO.w - 1.0 - w.y ) ); vM = vec4( g, iS.x, min( uFenC.z, 1.0 ) * smoothstep( 2.0, 26.0, b ) ); }',
+    '  vM = vec4( 0.0 ); if ( iE.z < 0.5 ) { vec2 g = ( p.xz + ( cameraPosition.xz - uFenO.xy ) ) / uFenO.z, w = min( g - uFenC.xy, uFenC.zw - g ); vM = vec4( g, iS.x, smoothstep( 2.0, 26.0, min( w.x, w.y ) ) ); }',
     '  vCol.rgb = abs( iC.rgb );',
     '#ifdef TERRAIN',
     /* même jour et même terre que le terrain : soleil entre les arbres, ouverture du ciel, teinte du sol d’où le grain est parti (relue dans la photo) */
@@ -1700,7 +1700,7 @@
     };
     ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uPixel', 'uVagues', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uVent', 'uMer', 'uPluie', 'uNuit'].forEach(function (n) { U[n] = mu[n]; });
     if (W && W.uniformes) ['uFenH', 'uFenO', 'uFenC'].forEach(function (n) { U[n] = W.uniformes[n]; });
-    else { U.uFenH = { value: null }; U.uFenO = { value: new V4(S.x0, S.z0, 0.125, 512) }; U.uFenC = { value: new V3(0, 0, 0) }; }
+    else { U.uFenH = { value: null }; U.uFenO = { value: new V4(S.x0, S.z0, 0.125, 512) }; U.uFenC = { value: new V4(0, 0, -1, -1) }; }
     if (S.id === 'barnabe' || S.id === 'esterel') { U.uAbsorbe.value.set(0.95, 0.52, 0.80); U.uLueur.value.set(0.060, 0.058, 0.030); U.uProfond.value.copy(U.uLueur.value); U.uLit.value.set(0.20, 0.15, 0.10); U.uRive.value.set(0.22, 0.18, 0.12); }   /* mares : une eau brune, troublée */
 
     /* quand le terrain de Crampons est là (quad-decor.js), l’eau et la poussière prennent son jour, ses ombres et ses teintes */
