@@ -1074,7 +1074,7 @@
   }
   function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
     var e = enjeu(), q = reste(e[0], e[1]);
-    if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent avec Internet' + uneFois() + '.' : '';
+    if (q.n < 0 && !perdu()) return '';
     if (q.n) return q.avant ? 'La version d’avant est toujours là' + (horsLigne() ? '.' : ', si vous préférez.') : horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : ensuite();
     return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone ne peut pas garder le terrain.' : 'Tout est sur ce téléphone' + (D.w.base + D.w.reste ? ' pour cette sortie' : '') + '\u00a0: jouable sans Internet.';
   }
@@ -1133,8 +1133,10 @@
     return h.join('') + bas(go('En route', 'partir', m.id, sousGo()));
   }
   /* la petite ligne de la grande touche : le poids à télécharger s’il en manque, sinon ce que la page a à dire */
+  function perdu() { return D.muet && horsLigne(); }      // rien sur ce téléphone, pas même de quoi compter ce qui manque
   function poidsGo() {
     var e = enjeu(), q = reste(e[0], e[1]), h = fin('apres', e[0], e[1]);      // h : la haute finesse qui suivra, si le joueur l’a voulue
+    if (q.n < 0 && perdu()) return 'Hors ligne\u00a0: il manque le terrain';
     if (q.n <= 0 || q.avant && D.avant) return (V.sinon || '') + (h ? (V.sinon ? ' · ' : '') + 'puis ' + mo(h) + ' en fond' : '');
     return horsLigne() ? (q.avant ? 'Jouable sans Internet' : 'Hors ligne\u00a0: il manque ' + mo(q.n)) : (q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger') + (h ? ', puis ' + mo(h) + ' en fond' : q.avant ? '' : uneFois());
   }

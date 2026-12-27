@@ -357,6 +357,10 @@ check('un téléphone plein roule quand même, et le menu ne promet rien de faux
     const dit = o => { const h = g(() => {}, { w: pese(o) }); return [/class="qd-poids-go">([^<]*)</.exec(h)[1], /class="qd-poids">([^<]*)</.exec(h)[1]].join(' / ').replace(/[\u00a0\s]+/g, ' '); };
     reseau(false); const l = [dit({ avant: true }), dit({})]; reseau(true); l.push(dit({ avant: true }));
     check('hors ligne avec la version d’avant : on peut jouer, et c’est ce qui est dit', l[0] === 'Jouable sans Internet / La version d’avant est toujours là.' && /^Hors ligne : il manque 0,4 Mo \/ Le terrain se télécharge avec Internet/.test(l[1]) && l[2] === 'Mise à jour : 0,4 Mo / La version d’avant est toujours là, si vous préférez.', l); }
+  { // rien sur ce téléphone, et pas de réseau pour compter ce qui manque : seule l’affiche le disait
+    const h = v => mod._html(mod._assainit(copie(riche)), v, { w: null, muet: true }), go = x => ((/class="qd-poids-go">([^<]*)</.exec(x) || [])[1] || '').replace(/[\u00a0\s]+/g, ' ');
+    reseau(false); const l = ['missions', 'libre', 'chronos'].map(v => go(h(v))), petite = /class="qd-poids">([^<]*)</.exec(h('missions'))[1]; reseau(true); const enLigne = go(h('libre'));
+    check('hors ligne, sans rien de connu : la grande touche le dit, sur chaque page', l.every(x => x === 'Hors ligne : il manque le terrain') && petite === 'Le terrain se télécharge avec Internet, une seule fois.' && enLigne === '', [l, petite, enLigne]); }
   check('… jamais hors ligne, ni quand le téléphone se dit sur une connexion sans compteur : là, il se sert seul', !propose(horsL) && !propose(libreL) && /Hors ligne : il manque/.test(nu(horsL).replace(/[\u00a0\s]+/g, ' ')));
   mod._D.w = null;
 }
