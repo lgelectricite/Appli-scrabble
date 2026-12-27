@@ -775,8 +775,8 @@
     '  float ouvert = te.b, bois = smoothstep( 1.5, 5.0, te.a * 31.875 ), rug = 0.94, mouille = 0.0, flaque = 0.0, sousEau = smoothstep( 0.0, 0.025, vBal.z ), micro = 1.0, creux = 1.0, grains = 0.8, cime = 1.0, pr = 0.0;',
     '  ouvert *= clamp( 1.0 + 1.3 * rf.z, 0.45, 1.12 );',
 
-    /* la boue d’une mare : même contour de près et de loin, dentelé par le bruit ; vase : on est dedans ; hb, cb : le grain de sa matière ; cr : creusée (+) ou soulevée (−) par les roues ; nfl : la pente fine, avant le grain ; sali : ce qu’elles ont emporté dehors ; film : ce qui luit */
-    '  float film = 0.0, bourbe = 0.0, eclat = 1.0; bool vase = false;',
+    /* la boue d’une mare : même contour de près et de loin, dentelé par le bruit ; vase : on est dedans ; hb, cb : le grain de sa matière ; cr : creusée (+) ou soulevée (−) par les roues ; nfl : la pente fine, avant le grain ; sali : ce qu’elles ont emporté dehors ; film : ce qui luit ; rive : le fil de l’eau, vu de près */
+    '  float film = 0.0, bourbe = 0.0, eclat = 1.0, rive = 0.0; bool vase = false;',
     '#ifdef Q_MARES',
     '  QMare M; qMare( p, M ); vec4 bf = vec4( 0.5 ); if ( M.k >= 0 && dist < 70.0 ) bf = textureGrad( uBruit, p * 0.21 + 0.37, dx * 0.21, dy * 0.21 );',
     '  float db = M.d + ( br.z - 0.5 ) * 0.52 + ( bf.x - 0.5 ) * 0.30 + ( bf.z - 0.5 ) * 0.12, hb = 0.5, cr = 0.0, nfl = 1.0, sali = 0.0, tra = 0.0; vec3 cb = vec3( 1.0 ); vase = M.k >= 0 && db < 0.0;',
@@ -1087,17 +1087,24 @@
     '#ifdef Q_MARES',
     '  if ( M.k >= 0 ) {',
     '    if ( ! vase ) {',
-    '      float fr = 1.0 - smoothstep( 0.0, 1.5 + 1.2 * ( br.w - 0.5 ), db + 0.4 * ( bf.y - 0.5 ) ), se = smoothstep( 0.3, 5.0, M.d ), ec = smoothstep( 0.0, 0.17, bf.z * 0.70 + bf.x * 0.20 + br.z * 0.18 - 0.66 + 0.32 * fr * fr - 0.06 * max( M.d, 0.0 ) ) * pres; sali = max( sali, ec );',
-    '      al *= mix( vec3( 1.0 ), vec3( 0.42, 0.36, 0.29 ), max( sqrt( fr ), 0.72 * tra ) ); al = mix( al, Q_VASE * mix( 1.1, 1.6, se ) * ( 0.7 + 0.6 * hb ), sali * ( 1.0 - 0.30 * se ) ); se = max( fr, sali * ( 1.0 - se ) );',
-    '      mouille = max( mouille, 0.9 * se * ( 1.0 - 0.6 * smoothstep( 4.0, 20.0, dist ) ) ); rug = mix( rug, 0.5, se ); film = 0.5 * se; eclat = 1.0 - 0.75 * se; grains *= 1.0 - max( fr, max( sali, tra ) );',
+    /* des paquets contre le bord, des gouttes plus loin (bg, le même bruit en quatre fois plus serré), et les cailloux en ressortent (hb) : larges, d’un seul ton et le bord net, ces taches avaient l’air peintes au pochoir */
+    '      float fr = 1.0 - smoothstep( 0.0, 1.5 + 1.2 * ( br.w - 0.5 ), db + 0.4 * ( bf.y - 0.5 ) ), se = smoothstep( 0.3, 5.0, M.d ), l = max( M.d, 0.0 );',
+    '      vec4 bg = l < 6.0 && pres > 0.0 ? textureGrad( uBruit, p * 0.79 + 0.13, dx * 0.79, dy * 0.79 ) : vec4( 0.5 );',
+    '      float ec = smoothstep( 0.0, 0.22, bf.z * 0.55 + bf.x * 0.20 + br.z * 0.18 + 0.24 * ( bg.z - 0.5 ) - 0.30 * ( hb - 0.5 ) - 0.60 + 0.34 * fr * fr - 0.10 * l );',
+    '      ec = max( ec, 0.9 * smoothstep( 0.0, 0.10, 0.80 * bg.x + 0.22 * bf.x - 0.20 * ( hb - 0.5 ) - 0.80 - 0.045 * l ) ) * pres; sali = max( sali, ec ); ec = max( fr, max( sali, tra ) );',
+    '      al *= mix( vec3( 1.0 ), vec3( 0.42, 0.36, 0.29 ), max( sqrt( fr ), 0.72 * tra ) ); al = mix( al, Q_VASE * mix( 1.0, 1.4, se ) * ( 0.7 + 0.6 * hb ) * ( 0.78 + 0.44 * bg.z ), sali * ( 1.0 - 0.30 * se ) ); se = max( fr, sali * ( 1.0 - se ) );',
+    /* le soleil ne s’y mire presque pas : à contre-jour, la bande damée qui sort de la mare devenait une planche claire, au bord droit */
+    '      mouille = max( mouille, 0.9 * se * ( 1.0 - 0.6 * smoothstep( 4.0, 20.0, dist ) ) ); rug = mix( rug, 0.5, se ); film = 0.5 * se; grains *= 1.0 - ec; eclat = 1.0 - ec * ( 0.96 - 0.22 * smoothstep( 0.55, 0.90, hb ) );',
     '    } else {',
     /* e : hauteur d’eau ; se : au-dessus d’elle, la boue s’égoutte, pâlit et tient en mottes ; en dessous, elle est lisse ; pa : un flanc raide, creusé par une roue */
     '      float bo = 1.0 - smoothstep( 0.02, 0.30, - db ), e = M.e + 0.17 * cr + ( 0.5 - hb ) * 0.045 + ( bf.z - 0.5 ) * 0.022 + 0.02 * uPluie, pa = 1.0 - smoothstep( 0.58, 0.90, nfl ), ea = smoothstep( - 0.002, 0.003, e ) * smoothstep( 0.0, 0.10, - db ) * ( 1.0 - pa ), se = smoothstep( 0.010, 0.085, - e ) * ( 1.0 - 0.7 * uPluie ) * ( 1.0 - 0.6 * bo );',
     '      N = normalize( mix( Ng, N, 0.55 + 0.45 * se ) + vec3( M.f.x, 0.0, M.f.y ) * ( 1.0 - 0.4 * vJ.y ) + vec3( M.n.x, 0.0, M.n.y ) * ( 0.25 * bo ) );',
-    '      N = normalize( mix( N, vec3( ( bf.x - 0.5 ) * 0.10, 1.0, ( bf.y - 0.5 ) * 0.10 ), 0.9 * ea ) );',
+    /* au fil de l’eau, la boue gorgée est lisse et l’eau n’est qu’un film : l’éclat passe de l’une à l’autre sans marche, là où la flaque avait un bord de papier découpé. De loin, non : c’est ce contraste qui montre la mare */
+    '      float ri = ( 1.0 - ea ) * ( 1.0 - pa ) * smoothstep( - 0.035, - 0.002, e ) * smoothstep( 0.0, 0.10, - db ); rive = ( ri + ea * ( 1.0 - smoothstep( 0.0, 0.016, e ) ) ) * ( 1.0 - smoothstep( 7.0, 16.0, dist ) );',
+    '      N = normalize( mix( N, vec3( ( bf.x - 0.5 ) * 0.10, 1.0, ( bf.y - 0.5 ) * 0.10 ), max( 0.9 * ea, 0.65 * ri ) ) );',
     '      al = Q_VASE * mix( vec3( 1.0 ), cb, 0.55 ) * ( 0.70 + 0.60 * hb ) * ( 0.82 + 0.36 * br.y ) * ( 1.0 + 0.42 * se ) * clamp( 1.0 - 1.1 * cr, 0.55, 1.35 ) * mix( vec3( 1.0 ), vec3( 0.74, 0.69, 0.64 ), max( pa, smoothstep( 0.05, 0.35, cr ) ) );',
-    '      al = mix( al, mix( al, Q_BOURBE * ( 0.86 + 0.28 * br.y ) * ( 1.0 - 2.5 * clamp( e, 0.0, 0.08 ) ), smoothstep( 0.0, 0.016, e ) ), ea );',
-    '      mouille = 1.0; rug = mix( 0.15, 0.55, se ); film = ( 1.0 - 0.55 * se ) * ( 1.0 - ea ) * mix( 1.0, - 0.6, smoothstep( 4.0, 26.0, dist ) ); flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * ea; bourbe = flaque; eclat = mix( 0.06 + 0.80 * smoothstep( 0.56, 0.88, hb + 0.25 * ( bf.z - 0.5 ) ), 1.0, ea ); grains = 0.0; creux = mix( creux, 1.0, ea );',
+    '      al = mix( al, mix( al, Q_BOURBE * ( 0.86 + 0.28 * br.y ) * ( 1.0 - 2.5 * clamp( e, 0.0, 0.08 ) ), smoothstep( 0.0, 0.016, e ) ), ea ); al *= 1.0 - 0.22 * ri;',
+    '      mouille = 1.0; rug = mix( mix( 0.15, 0.55, se ), 0.08, ri ); film = ( 1.0 - 0.55 * se ) * ( 1.0 - ea ) * mix( 1.0, - 0.6, smoothstep( 4.0, 26.0, dist ) ); flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * ea; bourbe = flaque; eclat = mix( 0.06 + 0.80 * smoothstep( 0.56, 0.88, hb + 0.25 * ( bf.z - 0.5 ) ), 1.0, ea ); grains = 0.0; creux = mix( creux, 1.0, ea );',
     /* le flanc d’une ornière ne voit que l’autre flanc : ni ciel ni soleil n’y luisent (film négatif : terne) */
     '      film = mix( film, - 1.2, pa ); eclat *= 1.0 - pa; ouvert *= 1.0 - 0.60 * pa;',
     '    }',
@@ -1145,7 +1152,8 @@
     /* le monde commun, vu de loin, adoucit la lumière du ciel (quad-ciel.js) : le bout de l’ourlet aussi, à toute distance, d’où ce détour de « dist » ; d’en haut, le soir, son contour se dessinait */
     '  float vrai = dist; dist = max( dist, 900.0 * smoothstep( ' + (OURLET * 0.5).toFixed(1) + ', ' + OURLET.toFixed(1) + ', vOu.x ) );',
     '  al *= mix( 1.0, 0.70, uPluie * ( 1.0 - pres ) );',
-    '  vec3 lum = uLumCoul * vJ.x, E = lum * ( direct * 1.12 ) + qCiel( mix( uSolE, uCielE, 0.5 + 0.5 * N.y ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.04, 0.76 ), bois * max( proche, pieds ) ) * ( ouvert * creux );',
+    /* si profonde que soit une ornière de vase, et même sous la machine, ses flancs se renvoient un peu de jour : après dix passages, ils étaient d’un noir d’encre */
+    '  vec3 lum = uLumCoul * vJ.x, E = lum * ( direct * 1.12 ) + qCiel( mix( uSolE, uCielE, 0.5 + 0.5 * N.y ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.04, 0.76 ), bois * max( proche, pieds ) ) * max( ouvert * creux, vase ? 0.25 : 0.0 );',
     '  E *= qOeil( E, dist );',
     '  dist = vrai;',
     '  vec3 q = vRel + uOeil - uPhares.xyz; float lq = length( q );',
@@ -1162,17 +1170,21 @@
     '#endif',
     '    vec3 Nb = normalize( mix( mix( Ng, N, 0.6 ), vec3( on.x, 1.0, on.y ), flaque ) ), H = normalize( L - V );',
     '    float nh = max( dot( Nb, H ), 0.0 ), a2 = r2 * r2 * r2 * r2, dd = nh * nh * ( a2 - 1.0 ) + 1.0, fr = 0.02 + mix( 0.42 + 0.28 * film, 0.98, flaque ) * pow( 1.0 - max( dot( Nb, - V ), 0.0 ), 5.0 - 1.4 * bourbe );',
-    '    float bri = max( br2, flaque ), br3 = min( max( 0.0, fr * bri * mix( 0.55 + 0.45 * film, 1.0, flaque ) - 0.006 ), 1.0 - 0.38 * bourbe ); vec3 R = reflect( V, Nb ); R.y = abs( R.y );',
+    '    float bri = max( br2, flaque ), br3 = min( max( 0.0, fr * bri * mix( 0.55 + 0.45 * film, 1.0, flaque ) - 0.006 ), 1.0 - 0.38 * bourbe ) * ( 1.0 - 0.5 * rive * bourbe ); vec3 R = reflect( V, Nb ); R.y = abs( R.y );',
     /* au ras du sol, une mare ne montrerait que les arbres d’en face ; ridée par le vent ou la pluie, elle renvoie le ciel d’au-dessus d’eux : c’est à cet éclat qu’on la reconnaît de loin. Et l’on s’y épargne les vingt lectures qui cherchent ce qui se dresse tout près */
-    '    if ( vase ) R.y = max( R.y, 0.34 );',
+    '    float ras = R.y; if ( vase ) R.y = max( R.y, 0.34 );',
     '    col += lum * ( soleil * bri * min( a2 / ( 12.566 * dd * dd + mix( 1e-6, 1e-7, flaque ) ), max( 1.8 - 8.0 * flaque, mix( 0.6, 12.0, smoothstep( 0.90, 1.0, flaque ) ) ) ) * max( dot( Nb, L ), 0.0 ) * ( 0.02 + 0.98 * pow( 1.0 - max( dot( H, - V ), 0.0 ), 5.0 ) ) * 4.0 * eclat );',
     '#ifdef Q_ECO',
-    '    vec3 re = mCielDe( normalize( R ) );',
+    '    vec3 re = mCielDe( normalize( R ) ) * ( vase ? 1.0 - 0.5 * uPluie : 1.0 );',      // un ciel de pluie, lu tel quel, y poserait une nappe blanche
     '#else',
     '    vec3 re = br3 > 0.0 ? qMiroir( normalize( R ), vRel + uOeil, vase ? 0.25 : 0.25 * ( 1.0 - flaque ), flaque > 0.05 && ! vase ) : vec3( 0.0 );',
     '#endif',
+    /* mais de près, sous un ciel gris, ce serait une feuille de papier : le vent y passe par plaques, et plus le regard la rase, plus elle prend le sombre de ce qui l’entoure. Cela s’efface entre six et quatorze mètres */
+    '#ifdef Q_MARES',
+    '    if ( vase ) re *= mix( 1.0, mix( 0.80, 1.12, smoothstep( 0.25, 0.75, 0.6 * br.x + 0.4 * bf.x ) ) * ( 1.0 - ( 0.45 + 0.20 * uPluie ) * ( 1.0 - smoothstep( 6.0, 14.0, dist ) ) * ( 1.0 - smoothstep( 0.05, 0.45, ras + 0.24 * ( br.x - 0.5 ) ) ) ), bourbe );',
+    '#endif',
     /* la vase et sa frange luisent, mais restent brunes : leur reflet ne dépasse pas quelques fois leur propre clarté. Au couchant, sol à l’ombre et ciel encore clair, la mare devenait une dalle grise ; en économie, qui ne reflète que le ciel, la frange l’entourait d’un liseré violet */
-    '    float br4 = vase ? 1.0 - bourbe : clamp( 2.0 * film, 0.0, 1.0 ); if ( br4 > 0.0 ) re = mix( re, min( re, mix( vec3( dot( col, vec3( 0.333 ) ) ), col, 0.45 ) * 4.5 ), br4 );',
+    '    float br4 = vase ? ( 1.0 - bourbe ) * ( 1.0 - 0.7 * rive ) : clamp( 8.0 * film, 0.0, 1.0 ); if ( br4 > 0.0 ) re = mix( re, min( re, mix( vec3( dot( col, vec3( 0.333 ) ) ), col, 0.45 ) * 4.5 ), br4 );',
     /* à l’ombre d’un arbre ou d’une machine, c’est l’arbre ou la machine que la boue reflète, pas le ciel ; et ce qu’elle reflète prend un ton de terre, moins dans l’eau que sur les mottes : au ras du sol, elle virait au bleu */
     '    col = mix( col, re * mix( 1.0, ouvert, 0.6 ) * mix( vec3( 1.0 ), mix( vec3( 0.86, 0.68, 0.50 ), vec3( 1.04, 0.95, 0.82 ), bourbe ) * ( 0.30 + 0.70 * min( soleil, 1.0 ) ), clamp( film + bourbe, 0.0, 1.0 ) ), br3 );',
     '  }',
@@ -1551,7 +1563,7 @@
   var BOUES = {
     partout: [[0.075, 0.048, 0.028], [0.150, 0.104, 0.064]],
     barnabe: [[0.068, 0.047, 0.029], [0.140, 0.100, 0.064]],
-    esterel: [[0.084, 0.043, 0.027], [0.150, 0.084, 0.052]],
+    esterel: [[0.078, 0.042, 0.027], [0.130, 0.076, 0.049]],
     esteron: [[0.073, 0.058, 0.040], [0.140, 0.116, 0.084]]
   };
 
