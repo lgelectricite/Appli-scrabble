@@ -90,8 +90,8 @@
   function ranger(url, blob) {
     return ouvreCache().then(function (c) {
       if (!c) throw new Error('réserve refusée');
-      return c.put(url, new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } }));
-    }).catch(function () { M.plein = true; });                     // plus de place : on joue quand même, sans garder
+      return c.put(url, new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } })).then(function () { return true; });
+    }).catch(function () { M.plein = true; return false; });       // plus de place : on joue quand même, sans garder
   }
   function manque(idx, l, deja) { return l.filter(function (c) { return !deja[adresse(idx, c)]; }); }
   /* une voiture ou son poste, d’avant la mise à jour : sans rapport avec les tronçons, il sert tant que le nouveau n’est pas arrivé */
@@ -107,7 +107,7 @@
     Object.keys(idx.fichiers).forEach(function (c) { bons[adresse(idx, c)] = true; });
     bons[table] = true;
     M.garde = idx;
-    return ranger(table, new Blob([JSON.stringify(idx)], { type: 'application/json' })).then(ouvreCache).then(function (c) {
+    return ranger(table, new Blob([JSON.stringify(idx)], { type: 'application/json' })).then(function (ok) { return ok ? ouvreCache() : null; }).then(function (c) { // la table n’a pas tenu : celle d’avant sert encore, et ses fichiers avec
       return c ? c.keys().then(function (ks) {
         var la = {}; ks.forEach(function (k) { la[k.url] = true; });
         function attend(u) { u = u.split('?')[0].split(DOSSIER)[1]; return facultatif(u) && idx.fichiers[u] && !la[adresse(idx, u)]; }
@@ -515,6 +515,7 @@
         texte: !m.length && !socle.manquants ? 'Toute la côte est sur ce téléphone.' : 'Hors ligne\u00a0: ' + (f < n || !m.length ? f + (f > 1 ? ' secteurs sur ' : ' secteur sur ') + n : 'toutes les routes, mais ' + (m.every(bruits) ? 'pas encore les vrais bruits de toutes les voitures' : 'pas encore toutes les voitures')) };
     });
   }
+  function tient() { if (M.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour garder toute la côte.'); }
   function toutGarder(o) {
     o = o || {};
     if (!o.force && ch().connexionLente()) return etat().then(function (e) { return { faits: e.secteurs.faits, total: e.secteurs.total, attend: true }; });
@@ -525,10 +526,7 @@
       // le socle d’abord : sans lui, aucune route ne s’ouvre
       return (socle ? ch().garder('voiture', { signal: o.signal, progres: function (k) { s += k; dit(Math.min(s, socle)); } }) : Promise.resolve()).then(function () {
         return lot(idx, reste, o.force ? 3 : 1, { signal: o.signal, surOctets: function (recu) { dit(socle + recu); }, douce: true });
-      }).then(function () {
-        if (M.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour garder toute la côte.');
-        return adopte(idx);
-      }).then(function () { return { faits: n, total: n }; });
+      }).then(tient).then(function () { return adopte(idx); }).then(tient).then(function () { return { faits: n, total: n }; });
     }).catch(function (e) { // de quoi rouler est souvent déjà là : on ne dit pas que la route manque
       if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.');
       throw e && e.code ? e : manqueReseau(0);

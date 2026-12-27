@@ -561,18 +561,16 @@
     return Promise.all([mondeGarde(), rayon()]).then(function (x) {
       function sert(m, id) { return !manque(requis(m, id), x[1]).length; }
       if (x[0] && Object.keys(SCRIPTS).some(function (id) { return sert(x[0], id) && !sert(monde, id); })) return null;
-      return ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' })).then(function () { return menage(monde); });
+      return ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' })).then(function (ok) { return ok ? menage(monde) : null; }); // pas de place pour la table neuve : celle d'avant sert encore, et ses fichiers avec
     });
   }
+  function tient() { if (memoire.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour tout garder.'); }
   /* tout l'obligatoire d'un jeu, rangé pour jouer sans réseau, sans rien déplier */
   function garder(id, o) {
     o = o || {};
     return obtientMonde().then(function (monde) {
       return rayon().then(function (deja) {
-        return lot(manque(requis(monde, id, deja), deja), 3, o.signal, o.progres, true).then(function () {
-          if (memoire.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour tout garder.');
-          return remplace(monde);
-        });
+        return lot(manque(requis(monde, id, deja), deja), 3, o.signal, o.progres, true).then(tient).then(function () { return remplace(monde); }).then(tient);
       });
     }).catch(function (e) { throw e && e.code ? e : erreurReseau(0); });
   }
@@ -708,10 +706,7 @@
         return lot(l, o.force ? 3 : 1, o.signal, function (n) {
           recu += n;
           if (o.progres) o.progres(t ? Math.min(1, recu / t) : 1, 'Décor en haute définition…', { octets: recu, total: t });
-        }, true).then(function () {
-          if (memoire.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour tout garder.');
-          return { octets: recu, total: t, complet: true };
-        });
+        }, true).then(tient).then(function () { return { octets: recu, total: t, complet: true }; });
       });
     }).catch(function (e) { // des compléments : de quoi voler est souvent déjà là, on ne dit donc pas que le décor manque
       if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.');

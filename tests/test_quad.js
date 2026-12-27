@@ -927,6 +927,9 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
     check('une mise à jour coupée en route : Crampons part avec ce qui est venu, et l’avion garde sa version entière', !!hors.monde && hors.monde.version === 2 && suivi === '1 true', [hors.code, suivi]);
     const autres = {}; for (const id of ['voiture', 'avion']) { await garde1('quad'); const x = await charge.jeu(id, id === 'avion' ? { loin: true } : {}).catch(e => e); autres[id] = (x.monde ? x.monde.version : x.code) + ' ' + await sansReseau('quad'); }
     check('un décor neuf pris pour la voiture, ou pour un vol d’Europe, n’en a pas toutes les photos : Crampons garde le sien', autres.voiture === '2 1 true' && autres.avion === '2 1 true', autres);
+    /* un téléphone presque plein : les fichiers neufs ont tenu, leur table non. Le ménage jetait quand même ceux d’avant, et plus rien ne partait sans réseau */
+    await garde1('quad'); B.plein = u => /monde\.json/.test(u); const sature = await charge.garder('quad').then(() => 'gardé', e => e.code); B.plein = false; const encore = await sansReseau('quad');
+    check('plus de place pour la table neuve : celle d’avant reste, avec ses fichiers, et « garder » dit que la place manque', sature === 'place' && encore === '1 true', [sature, encore]);
     charge._DELAIS.plus = plus; delete global.THREE; if (outils) GG.sim.outils = outils; else delete GG.sim.outils; charge.oublier(); await neuf(); }
   { // un poste de pilotage rangé abîmé : « Recharger l’application » garde le décor, donc lui aussi ; un neuf prend sa place, au premier vol avec du réseau
     await neuf(); delete B.boites[DECOR]; decor(1, 100, 900); charge.oublier(); const un = (await charge.cockpit('cigale.bin', 'bin')).byteLength, u = Array.from(B.boites[DECOR].m.keys()).filter(k => /cigale/.test(k))[0];

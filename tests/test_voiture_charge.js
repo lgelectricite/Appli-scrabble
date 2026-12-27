@@ -29,7 +29,7 @@ pose('caches', {
     var c = magasin[nom] = magasin[nom] || new Map();
     return Promise.resolve({
       match: function (u) { var b = c.get(url(u)), rate = function () { return Promise.reject(new Error('lecture')); }; return Promise.resolve(!b ? undefined : b.mort ? { blob: rate, arrayBuffer: rate } : new Response(b)); },        // mort : la réponse est là, son contenu ne vient plus
-      put: function (u, r) { if (plein) return Promise.reject(new Error('QuotaExceededError')); return r.blob().then(function (b) { c.set(url(u), b); }); },
+      put: function (u, r) { if (plein.call ? plein(url(u)) : plein) return Promise.reject(new Error('QuotaExceededError')); return r.blob().then(function (b) { c.set(url(u), b); }); },
       keys: function () { return Promise.resolve(Array.from(c.keys()).map(function (k) { return { url: k }; })); },
       delete: function (u) { return Promise.resolve(c.delete(url(u))); }
     });
@@ -221,6 +221,10 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   neuf(); plein = true;
   x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, 'téléphone plein : on joue quand même');
   e = await erreurDe(C.toutGarder({ force: true })); verifie(e && e.code === 'place', 'mais on le dit quand on veut tout garder', e && e.message);
+  /* presque plein : une mise à jour de la route, ses fichiers tiennent, sa table non. Le ménage jetait quand même ceux d’avant, et la route ne s’ouvrait plus sans réseau */
+  neuf(); await C.jeu({ mission: CLES }); net.change['data/corniche/corniche.json'] = Buffer.from(JSON.stringify(Object.assign({}, IDX, { version: IDX.version + 1 }))); relance(); plein = function (u) { return /corniche\.json/.test(u); };
+  x = await C.jeu({ mission: CLES }); await pause(300); plein = false; n = noms().filter(function (c) { return c.indexOf('?v=' + (IDX.version + 1) + '-') > 0; }).length; relance(); net.enLigne = false; e = await C.jeu({ mission: CLES }).catch(function (z) { return z; });
+  verifie(x && x.corniche.route && n > 20 && e && e.corniche && e.corniche.route, 'plus de place pour la table neuve de la route : celle d’avant reste, avec ses fichiers, et la route s’ouvre sans réseau', n + ' fichiers neufs ; ' + (e && e.message || 'la route s’ouvre'));
 
   var vraies = globalThis.caches; neuf(); pose('caches', { open: function () { return Promise.reject(new Error('The operation is insecure.')); }, delete: vraies.delete });
   x = await C.jeu({ mission: CLES }).catch(function (z) { return z; }); e = await erreurDe(C.toutGarder({ force: true }));
