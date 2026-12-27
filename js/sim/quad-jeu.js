@@ -1785,9 +1785,9 @@
       if (vivant) dessiner(dt);
       if (!vivant || !(dt > 0)) return;
       peine(dt);
-      /* une carte oubliée une minute : seul, l’écran s’arrête ; à plusieurs l’image continue, mais le téléphone peut s’éteindre. On roule de nouveau, par un bouton, une manette ou parce que l’hôte repart, ou un ami arrive chez l’hôte : il reste allumé */
+      /* une carte oubliée une minute (dix au podium, où l’on attend la course d’après, comme au salon) : seul, l’écran s’arrête ; à plusieurs l’image continue, mais le téléphone peut s’éteindre. On roule de nouveau, par un bouton, une manette ou parce que l’hôte repart, ou un ami arrive chez l’hôte : il reste allumé */
       if (!P.panneau && !P.essai && !P.halte || oubli && porteLesAutres()) { tCarton = 0; if (oubli) { oubli = false; e.repos(false); } }
-      else if ((tCarton += dt) > 60) { tCarton = 0; if (!X) e.pause(true, 'carton'); else if (!porteLesAutres()) { oubli = true; e.repos(); } }
+      else if ((tCarton += dt) > (X && P.phase === 'podium' ? 600 : 60)) { tCarton = 0; if (!X) e.pause(true, 'carton'); else if (!porteLesAutres()) { oubli = true; e.repos(); } }
     }
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
     var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|treuil)$/;
