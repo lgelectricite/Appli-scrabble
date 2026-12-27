@@ -135,8 +135,9 @@ exports.ouvrir = async function (o) {
     const va = async () => demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
     try { return await va(); } catch (e) { if (!/intercept/.test(e.message)) throw e; await W.ev(sel => { document.querySelector(sel).scrollIntoView({ block: 'center' }); return 1; }, sel); await attends(400); return va(); }      // il était sous l’en-tête
   };
-  /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms */
-  W.doigt = (x, y, ms) => iphone ? W.ev(TOUCHE, [x, y]) : demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
+  /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms ; vraiDoigt : par le pilote toujours, même sur l’iPhone, une fois la bulle fermée */
+  W.doigt = (x, y, ms) => iphone ? W.ev(TOUCHE, [x, y]) : W.vraiDoigt(x, y, ms);
+  W.vraiDoigt = (x, y, ms) => demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
   W.image = async f => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     if (iphone) { sh('xcrun simctl io ' + tel.id + ' screenshot ' + JSON.stringify(f)); if (fs.existsSync(f)) return; }      // tout l’écran, barres de Safari comprises

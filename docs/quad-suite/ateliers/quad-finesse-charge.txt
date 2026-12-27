@@ -1,0 +1,65 @@
+export const meta = {
+  name: 'quad-finesse-charge',
+  description: 'Télécharger la haute finesse carte par carte : un toucher, en fond, reprise après coupure, retrait, réglage « Finesse »',
+  phases: [
+    { title: 'Écrire', detail: 'chargeur et menu' },
+    { title: 'Éprouver', detail: 'réseau coupé, téléphone plein, joueur pressé' },
+    { title: 'Reprendre', detail: 'corrections' },
+  ],
+}
+
+const TETE = `Tu fais partie d’une équipe qui fabrique un vrai simulateur de tout-terrain pour iPhone (quads et buggys 4×4), au rendu hyper réaliste, dans de vrais paysages de la Côte d’Azur.
+Lis d’abord /home/user/atelier/CONSIGNES.md et /home/user/atelier/RESTES.md en entier, puis docs/JEU-QUAD.md dans /home/user/appli-scrabble (surtout § 3.4, 8.1 et 9), docs/V2-GUIDE.md, et dans /home/user/atelier/rapports/ : menu-reprise.md, menu-controle.md.
+Le propriétaire a porté la limite de téléchargement de 10 à 100 Mo, carte par carte, pour gagner en finesse. Sans fichiers -hd, le jeu marche avec la base, exactement comme avant.
+Un atelier voisin (« jeu : partie ») écrit en ce moment même dans js/games/quad.js, css/games/quad.css et tests/browser/test_quad.js, pour un autre sujet (le salon « Rouler ensemble », lui, vient de finir : rapports/ensemble-salon-reprise.md, ses pages et sa façon de télécharger un terrain sont à garder) : petits remplacements exacts (outil Edit), relis juste avant d’écrire, ne touche pas à ses pages ; si un essai
+échoue dans sa partie, attends et recommence, ce n’est pas ta faute. La machine est très chargée : aucun rendu 3D, il n’y en a pas besoin ici.
+`
+const CHARGE = `
+TA MISSION : le téléchargement de la haute finesse : js/sim/quad-charge.js (option hd et paquets.blob : § 9 ; une partie existe déjà), js/games/quad.js et css/games/quad.css, tests/test_quad.js et tests/browser/test_quad.js. Dossier : /home/user/atelier/finesse/menu/. Port : 8813.
+Fichiers de haute finesse : cartes/<id>-photo-hd.bin (13 Mo chacun, déjà là), puis matieres/matieres-hd.bin (10 Mo au plus), vehicules/<id>-hd.bin et pilote-hd.bin (4,5 Mo au plus chacun), qui arrivent d’autres ateliers : tout se lit dans la table quad.json, rien n’est écrit en dur ; un
+fichier absent n’empêche rien.
+1. Règle simple pour le joueur : le jeu part tout de suite avec l’essentiel (moins de 10 Mo) ; la haute finesse d’une carte se prend d’un toucher (« Haute finesse · 28 Mo »), le poids exact est toujours dit avant, elle arrive en fond, on peut jouer pendant ce temps, l’arrêter, la reprendre
+   après une coupure, la retirer pour rendre la place (carte par carte). Ce qui sert à toutes les cartes (matières, véhicules) n’est compté qu’une fois. Jamais prise d’office : Safari ne dit pas s’il est en Wi-Fi, on demande une fois, simplement, et on retient la réponse.
+2. Un gros fichier (13 Mo) ne se perd pas à la première coupure : garde ce qui est arrivé, reprends la suite (demande par morceaux, en-tête Range) quand le serveur le permet, sinon recommence ce fichier seul. Le rangement ne double pas la mémoire (flux vers le cache si possible ; sur
+   l’iPhone, 13 Mo d’un coup restent possibles, 40 non). Demande au téléphone de garder les données (navigator.storage.persist) au premier oui.
+3. Pendant une sortie, le téléchargement ne doit pas faire sauter d’images : débit limité ou pause en jeu, à ton jugement, mesuré.
+4. Le menu montre d’un signe discret quelles cartes sont en haute finesse. Le réglage « Finesse » n’a rien de technique : « Essentielle » ou « Haute ». L’écran « Hors ligne » (blocStock) et le bouton « Tout garder » en tiennent compte, avec des poids justes.
+5. Une nouvelle version de l’appli ne fait pas retélécharger 13 Mo inchangés : le contrôle se fait sur l’empreinte de la table.
+6. RELECTURE « VRAI IPHONE », à traiter d’abord : dans /home/user/atelier/jeu/revue-iphone/, memoire.md §§ 4 et 5 (version-figee, dans outils/quad/table.py et quad-charge.js, AVANT la première mise en ligne ; ciel-absent-des-listes, jeter-hors-ligne, reserve-autre-jeu, telechargement-au-retour, version-neuve-apres-question,
+   silence-du-reseau), mains.md § 4 (page-agrandie-emportee, texte-gonfle-couche, vibrations-sans-effet, posture-sans-effet-au-doigt, cibles-sous-48), duree.md points 19 et 20 (deux-onglets, animations-menu-sous-3d). Certaines sont peut-être déjà posées par l’atelier de la partie ou du salon :
+   node /home/user/atelier/controle/cles-iphone.js dit ce qui manque, fichier par fichier. js/games/quad.js, chargé au démarrage de toute l’appli, doit peser moins de 220 Ko à la fin.
+7. Textes courts, au vouvoiement comme dans le reste de l’appli, sans jargon. Les poids annoncés par les anciens essais changent : mets-les à jour.
+Contrôle : captures 412×780, 360×640, 844×390, regardées par toi ; essais de coupure, de place pleine, de retrait, de reprise ; hors ligne avec et sans haute finesse.
+Compte rendu final : interface réelle, textes nouveaux, essais et résultats, captures à regarder (chemins absolus), ce que l’atelier de l’image doit savoir (comment demander un fichier -hd, comment savoir qu’il vient d’arriver pendant une sortie), limites franches.`
+
+phase('Écrire')
+const jet = await agent(TETE + CHARGE, { label: 'finesse : téléchargement', phase: 'Écrire' })
+
+const CONSTAT = {
+  type: 'object',
+  properties: {
+    note: { type: 'number', description: 'Sur 10, sans complaisance' },
+    avis: { type: 'string' },
+    defauts: { type: 'array', items: { type: 'object', properties: {
+      quoi: { type: 'string' }, preuve: { type: 'string', description: 'image (chemin absolu), mesure, fichier:ligne, façon de reproduire' }, remede: { type: 'string' }, gravite: { type: 'string', enum: ['bloquant', 'important', 'mineur'] } }, required: ['quoi', 'preuve', 'remede', 'gravite'] } },
+  },
+  required: ['note', 'avis', 'defauts'],
+}
+
+phase('Éprouver')
+const avis = await agent(TETE + `
+Tu es tour à tour un RÉSEAU QUI FLANCHE, un TÉLÉPHONE PLEIN et un JOUEUR PRESSÉ de douze ans. Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/finesse/menu-epreuve/ (port 8818). Compte rendu de l’atelier :
+${jet}
+Casse : coupure à 1 Mo, à 12 Mo, au dernier octet ; serveur sans Range, serveur qui rend une page d’hôtel, fichier tronqué, empreinte fausse, table périmée, deux cartes demandées coup sur coup, retrait pendant le téléchargement, départ en mission pendant le téléchargement, appli fermée puis
+rouverte, nouvelle version de l’appli au milieu, place pleine, mode avion, mémoire refusée. Compare poids annoncés et poids réels, octet par octet. Regarde chaque écran (412×780, 360×640, 844×390) : comprend-on, en deux secondes, ce que l’on gagne, ce que cela pèse et où l’on en est ?
+Essais existants du quad et de l’appli (hors ligne, mise à jour, résistance) : tous. Relis ce qui a changé. Fautes prouvées, cause, remède.`, { label: 'finesse : épreuve du téléchargement', phase: 'Éprouver', schema: CONSTAT })
+
+phase('Reprendre')
+const fin = await agent(TETE + CHARGE + `
+---
+DEUXIÈME PASSE. Compte rendu de la première : ${jet}
+Épreuve : ${avis ? avis.note + '/10 : ' + avis.avis : 'l’épreuve n’a pas abouti : fais-la toi-même, avec un regard neuf'}
+Défauts à traiter : ${JSON.stringify(avis ? avis.defauts : [], null, 1)}
+Vérifie chaque défaut, corrige à la cause tout ce qui est bloquant ou important, puis le reste ; refais les essais et les images aux mêmes endroits. Cahier à jour (§ 9), au plus court. Même compte rendu final.`, { label: 'finesse : téléchargement, reprise', phase: 'Reprendre' })
+
+return { jet, avis, fin }

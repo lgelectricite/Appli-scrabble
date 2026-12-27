@@ -106,6 +106,19 @@ image sur un iPhone (le piège est raconté dans `docs/JEUX-3D.md` §4.4). Un no
 `tests/outils/decor-noeud.js` non plus : il construit le vrai décor de la Côte d’Azur dans Node, pour qu’une partie sans image rencontre les
 immeubles, les bateaux et les bois du jeu. Sans lui, un essai ne connaît que le relief.
 
+Les quads et buggys « Crampons » :
+
+```bash
+node tests/test_quad.js             #  5 s   missions, progression, chacun son tour, réglages, chargeur, service worker
+node tests/test_quad_relief.js      #  6 s   les trois terrains : lecture du relief laser, écarts, pistes, fichiers abîmés refusés
+node tests/test_quad_sol.js         # 40 s   le sol sous les roues : fenêtre fine, ornières, roches et plantes, pistes, départs, temps
+node tests/test_quad_maisons.js     #  8 s   les maisons du bord des pistes : murs, toits, ouvertures, voisines, descentes, réserve de faces, temps de construction
+node tests/test_quad_physique.js    # 60 s   conduite : 4 roues motrices, blocages, pentes, boue, treuil, chocs, quatre machines
+node tests/test_quad_missions.js    # 10 s   textes, lieux et règles des missions ; « tout » les fait jouer par un conducteur simulé (2 min sur quatre cœurs)
+node tests/test_quad_ensemble.js    # 40 s   « Rouler ensemble » : jusqu’à six téléphones sur un réseau imité (retards, coupures, veille), contacts et câbles ; avec « ws », un vrai relais local en plus
+node tests/test_quad_jeu.js         # 90 s   les sorties libres : chaque franchissement se franchit pour de bon, au conducteur simulé ; à plusieurs, les six places de chaque départ, et « Rejoindre »
+```
+
 GitHub les joue par lots, côte à côte, à chaque push (`.github/workflows/tests.yml`)
 et avant chaque mise en ligne (`.github/workflows/pages.yml`). La liste des lots
 est dans `tests/lot.js` (`node tests/lot.js europe` en joue un) ; `test_syntaxe.js`
@@ -182,6 +195,17 @@ node tests/browser/test_avion_plan.js         # le plan de vol au doigt : la car
 node tests/browser/test_voiture.js     # menu, poids annoncé, téléchargement coupé puis repris, prise en main en inclinant, mission 1, pause, bilan,
                                        # hors ligne, place gardée en quittant, fantôme, autocollant gagné, voiture à suivre, balade, allers et
                                        # retours avec l’avion (GG_CAPTURES=dossier garde les images)
+# Crampons
+node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|finesse|avion|ensemble]      # du menu au bilan, à neuf formats de téléphone ; réseau coupé, mise à jour, haute finesse, mode avion ; « Rouler ensemble » à six, par le relais local (« ws », comme test_v2_reseau.js)
+node tests/browser/test_quad_messages.js   # les mains (pédales, clavier, manette) et les messages courts : chaque bouton martelé dans chaque vue, une seule ligne, en haut, jamais répétée
+node tests/browser/test_quad_sons.js       # le son : rythme des moteurs, niveaux, écrêtage, un seul contexte, tout est rendu en quittant
+node tests/browser/test_quad_carte.js      # la carte : fond, losanges des franchissements, repère sous le doigt, amis au bord, sur les trois terrains
+node tests/browser/test_quad_partie.js     # ce qui ne doit jamais se perdre : victoire quittée au ralenti, image retirée par l’iPhone, « Repartir » ; les consignes des 27 missions tiennent dans l’écran ;
+                                           # « a-plusieurs » (une balade), « zone », « course » et « salon » (du vrai menu à la partie), avec « ws » : des amis simulés sous Node (outils/amis-quad.js), par le relais local
+node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|…] [partout=1/3] [vieille]      # chaque image aux endroits les plus chargés : 180 appels, 350 000 triangles, mémoire et seize images par nuanceur comme sur iPhone, tout rendu en quittant (1 à 3 min par terrain) ; « fine » : avec la haute finesse ; « partout » : tout le long des pistes (dix minutes, ou en parts) ; « vieille » : un terrain sur une puce qui ne sait ni comparer deux profondeurs ni garder les réductions des images serrées, comme l’iPhone simulé d’Apple
+node tests/browser/test_quad_pistes.js [barnabe] [esterel] [esteron]      # le même compte, haute finesse comprise, le long des 132 km de pistes ; long : à demander aux machines de GitHub ([navigateur: quad_pistes quad_pistes_haute])
+node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      # la même chose en « haute »
+node tests/outils/tour-quad.js <dossier> [mission …]      # pas un essai, l’œil : les missions jouées à l’image par le conducteur simulé, quatre photos de chacune, à regarder ; deux à dix minutes par mission
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui
@@ -205,3 +229,22 @@ ligne par exemple. Deux choses à savoir avant d’accuser le jeu :
   vide. `pilote.js` leur donne des toiles tenues par le processeur (`toilesDeLecture`) ; sans elles, le sol y est noir, version en ligne comprise.
   Ni un vrai Mac ni un iPhone n’ont ce défaut : comparer toujours avec le site en ligne (`enligne`) sur la même machine ;
 - une image dépliée par un ouvrier peut ne jamais arriver jusqu’à la page : garder ses octets, pour l’y relire.
+
+« Crampons » s'y joue en entier : `tests/safari/crampons.js`, avec
+`[safari: crampons]`. Quatre missions y sont conduites en temps réel, puis l'on
+roule avec deux amis simulés, par le relais local (« ws ») ; on y voit ce que
+Chromium ne montre pas : les nuanceurs compilés par Apple, un vrai doigt sur la
+pédale, la mémoire des processus (trois sorties de suite comprises), une page qui
+tombe. Les photos sont dans les fichiers joints à l'essai. `[safari: crampons/iphone]`
+ou `[safari: crampons/mac]` ne prend qu'un des deux appareils. Un Mac peut manquer chez
+GitHub (« not acquired by Runner ») : on relance, rien n'est cassé.
+
+Trois essais plus courts l'accompagnent. `crampons_amis` ne joue que la sortie à
+plusieurs ; il écrit, comme `crampons`, ce que met le courrier d'un joueur à l'autre, et
+qui de l'ordinateur d'essai ou de la page était en retard. `crampons_lent` rejoue la remontée de rivière
+sur un téléphone débordé (processeur freiné neuf fois) : Safari retire l'image à qui
+fait attendre une réponse plus de quinze secondes. `crampons_puce` est une sonde, sans
+verdict : ce que la carte graphique d'Apple lit de chacune de nos images, réductions
+comprises, et combien de temps elle fait patienter Safari. L'iPhone simulé rend noires
+les réductions des images ASTC en sRVB (son moteur les recopie par un autre chemin
+qu'un vrai iPhone) : le jeu s'en aperçoit, et garde les images de base.

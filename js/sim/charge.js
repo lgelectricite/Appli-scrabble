@@ -1,8 +1,9 @@
 /*
  * GGgames — jeux 3D : le chargeur (docs/JEUX-3D.md, § 4.1).
  *
- *   GG.sim.charge.jeu('avion', {progres, signal, loin}) → Promise<donnees>
+ *   GG.sim.charge.jeu('avion', {progres, signal, avant, loin}) → Promise<donnees>
  *       progres(part 0..1, texte, {octets, total})   octets : téléchargés / à télécharger
+ *       avant : partir avec la version d'avant, si elle est entière, sans rien prendre de la neuve
  *       loin : ce vol d'Europe reste loin de la Côte d'Azur, on n'attend pas ses photos (5,5 Mo). S'il y va quand même, image() les demande une par une
  *       donnees = { monde, relief, rivage, vegetation, batiments, routes, loin,
  *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants],
@@ -63,11 +64,16 @@
     avion: ['outils', 'inclinaison', 'ecran', 'commandes', 'messages', 'europe', 'europe-sol', 'monde', 'decor', 'decor-aeroports', 'decor-quartiers', 'sons', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote',
       'navigation', 'carte', 'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit-amphibie', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
     voiture: ['outils', 'voiture-charge', 'inclinaison', 'ecran', 'commandes', 'messages', 'monde', 'decor', 'sons', 'cockpit-cadrans', 'cockpit', 'avion-meteo', 'voiture-route', 'voiture-conduite',
-      'voiture-trafic', 'voiture-matieres', 'voiture-paysage', 'voiture-rue', 'voiture-modeles', 'voiture-missions', 'voiture-jeu']
+      'voiture-trafic', 'voiture-matieres', 'voiture-paysage', 'voiture-rue', 'voiture-modeles', 'voiture-missions', 'voiture-jeu'],
+    // Crampons : ses terrains et ses véhicules viennent par quad-charge.js, chargé avec l'appli
+    quad: ['outils', 'inclinaison', 'quad-relief', 'quad-images', 'quad-sol', 'quad-physique', 'ecran', 'commandes', 'messages', 'monde', 'decor', 'sons', 'quad-fenetre', 'quad-ponts', 'quad-maisons', 'quad-ciel', 'quad-photo', 'quad-decor',
+      'quad-effets', 'quad-nature', 'quad-modeles', 'quad-missions', 'quad-carte', 'quad-sons', 'quad-ensemble', 'quad-jeu']
   };
+  function sansPostes(id) { return id === 'voiture' || id === 'quad'; } // les postes de pilotage ne servent qu'à l'avion
   // ce qu'un jeu n'attend pas ; cela vient plus tard, avec les tuiles fines ou au premier vol d'ici.
-  // La voiture : les photos à plus de 18 km de sa zone. « loin », un vol d'Europe qui ne passe pas par ici : toutes les photos de la Côte d'Azur
-  var PLUS_TARD = { voiture: /^(aero\/|sol\/[01]_)/, loin: /^(aero\/|sol\/\d|loin\.webp)/ };
+  // La voiture : les photos à plus de 18 km de sa zone. « loin », un vol d'Europe qui ne passe pas par ici : toutes les photos de la Côte d'Azur.
+  // Crampons, lui, ne montre pas les pistes d'aérodrome
+  var PLUS_TARD = { voiture: /^(aero\/|sol\/[01]_)/, loin: /^(aero\/|sol\/\d|loin\.webp)/, quad: /^aero\// };
 
   var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false, sourd: false };
 
@@ -337,13 +343,14 @@
   function manque(l, deja) { return l.filter(function (f) { return !deja[f.url]; }); }
 
   function poids(id, o) {
-    return Promise.all([obtientMonde(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
+    return Promise.all([obtientMonde(), sansPostes(id) ? {} : obtientPostes()]).then(function (x) {
       var m = x[0];
       return rayon().then(function (deja) {
         var l = requis(m, id, deja, o && o.loin), h = liste(m, true);
         var p = horsLigne() ? [] : listePostes(x[1]), vide = manque(l, deja).length === l.length; // sans réseau, un poste manquant n'empêche pas de voler
         l = l.concat(p);
-        return { octets: total(l), manquants: total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide, hd: total(h), hdManquants: total(manque(h, deja)) };
+        // Crampons, déjà chargé cette fois-ci : rien ne manque, même si le téléphone, plein, n'a rien pu garder
+        return { octets: total(l), manquants: id === 'quad' && memoire.donnees[id] ? 0 : total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide, hd: total(h), hdManquants: total(manque(h, deja)) };
       });
     });
   }
@@ -378,7 +385,9 @@
     inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', 'cockpit-amphibie': 'postes', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
     'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu',
     'voiture-charge': 'chargeVoiture', 'voiture-route': 'route', 'voiture-conduite': 'conduite', 'voiture-trafic': 'trafic', 'voiture-matieres': 'matieres', 'voiture-paysage': 'paysage', 'voiture-rue': 'rue',
-    'voiture-modeles': 'voitures', 'voiture-missions': 'missionsVoiture', 'voiture-jeu': 'voitureJeu' };
+    'voiture-modeles': 'voitures', 'voiture-missions': 'missionsVoiture', 'voiture-jeu': 'voitureJeu',
+    'quad-relief': 'quadRelief', 'quad-images': 'quadImages', 'quad-sol': 'quadSol', 'quad-physique': 'quadPhysique', 'quad-fenetre': 'quadFenetre', 'quad-ponts': 'quadPonts', 'quad-maisons': 'quadMaisons', 'quad-ciel': 'quadCiel', 'quad-photo': 'quadPhoto', 'quad-decor': 'quadDecor', 'quad-effets': 'quadEffets', 'quad-nature': 'quadNature',
+    'quad-modeles': 'quadModeles', 'quad-missions': 'quadMissions', 'quad-carte': 'quadCarte', 'quad-sons': 'quadSons', 'quad-ensemble': 'quadEnsemble', 'quad-salon': 'quadSalon', 'quad-finesse': 'quadFinesse', 'quad-jeu': 'quadJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   function absentsDe(noms) { return noms.filter(function (n) { return !dejaLa(n); }); }
   /* L'appli a changé de version pendant qu'on était dans un menu : ce qui est en mémoire est l'ancien, ce qui manque viendrait du nouveau.
@@ -458,8 +467,13 @@
   /* ---------- images ---------- */
   function image(monde, chemin) {
     if (!monde.fichiers[chemin]) return Promise.reject(erreur('absent', 'Image absente du décor\u00a0: ' + chemin));
-    return contenu({ chemin: chemin, url: versionne(monde, chemin), octets: monde.fichiers[chemin] }, null, null, estHd(chemin))
-      .then(bitmap, function (e) { throw e && e.code ? e : erreurReseau(0); });
+    var url = versionne(monde, chemin);
+    return contenu({ chemin: chemin, url: url, octets: monde.fichiers[chemin] }, null, null, estHd(chemin)).then(function (b) {
+      return bitmap(b).catch(function (e) { // illisible : on ne la garde pas, la prochaine demande ira la reprendre au réseau
+        function relance() { throw e; }
+        return ouvreCache().then(function (c) { return c ? c.delete(url) : null; }).then(relance, relance);
+      });
+    }, function (e) { throw e && e.code ? e : erreurReseau(0); });
   }
   /* telle quelle (première ligne = nord, pas de retournement, couleurs intactes) */
   function bitmap(b) {
@@ -523,7 +537,7 @@
 
     function avec(monde, secours, ancien) {            // secours : la version d'avant, qui suffit à ce vol ; ancien : elle est même entière
       var l = [], poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0, dit = o.loin ? 'Téléchargement du simulateur…' : 'Téléchargement du décor…', partiel = false;
-      return Promise.all([rayon(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
+      return Promise.all([rayon(), sansPostes(id) ? {} : obtientPostes()]).then(function (x) {
         var deja = x[0];
         verifieArret(signal);
         l = requis(monde, id, deja, o.loin);
@@ -547,7 +561,8 @@
       }).then(function (blobs) {
         verifieArret(signal);
         // tout est là : cette version devient celle qui sert hors ligne ; sans ses photos, elle laisse la place à une ancienne entière
-        if (avecCache() && !memoire.plein && !(partiel && ancien)) {
+        // (parti avec celle d'avant, on garde aussi ce qui est déjà venu de la neuve)
+        if (avecCache() && !memoire.plein && monde === memoire.monde && !(partiel && ancien)) {
           ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' }))
             .then(function () { return menage(monde); });
         }
@@ -593,6 +608,7 @@
       return Promise.all([mondeGarde(), rayon()]).then(function (x) {
         var vieux = x[0], autre = vieux && JSON.stringify(vieux) !== JSON.stringify(monde);
         function la(loin) { return !!autre && !manque(requis(vieux, id, x[1], loin), x[1]).length; }
+        if (o.avant && la(o.loin)) return avec(vieux, null); // le joueur a préféré partir tout de suite avec la version d'avant
         return avec(monde, la(o.loin) ? vieux : null, la(false));
       });
     });

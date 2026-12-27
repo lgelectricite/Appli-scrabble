@@ -4,7 +4,8 @@ name: Essais dans Safari
 #   - à la main (« Run workflow »), avec ou sans liste d'essais ;
 #   - en poussant sur une branche claude/… un message de commit qui contient [safari] (tous) ou [safari: sonde corniche] (ceux-là) ;
 #   - [safari@macos-15: corniche] : sur cette machine-là plutôt que macos-26 (une étape qui attend plus d'un quart d'heure est abandonnée par GitHub) ;
-#   - [safari: avion_europe mac 1] : sur le Mac seulement (ou « iphone »), un seul tour ; et avec « enligne », la même chose sur le site en ligne, pour comparer.
+#   - [safari: avion_europe mac 1] : sur le Mac seulement (ou « iphone »), un seul tour ; et avec « enligne », la même chose sur le site en ligne, pour comparer ;
+#   - [safari: crampons crampons_puce/iphone] : l'appareil choisi essai par essai.
 # Un essai = tests/safari/<nom>.js, joué une fois sur le Mac et une fois sur l'iPhone. Captures et sortie : dans les fichiers joints à l'essai.
 on:
   workflow_dispatch:
@@ -29,10 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      essais: ${{ steps.liste.outputs.essais }}
+      cas: ${{ steps.liste.outputs.cas }}
       machine: ${{ steps.liste.outputs.machine }}
-      sur: ${{ steps.liste.outputs.sur }}
-      sites: ${{ steps.liste.outputs.sites }}
       tours: ${{ steps.liste.outputs.tours }}
     steps:
       - uses: actions/checkout@v4
@@ -47,27 +46,25 @@ jobs:
           node - <<'JS' >> "$GITHUB_OUTPUT"
           const la = require('fs').readdirSync('tests/safari').map(f => (/^(\w+)\.js$/.exec(f) || [])[1]).filter(n => n && !['pilote', 'serveur'].includes(n));
           const mots = (process.env.DEMANDE || (/\[safari(?:@[\w-]+)? *:([^\]]*)\]/.exec(process.env.MESSAGE || '') || [])[1] || '').split(/\s+/).filter(Boolean);
-          const choix = (tous, defaut) => { const l = tous.filter(n => mots.includes(n)); return l.length ? l : defaut; };
-          console.log('essais=' + JSON.stringify(choix(la, mots.some(n => !['mac', 'iphone', 'enligne'].includes(n) && !/^\d$/.test(n)) ? [] : la)));
-          console.log('sur=' + JSON.stringify(choix(['mac', 'iphone'], ['mac', 'iphone'])));
+          const option = m => ['mac', 'iphone', 'enligne'].includes(m) || /^\d$/.test(m), voulus = mots.filter(m => !option(m)).map(m => m.split('/'));
+          const essais = voulus.length ? voulus.filter(([n]) => la.includes(n)) : la.map(n => [n]), appareils = ['mac', 'iphone'].filter(x => mots.includes(x));
+          const cas = essais.flatMap(([n, s]) => ['mac', 'iphone'].filter(x => s ? x === s : !appareils.length || appareils.includes(x)).flatMap(x => (mots.includes('enligne') ? ['ici', 'enligne'] : ['ici']).map(site => ({ essai: n, sur: x, site }))));
+          console.log('cas=' + JSON.stringify(cas));
           console.log('tours=' + (mots.find(n => /^\d$/.test(n)) || ''));
-          console.log('sites=' + JSON.stringify(mots.includes('enligne') ? ['ici', 'enligne'] : ['ici']));
           console.log('machine=' + ((/\[safari@(macos-\w+)/.exec(process.env.MESSAGE || '') || [])[1] || process.env.MACHINE || 'macos-26'));
           JS
 
   essai:
     name: ${{ matrix.essai }} (${{ matrix.sur }}${{ matrix.site == 'enligne' && ', en ligne' || '' }})
     needs: liste
-    if: needs.liste.outputs.essais != '[]'
+    if: needs.liste.outputs.cas != '[]'
     runs-on: ${{ needs.liste.outputs.machine }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        essai: ${{ fromJSON(needs.liste.outputs.essais) }}
-        sur: ${{ fromJSON(needs.liste.outputs.sur) }}
-        site: ${{ fromJSON(needs.liste.outputs.sites) }}
+        include: ${{ fromJSON(needs.liste.outputs.cas) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +87,9 @@ jobs:
         run: |
           sudo safaridriver --enable
           grep -rhoE "[a-z0-9.-]+\.workers\.dev|api\.open-meteo\.com" js | sort -u | sed 's/^/127.0.0.1 /' | sudo tee -a /etc/hosts
+      - name: Le relais d’ici, pour « Rouler ensemble »
+        if: matrix.essai == 'crampons' || matrix.essai == 'crampons_amis'
+        run: for i in 1 2 3; do npm install --no-save ws && break; sleep 15; done
       - name: L’essai
         env:
           GG_CAPTURES: ${{ github.workspace }}/captures
@@ -99,9 +99,21 @@ jobs:
           mkdir -p captures
           set -o pipefail
           node tests/safari/${{ matrix.essai }}.js ${{ matrix.sur }} 2>&1 | tee captures/sortie.txt
-      - uses: actions/upload-artifact@v4
+      - id: photos
+        uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: safari-${{ matrix.essai }}-${{ matrix.sur }}${{ matrix.site == 'enligne' && '-enligne' || '' }}
           path: captures
           retention-days: 5
+      # GitHub ne répond pas toujours : une minute plus tard, une seconde fois
+      - if: always() && steps.photos.outcome == 'failure'
+        run: sleep 60
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.photos.outcome == 'failure'
+        with:
+          name: safari-${{ matrix.essai }}-${{ matrix.sur }}${{ matrix.site == 'enligne' && '-enligne' || '' }}
+          path: captures
+          retention-days: 5
+          overwrite: true

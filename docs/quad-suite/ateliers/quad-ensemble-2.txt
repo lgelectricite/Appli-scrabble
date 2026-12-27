@@ -1,0 +1,86 @@
+export const meta = {
+  name: 'quad-ensemble-2',
+  description: 'Rouler ensemble en 3D : les amis à l’écran, balade, course, trial à tour de rôle, treuil entre amis ; une famille joue, puis corrections',
+  phases: [
+    { title: 'Écrire', detail: 'la partie à plusieurs' },
+    { title: 'Éprouver', detail: 'une famille qui joue, un ingénieur méfiant' },
+    { title: 'Reprendre', detail: 'corrections' },
+  ],
+}
+
+const TETE = `Tu fais partie d’une équipe qui fabrique un vrai simulateur de tout-terrain pour iPhone (quads et buggys 4×4), au rendu et à la conduite hyper réalistes.
+Lis d’abord /home/user/atelier/CONSIGNES.md et /home/user/atelier/RESTES.md en entier, puis docs/JEU-QUAD.md dans /home/user/appli-scrabble (surtout § 5, 6.1, 6.5, 7, 8 et 8.3), docs/V2-GUIDE.md, js/online.js et relay/README.md.
+Le propriétaire a demandé dès sa première phrase un jeu « jouable à plusieurs », pour sa famille, chacun sur son iPhone, à la maison ou à distance, en 4G comme en Wi-Fi.
+Le § 8.3 est le contrat. Le relais (relay/) et js/online.js ne changent pas d’une ligne.
+RÈGLE ABSOLUE : aucun essai ne se connecte au vrai relais de l’appli (l’adresse par défaut de js/online.js) : tout passe par tests/relais-local.js, qui fait tourner le vrai code du relais sous Node (GG.Online.setServeur, ou la clé gg-relais du localStorage).
+Comptes rendus à lire en entier avant d’écrire : ${args.rapports}
+Le réseau (js/sim/quad-ensemble.js) et le salon (js/sim/quad-salon.js, css/games/quad-salon.css) sont écrits, éprouvés et repris : sers-t’en tels quels. Le § 7 du compte rendu du salon et « Ce que l’atelier de la partie 3D doit savoir » de celui du réseau s’adressent à toi : chaque point compte
+(E.toucher à la place de quadPhysique.toucher, ordre des appels par image, E.sortie remis à E.place, reprise d’une course à la dernière porte après un rechargement, res.reussi et res.temps toujours remplis, ne jamais fermer E, v.feux posé, E.terrain(null) à la fin).
+`
+
+const PARTIE = `
+TA MISSION : la partie à plusieurs dans js/sim/quad-jeu.js (option ensemble:E de lancer, § 8.1 et 8.3), et au besoin quad-modeles.js, quad-carte.js, quad-sons.js. Les sources découpées de quad-jeu.js sont dans /home/user/atelier/jeu/src/ : modifie-les, puis
+assemble avec /home/user/atelier/jeu/outils/assembler.sh ; le fichier du dépôt et les sources doivent rester identiques. Dossier : /home/user/atelier/ensemble/partie/. Port : 8832 (relais d’essai 8842).
+1. Les amis à l’écran : modèle proche pour un seul à la fois (le plus près, à moins de 15 m), modèle de loin pour les autres ; leur pilote, leur couleur, leurs phares, leur poussière, leur boue, leurs ornières, leur moteur (son placé, atténué) ; prénom au-dessus,
+   petit, jamais sur le véhicule, qui s’efface de près ; au bord de l’écran, une flèche et une distance pour ceux qu’on ne voit pas (cinq au plus, jamais en vrac). Budget du § 6.1 tenu à six joueurs.
+2. Balade : arriver, partir, « Rejoindre » un ami (posé sur une piste à moins de 25 m, tourné vers lui, en fondu), carte avec tout le monde, gestes rapides (« Par ici ! », « Attendez-moi », « Merci ! », klaxon) en un toucher, un seul message à la fois ; se
+   treuiller entre amis (l’ancre proposée peut être le véhicule d’un ami ; lui le voit, entend le câble et comprend).
+3. Course : grille deux par deux, feu de départ commun (on ne part pas avant), portes, écarts en direct (« Léa, 2,4 s devant »), arrivée, attente des autres en spectateur, podium qui donne envie d’en refaire une.
+4. Zone : trial à tour de rôle ; ceux qui attendent regardent en direct, avec une belle caméra de spectateur qui se place seule sur le côté ; compteur de pénalités visible par tous.
+RELECTURE « VRAI IPHONE » (/home/user/atelier/jeu/revue-iphone/) : ami-en-pleine-partie (puce.md § 5 : chaque type de machine attendu se prépare derrière le rideau ; une arrivée tardive ne fige jamais les autres), terrain gardé par le salon (duree.md 25 : E.terrain(S), puis E.terrain(null) à la fin), sons des autres machines préparés
+   avant le départ (duree.md 12), ni décompte de reprise ni pause automatique devant un carton quand on roule à plusieurs (mains.md bloc B, duree.md 7).
+5. Coupures, téléphone verrouillé, appel : on ne fige jamais le jeu de celui qui a du réseau ; le véhicule d’un absent s’efface doucement ; au retour, on se retrouve. Le jeu ne se met jamais en pause pour les autres.
+Contrôle : jeu réel dans Chromium (844×390, échelle 2) avec des amis simulés sous Node reliés par le vrai relais local ; captures de chaque moment, regardées ; budgets mesurés à deux, quatre et six ; aucun objet créé par image ; tout est libéré en quittant.
+Les essais existants (Node et navigateur du quad) passent tous. Compte rendu final : interface réelle, chiffres, essais et résultats, captures à regarder (chemins absolus), limites franches.`
+
+phase('Écrire')
+const jet = await agent(TETE + PARTIE, { label: 'ensemble : partie', phase: 'Écrire' })
+
+const CONSTAT = {
+  type: 'object',
+  properties: {
+    note: { type: 'number', description: 'Sur 10, sans complaisance' },
+    avis: { type: 'string' },
+    defauts: { type: 'array', items: { type: 'object', properties: {
+      partie: { type: 'string', enum: ['reseau', 'partie', 'salon'] }, quoi: { type: 'string' }, preuve: { type: 'string', description: 'image (chemin absolu), mesure, fichier:ligne, façon de reproduire' },
+      remede: { type: 'string' }, gravite: { type: 'string', enum: ['bloquant', 'important', 'mineur'] } }, required: ['partie', 'quoi', 'preuve', 'remede', 'gravite'] } },
+  },
+  required: ['note', 'avis', 'defauts'],
+}
+
+phase('Éprouver')
+const avis = await parallel([
+  () => agent(TETE + `
+Tu es une FAMILLE EN VACANCES : un parent qui crée la sortie, une ado à l’aise, un enfant de huit ans qui appuie partout, un grand-père à 600 km en 4G. Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/ensemble/famille/ (port 8838, relais 8848).
+Compte rendu de l’atelier de la partie :
+${jet}
+Joue des sorties entières, du salon au podium : deux navigateurs au plus à la fois, les autres joueurs simulés sous Node par le vrai relais local. Une balade d’un quart d’heure sur une carte, une course, un trial à tour de rôle, un ami embourbé que l’on
+treuille, un retardataire, un code mal tapé, un lien reçu par message. Regarde chaque capture et des rafales. Comprend-on quoi faire ? Se retrouve-t-on ? Rit-on ? Le véhicule de l’autre a-t-il l’air vrai, posé, vivant ? Qu’est-ce qui agace ?`, { label: 'ensemble : la famille', phase: 'Éprouver', schema: CONSTAT }),
+  () => agent(TETE + `
+Tu es un RÉSEAU QUI FLANCHE et un ingénieur méfiant. Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/ensemble/epreuve-3d/ (port 8839, relais 8849).
+Compte rendu de l’atelier de la partie :
+${jet}
+Mesure et casse, dans le vrai jeu : latence 30 à 400 ms, gigue, coupures de 2, 20 et 200 s, veille du téléphone, hôte qui disparaît, dix sorties d’affilée (fuites de mémoire, d’écouteurs, de textures), six joueurs ; budgets par image à deux, quatre et six
+(appels, triangles, textures, millisecondes de calcul, objets créés) ; contacts et câble ; rendu d’un ami à 2, 10, 50 et 300 m, sa fluidité mesurée (à-coups de position et de vitesse à l’écran) ; essais existants (réseau de l’appli, quad) ; relis ce qui a changé.
+Fautes prouvées, cause, remède.`, { label: 'ensemble : épreuve en 3D', phase: 'Éprouver', schema: CONSTAT }),
+])
+
+phase('Reprendre')
+const tous = avis.filter(Boolean).flatMap(a => a.defauts)
+const liste = p => JSON.stringify(tous.filter(d => d.partie === p), null, 1)
+const generaux = avis.filter(Boolean).map(a => a.note + '/10 : ' + a.avis).join('\n')
+const suite = (m, p, nom) => () => agent(TETE + m + `
+---
+DERNIÈRE PASSE. Compte rendu de l’atelier de la partie : ${jet}
+Avis généraux : ${generaux}
+Défauts à traiter : ${liste(p)}
+Vérifie chaque défaut, corrige à la cause tout ce qui est bloquant ou important, puis le reste, refais les mesures et les images aux mêmes endroits. Les ateliers voisins reprennent leurs fichiers au même moment. Mets le cahier à jour, au plus court.
+Compte rendu final : interface réelle, chiffres, essais et résultats, captures à regarder (chemins absolus), limites franches.`, { label: 'ensemble : ' + nom + ', dernière passe', phase: 'Reprendre' })
+const taches = [suite(PARTIE, 'partie', 'partie')]
+if (tous.some(d => d.partie === 'reseau')) taches.push(suite(`
+TA MISSION : js/sim/quad-ensemble.js (tu es seul à y écrire) et tests/test_quad_ensemble.js. Dossier : /home/user/atelier/ensemble/reseau/. Relais d’essai : 8831.`, 'reseau', 'réseau'))
+if (tous.some(d => d.partie === 'salon')) taches.push(suite(`
+TA MISSION : le salon : js/sim/quad-salon.js, css/games/quad-salon.css, et au plus juste js/games/quad.js et js/app.js, essais compris (tests/browser/test_quad.js, partie « ensemble »). Dossier : /home/user/atelier/ensemble/salon/. Port 8833, relais 8834.`, 'salon', 'salon'))
+const fins = await parallel(taches)
+
+return { jet, avis, fins }

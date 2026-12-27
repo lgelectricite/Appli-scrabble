@@ -1,0 +1,107 @@
+export const meta = {
+  name: 'quad-finesse-sol',
+  description: 'Haute finesse des terrains : relief laser à 50 cm, natures à 1 m, photo aérienne à 20 cm, et le sol qui s’en sert',
+  phases: [
+    { title: 'Fabriquer', detail: 'relief et natures fines, photo à 20 cm, sol bâti dessus' },
+    { title: 'Contrôler', detail: 'un géomètre et un pilote' },
+    { title: 'Finir', detail: 'corrections' },
+  ],
+}
+
+const TETE = `Tu fais partie d’une équipe qui fabrique un vrai simulateur de tout-terrain pour iPhone (quads et buggys 4×4), au rendu et à la conduite hyper réalistes, dans de vrais paysages de la Côte d’Azur.
+Lis d’abord /home/user/atelier/CONSIGNES.md en entier, puis docs/JEU-QUAD.md dans /home/user/appli-scrabble (surtout § 2, 3, 3.4 et 4).
+Le propriétaire vient de porter la limite de téléchargement de 10 à 100 Mo, pour gagner en finesse : « plus de vrais rochers et de vraies marches à franchir », une photo du sol nette. C’est ton lot.
+`
+const ACQUIS = `
+CE QUI EXISTE. Les fichiers font foi ; comptes rendus à lire en entier dans /home/user/atelier/rapports/ :
+- données des terrains (outils/quad/terrain.py, js/sim/quad-relief.js, data/quad/cartes) : terrain-donnees.md, terrain-controle.md, terrain-donnees-finitions.md ;
+- sol (js/sim/quad-sol.js) : terrain-sol-finitions.md (interface réelle, points de branchement de la haute finesse, pièges, outils d’essai) ;
+- ce que le directeur artistique reproche au sol : critique-image.md (défauts 1, 5, 9, 11, 21 surtout, avec images) ; ce que le pilote d’essai a senti : controle-pilote-d-essai.md.
+Sources déjà téléchargées, à ne pas retélécharger :
+- /home/user/atelier/terrain/<id>-MNT.npy, -MNS, -MNH (relief laser à 50 cm, 5 632² points, marges comprises), -ortho, -irc (50 cm), et les étapes intermédiaires ; pour l’Estérel, lis les photos par la fonction image() de terrain.py (deux jours de vol harmonisés) ;
+- /home/user/atelier/finesse/ortho20/ : l’orthophoto IGN à 20 cm des trois cartes, entière : <id>-rvb-<i>-<j>.png (vraie couleur) et <id>-irc-<i>-<j>.jpg (infrarouge), tuiles de 512 m, 2 560² points, i vers l’est, j vers le sud, depuis le coin nord-ouest (script : /home/user/atelier/finesse/prendre20.py).
+Accès à l’IGN s’il manque quelque chose : /home/user/atelier/ign.py.
+Pendant ce temps, d’autres ateliers écrivent quad-decor.js, quad-effets.js, quad-nature.js, quad-physique.js, quad-missions.js et quad-jeu.js : tes interfaces ne changent pas, tes fichiers restent lisibles à tout moment (écris à côté, vérifie, puis remplace d’un coup).
+`
+
+const RELIEF = `
+TA MISSION : le relief à 50 cm et les natures à 1 m : data/quad/cartes/<id>-fin.bin pour les trois cartes (§ 3.4 : contenu, prévision, unité, 3,5 Mo au plus par carte), l’étape « fin » d’outils/quad/terrain.py, la lecture dans js/sim/quad-relief.js (option fin), les essais dans tests/test_quad_relief.js. Dossier : /home/user/atelier/finesse/relief/.
+1. Le relief à 50 cm part du même relief corrigé que la base (pistes, lit de la rivière, ponts retirés, murs…), refait à 50 cm : aux nœuds communs, il doit s’accorder avec la base décodée. Ce que l’on code est l’écart à la prévision du § 3.4, calculée sur la base DÉCODÉE (l’erreur ne s’ajoute pas).
+2. Dépense les octets là où l’on roule et là où ça compte : roche nue, lapiaz, marches, ravines, bords de piste, murets, lit de galets : écart type visé de 2 à 3 cm au laser ; sous la forêt fermée, le laser n’a presque pas de points au sol : lisse, presque gratuit ; hors de la limite roulable, grossier.
+   Distingue le vrai détail du bruit du laser (facettes de triangulation, stries d’avion) : montre des vues ombrées avant/après de dix lieux, dont le lapiaz des Crotes, le Rocher des Monges, les gravières de l’Estéron.
+3. Natures à 1 m, tirées de l’orthophoto à 20 cm (vraie couleur et infrarouge) et du relief à 50 cm : dans le lapiaz, chaque dalle blanche est de la roche, l’herbe et la terre sont entre elles ; bords de piste nets et réguliers (la base les festonne sur 1 à 3 m) ; cohérentes avec les natures à 2 m, les pistes et l’eau ; pas de poivre et sel : une tache a un sens.
+4. Décodage : moins de 0,7 s de plus sur cette machine au calme, par tranches de 12 ms au plus ; 35 Mo de tableaux au plus en tout ; un fichier abîmé est refusé. Relance outils/quad/table.py.
+5. LARGEUR DES PISTES (base <id>-sol.bin, section « pistes », et nature qui va avec) : aujourd’hui 1,4 à 4 fois trop larges, « on roule sur une avenue là où il y a un sentier ». Lis la vraie largeur roulée sur la photo à 20 cm, point par point (la largeur est déjà rangée par point), lissée le long de la piste, avec un plancher jouable : sentier 1,5 m, chemin 2,0 m, piste empierrée 2,6 m à Barnabé et 4,2 m ailleurs, goudron 3,4 m ; plus large aux virages serrés, aux aires et aux croisements. Refais les natures à 2 m qui en dépendent.
+   Au passage, deux axes à revoir : Route de la Clave, Estéron (1303 ; 232), 1 à 2 m trop près d’un mur ; Route du Pont Charles-Albert (1411 ; 743), bosse de 60 cm. Les départs, les lieux et les numéros de pistes ne changent pas (d’autres s’en servent).
+Mesures : écart type et maximum par zone (pistes, roulable, forêt, pentes), poids, temps, accord roche/photo dans le lapiaz (corrélation à 1 m).`
+
+const SOL = `
+TA MISSION : js/sim/quad-sol.js bâti sur le relief à 50 cm et les natures à 1 m quand la carte porte « fin » (§ 3.4), et tests/test_quad_sol.js. Dossier : /home/user/atelier/finesse/sol/. Les fichiers -fin.bin arrivent pendant que tu travailles (atelier voisin) : en attendant, fabrique le tien, provisoire, dans ton dossier, au format du § 3.4.
+1. S.base : surface lisse (dérivée continue) sur les nœuds à 50 cm ; mêmes interfaces, même fenêtre fine, mêmes vitesses (80 ns par sonde, 1,5 ms par bloc de 64 × 64).
+2. Le détail ajouté ne complète plus que ce que le laser ne voit pas (moins d’un mètre) : mesure le spectre du relief de 20 m à 12,5 cm sur chaque nature, dans les données et dans le jeu ; il doit se prolonger sans creux ni bosse. Une marche vue par le laser reste une marche franche (arête nette de roche, pas une dune) : quand la nature est rocheuse et que l’écart entre deux nœuds dépasse 15 cm, reconstruis l’arête.
+3. Natures à 1 m, bords rongés par un bruit plus fin et par la hauteur (l’herbe dans les creux, la roche en saillie) ; bords de piste vrais : accotement, pierres roulées, herbe qui mord, jamais de festons ; ornières aux bords arrondis dans la terre, francs seulement dans la boue.
+4. Pierres et roches semées : jamais posées en travers d’une vraie dalle du laser ; densités cohérentes avec la photo.
+4 bis. Ce que l’œil a trouvé faux (défauts 1, 11 et 21 de critique-image.md) : genêts en fleur partout, jusque dans l’eau : table CORTEGE (vers la ligne 2054, et 2072-2076) : 5 % de genêts au plus, un sur cinq fleuri (teinte), le reste du maquis vrai de chaque massif (ciste, bruyère, lentisque dans l’Estérel ; buis, genévrier, aubépine à Barnabé ; saules gris-vert, roseaux, jeunes peupliers sur les galets de l’Estéron), aucun buisson planté dans l’eau ; médaillons de roche plats de 50 à 80 cm sur les pistes : seuil d’affleurement 0,012 → 0,030 (vers 1393-1396), contour cassé ; roche raide seulement si trois nœuds voisins le sont (vers 675-683) ; ornières trop parfaites : profondeur qui varie de moitié, écart de 12 cm, un bruit de 6 à 15 m, un tiers interrompues sur sol dur, dédoublées dans les virages, l’eau aux seuls points bas ; à moins de 1,5 m du bord d’une piste, la lisière de buissons que montre le laser.
+5. Rien ne change pour les autres : missions, physique, départs, pistes (aucune marche artificielle de plus de 12 cm sur une piste carrossable), déterminisme au bit près, aucune allocation en régime (on a mesuré 70 Ko par image à 8 m/s : trouve et supprime), sans « fin » le comportement d’avant.
+6. Les ponts de l’Estéron (§ 4) : S.ponts, S.sonde(x, z, o, y) et S.hauteur(x, z, y), parapets et piles dans S.murs ; puis, dans js/sim/quad-physique.js, le y donné à chaque sonde (roues, caisse, casque, treuil) et rien d’autre ; aucun coût mesurable loin d’un pont. Essai : le Sanglier traverse chaque pont d’un bout à l’autre sans à-coup aux culées, et passe dessous par la rivière sans rien sentir. Les piles : voir js/sim/quad-ponts.js, ou la photo /home/user/atelier/finesse/ponts/photo.jpg.
+Mets au point tes réglages à l’œil : perspectives ombrées à hauteur de pilote (outils déjà écrits dans /home/user/atelier/terrain/sol/), à côté de l’orthophoto à 20 cm du même lieu.
+Rejoue tests/test_quad_physique.js : le Sanglier doit rester conduisible partout où il l’était.`
+
+const PHOTO = `
+TA MISSION : la photo aérienne à 20 cm : data/quad/cartes/<id>-photo-hd.bin (paquet GGT1, mosaïques photo20, photo40, photo80 : § 3.4 ; 13 Mo au plus par carte), par outils/quad/photo_hd.py (fichier neuf ; importe ce qu’il faut de terrain.py et de images.py sans les modifier). Dossier : /home/user/atelier/finesse/photo/.
+1. L’orthophoto à 20 cm est déjà là, en tuiles (voir plus haut) : travaille par tuiles avec une marge, jamais tout en mémoire.
+2. MÊME teinte que la photo de base livrée (cartes/<id>-photo.webp) à grande échelle : garde le détail fin de la photo à 20 cm, recale ses basses fréquences sur la base ; au passage d’une finesse à l’autre, rien ne doit sauter.
+3. La photo doit devenir un sol, pas une vue d’avion : éclaire les ombres portées des arbres, des maisons et des falaises (le jeu a son propre soleil) sans laisser de liseré ; retire voitures, bâches et reflets les plus visibles sur les pistes et les parkings (remplissage par le voisinage) ; une seule date par zone si tu vois une couture (il y en a une dans l’Estérel).
+   Sous les arbres dessinés en 3D, la cime photographiée au sol ferait double emploi : ramène-la vers la teinte du sous-bois là où le couvert dépasse 3 m et reste clairsemé ; sous la forêt fermée, pas de carreau à 20 cm (poids 0), la mosaïque à 40 cm suffit.
+4. Compression : carreaux de 256² indépendants, sans bord visible d’un carreau à l’autre (vérifie sur des aplats clairs), qualité dosée par contenu, use_sharp_yuv. Relance outils/quad/table.py.
+Contrôle : à huit lieux par carte, vue du dessus et vue rasante à hauteur de pilote (projette la photo sur le relief à 50 cm), base contre haute finesse ; regarde, corrige. Complète data/quad/CREDITS.md si besoin.`
+
+phase('Fabriquer')
+const jets = await parallel([
+  () => agent(TETE + ACQUIS + RELIEF, { label: 'finesse : relief à 50 cm', phase: 'Fabriquer' }),
+  () => agent(TETE + ACQUIS + SOL, { label: 'finesse : sol', phase: 'Fabriquer' }),
+  () => agent(TETE + ACQUIS + PHOTO, { label: 'finesse : photo à 20 cm', phase: 'Fabriquer' }),
+])
+
+const CONSTAT = {
+  type: 'object',
+  properties: {
+    avis: { type: 'string' },
+    mesures: { type: 'array', items: { type: 'object', properties: { quoi: { type: 'string' }, valeur: { type: 'string' }, bon: { type: 'boolean' } }, required: ['quoi', 'valeur', 'bon'] } },
+    defauts: { type: 'array', items: { type: 'object', properties: {
+      partie: { type: 'string', enum: ['relief', 'sol', 'photo'] }, quoi: { type: 'string' }, preuve: { type: 'string', description: 'image (chemin absolu), lieu, mesure, fichier:ligne' }, remede: { type: 'string' },
+      gravite: { type: 'string', enum: ['bloquant', 'important', 'mineur'] } }, required: ['partie', 'quoi', 'preuve', 'remede', 'gravite'] } },
+  },
+  required: ['avis', 'mesures', 'defauts'],
+}
+
+phase('Contrôler')
+const controle = await agent(TETE + `
+Tu es GÉOMÈTRE et PILOTE de tout-terrain. Trois ateliers viennent de livrer la haute finesse des terrains. Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/finesse/controle/. Leurs comptes rendus :
+--- relief à 50 cm ---
+${jets[0]}
+--- sol ---
+${jets[1]}
+--- photo à 20 cm ---
+${jets[2]}
+---
+Vérifie par toi-même, à partir des fichiers LIVRÉS, avec tes propres scripts :
+1. relief : écart au laser à 50 cm, par zone ; vues ombrées de quinze lieux à côté de l’orthophoto à 20 cm : les rochers, murets, marches et ravines sont-ils là, nets, à leur place ? bruit, facettes, marches en escalier ?
+2. sol : fenêtre fine et sonde identiques au bit près ; perspectives à hauteur de pilote ; natures contre photo ; bords de piste ; spectre ; temps ; allocations ; pistes parcourues une à une (marches, trous, bosses artificielles) ; les 24 départs ; mille mètres de conduite simulée par carte avec js/sim/quad-physique.js, et trois vrais franchissements dans la roche (dis où, en coordonnées du monde).
+3. photo : raccord avec la base, bords de carreaux, ombres éclaircies sans liseré, voitures oubliées sur les pistes, poids.
+4. rejoue tests/test_quad_relief.js, test_quad_sol.js, test_quad_physique.js, test_syntaxe.js (en parallèle, deux à la fois).
+Rapporte des fautes prouvées, avec le remède. Pas de goût personnel.`, { label: 'finesse : contrôle', phase: 'Contrôler', schema: CONSTAT })
+
+phase('Finir')
+const pour = p => JSON.stringify(((controle && controle.defauts) || []).filter(d => p.indexOf(d.partie) >= 0), null, 1)
+const FIN = `
+---
+DEUXIÈME PASSE. Le contrôle dit : ${controle && controle.avis}
+Vérifie chaque défaut, corrige à la cause ce qui est vrai, refais les mesures et les images aux mêmes endroits. Les deux autres ateliers reprennent leurs fichiers au même moment. Compte rendu final : interface réelle, poids, mesures par zone, images à regarder (chemins absolus), lieux remarquables pour les missions (franchissements réels, en coordonnées du monde), limites franches.`
+const fins = await parallel([
+  () => agent(TETE + ACQUIS + RELIEF + FIN + `\nCompte rendu de la première passe : ${jets[0]}\nDéfauts : ${pour(['relief'])}`, { label: 'finesse : relief, reprise', phase: 'Finir' }),
+  () => agent(TETE + ACQUIS + SOL + FIN + `\nCompte rendu de la première passe : ${jets[1]}\nDéfauts : ${pour(['sol'])}`, { label: 'finesse : sol, reprise', phase: 'Finir' }),
+  () => agent(TETE + ACQUIS + PHOTO + FIN + `\nCompte rendu de la première passe : ${jets[2]}\nDéfauts : ${pour(['photo'])}`, { label: 'finesse : photo, reprise', phase: 'Finir' }),
+])
+
+return { jets, controle, fins }

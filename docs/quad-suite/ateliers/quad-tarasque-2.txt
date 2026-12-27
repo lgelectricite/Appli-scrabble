@@ -1,0 +1,73 @@
+export const meta = {
+  name: 'quad-tarasque-2',
+  description: 'Le buggy Tarasque : critique à l’œil neuf, puis reprise',
+  phases: [
+    { title: 'Critiquer', detail: 'œil neuf sur les modèles' },
+    { title: 'Reprendre', detail: 'corrections et livraison' },
+  ],
+}
+
+const TETE = `Tu fais partie d’une équipe qui fabrique un vrai simulateur de tout-terrain pour iPhone (quads et buggys 4×4), au rendu hyper réaliste.
+Lis d’abord /home/user/atelier/CONSIGNES.md en entier, puis docs/JEU-QUAD.md dans /home/user/appli-scrabble (surtout § 2, 5, 6.1, 6.5 : cotes, noms de pièces, format, budget).
+`
+const QUALITE = `
+NIVEAU VISÉ : à 640 px de large, une vue de trois quarts du modèle DE JEU (maillage livré + cartes cuites), éclairée par une HDRI de Poly Haven, doit passer pour une photo d’un vrai engin garé dehors. Ce qui trahit un jouet, et qu’il faut bannir : arêtes vives sans chanfrein, surfaces en boîte, tubes trop gros, pièces qui flottent ou se traversent, absence de mécanique visible, pneus lisses,
+couleurs saturées, matières uniformes, proportions trapues, vis et jeux absents. Ce qui fait vrai : surfaces tendues à double courbure avec lignes de caractère, jeux de carrosserie de 3 à 5 mm, plastique teinté dans la masse et noir grainé, tubes soudés sur goussets, visserie, durites, câbles, soufflets, usure des arêtes, poussière dans les creux, pneus aux crampons vraiment modelés.
+DEUX FINESSES (§ 3.4 du cahier) : les cartes se cuisent une fois en 2 048², puis se livrent deux fois : la base (webp, aux poids ci-dessous) et la haute finesse
+data/quad/vehicules/<id>-hd.bin (images « couleur » et « relief » en ASTC, par outils/quad/images.py, 4,5 Mo au plus). Mêmes canaux, mêmes uv. Juge l’image sur la haute finesse, vérifie la base.
+Le Sanglier et le pilote ont déjà les leurs : ne touche pas à leurs fichiers.
+La haute finesse pèse moins en mémoire que la base (6,6 Mo contre 13,9) : elle servira partout où le téléphone la lit.
+Vérifie sous huit angles, plus les gros plans que verra le joueur (poursuite à 4 m derrière et 2 m au-dessus ; roue avant de près ; vue du pilote).
+L’atelier commun outils/quad/atelier.py et le Sanglier (outils/quad/sanglier.py, images dans /home/user/atelier/vehicules/) existent : sers-t’en, garde la même famille de matières et le même niveau de finition. Tu ne modifies atelier.py que par ajouts prudents, courts et par petits Edit ciblés (deux autres modeleurs s’en servent en même temps : relis juste avant d’écrire), jamais en changeant ce que rend le Sanglier
+(point 20 du mode d’emploi : son paquet et ses cartes doivent se refaire octet pour octet). La machine a quatre cœurs pour tout le monde : FILS=2 au plus, « nice -n 10 », une seule cuisson à la fois, RES=1024 tant que tu cherches.
+Quand tes fichiers sont livrés : python3 outils/quad/table.py (il refait data/quad/quad.json d’après ce qui est sur le disque). Aucune commande git.
+Comptes rendus à lire en entier avant de commencer, dans /home/user/atelier/rapports/ : sanglier-modele.md, sanglier-critique.md (25 défauts trouvés sur la première version : ne refais aucun d’eux), sanglier-reprise.md (le mode d’emploi de l’atelier en vingt lignes : suis-le), pilote-reprise.md (prises et assises du pilote).
+Images du niveau à égaler : /home/user/atelier/vehicules/passe2/at/vehicules/sanglier/planche-huit.jpg et planche-joueur.jpg, /home/user/atelier/vehicules/passe2/vue/avant-apres-1.jpg (à droite).
+LEÇONS DU SANGLIER, à respecter dès la première passe : bases neutres distinctes d’une matière à l’autre (gomme, plastique injecté, tube époxy, skaï, alu brut), poussière dans les seuls creux ; carte de grain commune (grain du plastique, cuir, métal coulé, gomme) par numéro de matière ; jantes dont les branches rejoignent la lèvre, écrous à six pans dans leur puits ; crampons en dépouille avec congé de pied, qui passent le plan médian en quinconce ; aucune arête de carrosserie sans congé ; optiques en creux, vraies lentilles bombées, glace qui reflète ; chaque support porte quelque chose et s’y attache ; ressorts qui touchent leurs coupelles dans toutes les poses ; passages de roue fermés de noir ; poses de contrôle : pendante et comprimée, braquée à fond des deux côtés ; aucune face retournée (l’étape « paquet » doit échouer s’il en reste) ; avant et arrière bien différents de profil.
+`
+const TARASQUE = `
+TA MISSION : le buggy « Tarasque 1000 », deux places côte à côte, 4×4, long débattement : outils/quad/tarasque.py → data/quad/vehicules/tarasque.bin, tarasque-couleur.webp, tarasque-relief.webp. Dossier : /home/user/atelier/vehicules/tarasque/.
+Dessin ORIGINAL (aucune ressemblance voulue avec un modèle existant, aucun logo). Cotes du § 5.2 au centimètre. Ce qu’on doit y voir : arceau-cage en tubes de 44 à 50 mm avec goussets et toit, montants, demi-portes, pare-chocs tubulaire et treuil, face basse et large avec optiques à LED et rampe lumineuse de toit, capot court à ouïes et entrée d’air, deux sièges baquets avec harnais à quatre points, volant (pièce « volant »), tableau de bord à écrans et interrupteurs (dont le sélecteur 2RM / 4RM / blocage), levier de vitesses, pédalier,
+tunnel, plancher antidérapant, benne courte avec roue de secours couchée et sangles, moteur bicylindre et variateur visibles derrière les sièges, échappement sous la benne, radiateurs, garde-boue ; suspension avant à longs doubles triangles, arrière à bras tirés et biellettes, amortisseurs à réservoir séparé et double ressort coloré, barres antiroulis, cardans ; jantes 14 pouces à couronne boulonnée, pneus 30 pouces à gros crampons.
+Les occupants (pilote.bin, posé par le code d’affichage) doivent tenir assis : assises, volant et pédalier aux cotes du § 5.2 ; prévois les prises (mainG, mainD sur le volant, piedG, piedD) pour le pilote et le passager (suffixe P : poignée de maintien du tableau de bord).
+Budget : 30 000 triangles (loin 3 000) ; couleur ≤ 190 Ko, relief ≤ 280 Ko, paquet ≤ 380 Ko. Montre la suspension à fond de course haute et basse, roues braquées : rien ne se traverse ni ne se détache.`
+
+const CONSTAT = {
+  type: 'object',
+  properties: {
+    note: { type: 'number', description: 'Réalisme sur 10, sans complaisance (7 = bon jeu mobile récent, 9 = on hésite avec une photo)' },
+    avis: { type: 'string' },
+    defauts: { type: 'array', items: { type: 'object', properties: {
+      ou: { type: 'string' }, quoi: { type: 'string' }, preuve: { type: 'string', description: 'image (chemin absolu), mesure, fichier:ligne' }, remede: { type: 'string', description: 'Précis : forme, cote, matière, méthode' },
+      poids: { type: 'string', enum: ['décisif', 'visible', 'détail'] } }, required: ['ou', 'quoi', 'remede', 'poids'] } },
+  },
+  required: ['note', 'avis', 'defauts'],
+}
+
+const OEIL_MODELE = `
+Regarde toutes ses images, puis fabrique TES PROPRES rendus à partir des fichiers livrés dans data/quad/vehicules/ : trois quarts avant et arrière, profil, face, dos, gros plans, vue de poursuite telle que le joueur la verra (4 m derrière, 2 m au-dessus, champ de 60°, 844×390), débattements extrêmes. Compare à ce que tu sais des vrais (proportions, épaisseurs, assemblages, matières, usure) et au Sanglier.
+Dis ce qui trahit le faux, du plus décisif au plus petit, avec un remède précis et faisable. Contrôle aussi : cotes du § 5.2, noms de pièces et pivots du § 6.5, faces retournées, trous, traversées, densité et coutures de l’atlas, budgets.`
+const SUJETS = [
+  { nom: 'Tarasque', mission: TARASQUE + QUALITE, oeil: 'un préparateur de buggys et un directeur artistique', controle: OEIL_MODELE, dossier: '/home/user/atelier/vehicules/tarasque/critique/' },
+]
+
+const RAPPORT = (args && args.rapport) || '/home/user/atelier/rapports/tarasque-premiere-passe.md'
+return await pipeline(SUJETS,
+  () => 'À lire en entier : ' + RAPPORT,
+  (r, s) => agent(TETE + `
+Tu es à la fois ${s.oeil}. Tu découvres le travail d’un autre : ${s.nom}. Ne modifie rien dans le dépôt ; tes fichiers dans ${s.dossier}. Sa mission, puis son compte rendu :
+--- mission ---
+${s.mission}
+--- compte rendu ---
+${r}
+---
+${s.controle}`, { label: s.nom + ' : critique', phase: 'Critiquer', schema: CONSTAT }).then(c => ({ r, c })),
+  (x, s) => agent(TETE + s.mission + `
+---
+CECI EST LA DEUXIÈME PASSE. Un premier auteur a tout écrit ; son compte rendu :
+${x && x.r}
+Un œil neuf a jugé le résultat :
+${JSON.stringify(x && x.c, null, 1)}
+Lis son code, regarde ses images, puis corrige tout ce qui est décisif ou visible, sans hésiter à refaire entièrement une partie ratée. Ajoute ce que tu trouves toi-même de faux. Revérifie à partir des fichiers livrés, compare avant/après. Continue tant que le gain est net.
+Compte rendu final : mesures, images à regarder (chemins absolus), interface réelle (écarts au § 6.5 corrigés au cahier), conseils à l’atelier du jeu, limites franches.`, { label: s.nom + ' : reprise', phase: 'Reprendre' })
+)
