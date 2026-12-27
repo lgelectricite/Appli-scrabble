@@ -32,20 +32,23 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - Petites choses d’image connues : bord en escalier d’une ombre au loin (Estéron, −2320 ; −18290) ; vu d’en bas et de trente mètres, le goudron d’une route monte en pointe au pied d’une paroi (Estéron, −3400 ; −19800, cap 130), mais jamais vu de la route ; les traces de pneus ne reçoivent pas l’ombre fine des machines.
 - Un paquet de haute finesse arrivé pendant une sortie sert au départ suivant.
 - « Rouler ensemble » : sur un réseau très lent, deux machines peuvent se recouvrir de 14 à 62 cm avant de s’écarter ; si l’hôte a disparu plus de trois minutes, le podium n’offre pas « Reprendre la sortie ».
+  Quand un téléphone s’est figé un instant : un câble tendu entre les deux donne une petite secousse à la reprise ; son image, si elle devait nous traverser, s’efface trois dixièmes de seconde ; en plein tête-à-queue, elle s’efface aussi.
+  Si tous les téléphones ne font que 5 à 10 images par seconde, les chocs secouent un peu plus.
+  Poussé par le flanc, freins serrés, par une machine plus lourde gaz à fond, un petit quad se couche deux fois sur cent ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
+  En « Réaliste », sans frein, si l’on s’est arrêté contre l’ombre d’un ami, son retour écarte notre machine en douceur (2 km/h d’ordinaire, 4 au pire). Dans la caillasse, un ami qui revient au milieu de notre machine peut rester accroché à elle, et osciller, tant que personne ne redonne des gaz.
 - Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
 ## 3. Pour la session qui publie : défauts des pièces communes
-Relevés en relisant pour un vrai iPhone. Corrigés dans les versions 77 et 78 : la mémoire d’image rendue en quittant, l’écran qui s’éteint pendant une pause oubliée, les panneaux qui défilent verrou de rotation mis, le moteur qui se tait sous « Petite avarie »,
-les marges du haut et du bas (`--haut`, `css/style.css`), le chargement ralenti par `setTimeout(…, 0)` (`GG.sim.charge.ceder`), le téléphone trop penché (`n.attend()`), le cache refusé (`memoire.plein`). Restent :
-- `js/sfx.js` : la musique d’une autre appli s’arrête au premier toucher. Ne préparer nos lecteurs que si notre musique est voulue.
-- `css/style.css` : boutons ronds à 42 px, pastille « 1–6 » à 10,5 px sur toutes les tuiles.
+Relevés en relisant pour un vrai iPhone. Les versions 77 et 78 ont réparé les trois gênants (l’image gardée en mémoire après l’avion ou la voiture, l’écran allumé pendant une pause oubliée, les panneaux qui ne défilaient pas, verrou de rotation mis)
+et la plupart des petits. Restent :
+- `js/sfx.js:1166-1192` et `1476` : la musique d’une autre appli s’arrête au premier toucher. Ne préparer nos lecteurs que si notre musique est voulue.
+- `js/sim/charge.js:137-155` : dans l’avion et la voiture, un cache refusé (`ouvreCache()` rend `null`) n’est pas signalé : `memoire.plein` à mettre à vrai dans ce cas aussi.
+- `css/games/avion.css:410` : « Annuler », dans la barre de chargement, à 44 px au lieu de 48 ; `css/style.css` : boutons ronds à 42 px, pastille « 1–6 » à 10,5 px sur toutes les tuiles.
 - iPhone d’avant iOS 18.4, appli posée sur l’écran d’accueil : le verrou de veille y est accordé mais ne tient rien. L’écran 3D a son petit film (`js/sim/ecran.js`) ; le salon (`js/sim/quad-salon.js`) et le téléchargement d’un terrain (`js/games/quad.js`) n’ont que le verrou :
-  l’hôte rentré au salon pendant que les autres roulent doit garder son téléphone éveillé du doigt.
-- Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js`) ; petits objets créés à chaque image (`js/sim/commandes.js`, `js/sim/decor.js`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
-
-- Deux essais mesurent la mémoire au ramasse-miettes près et ont échoué une fois chacun sur GitHub, puis passé, sans que rien ait changé : `tests/test_voiture_modeles.js` (« aucun objet créé pour eux » : 1953 octets par image pour 1700)
-  et `tests/test_avion_systemes.js` (« mémoire : moins de 600 octets » : 1092 pour la Cigale). Relancer suffit ; mais ils peuvent retenir une publication : à prendre un jour sur plusieurs séries, en gardant la plus basse.
+  l’hôte rentré au salon pendant que les autres roulent doit toucher son écran de temps en temps.
+- Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2242-2248`, relancés ligne 2559) ; petits objets créés à chaque image (`js/sim/commandes.js:406`, `js/sim/decor.js:764`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
+- `tests/test_avion_systemes.js` mesure la mémoire au ramasse-miettes près (« moins de 600 octets » : 1092 pour la Cigale, une fois sur GitHub, sans que rien ait changé). Relancer suffit ; mais il peut retenir une publication.
 
 ## 4. Idées, sans urgence
 Relevées par quatre relecteurs neufs ; rien n’est commencé.

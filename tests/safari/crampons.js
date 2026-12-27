@@ -284,7 +284,7 @@ async function ouvre() {
   const vite = (q, ms) => Promise.race([q, P.attends(ms).then(() => { throw new Error('rien au bout de ' + ms / 1000 + ' s'); })]);
   for (let k = 0; ; k++) {
     let w = null;
-    try { w = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL, essais: 30, port: 4455 + k }); await vite(w.va(U), 150000); return w; } catch (e) {
+    try { w = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL, essais: 30, port: 4455 + k, calme: true }); await vite(w.va(U), 150000); return w; } catch (e) {
       console.log('    ' + sec() + ', le pilote ne suit pas (' + e.message.split('\n')[0].slice(0, 160) + ')'); if (w) await vite(w.fermer(), 20000).catch(() => 0); if (k > 2) throw e; await P.attends(5000);
     }
   }

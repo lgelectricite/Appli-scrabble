@@ -27,7 +27,7 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 | Ordre | Sujet | À prendre |
 |---|---|---|
 | 1 | **Un vrai iPhone** : fluidité, chaleur, mémoire, inclinaison, son, à plusieurs | `RESTES.md`, § 1 : les lieux et les gestes, dans l’ordre ; réglage « Compteur d’images » |
-| 2 | **Publier**, quand le propriétaire le demande : c’est l’affaire de la session qui publie | la branche contient `main` jusqu’à la version 76 ; changer `CACHE` ; `RESTES.md`, § 3 : défauts des pièces communes |
+| 2 | **Publier**, quand le propriétaire le demande : c’est l’affaire de la session qui publie | la branche contient `main` jusqu’à la version 77 ; changer `CACHE` ; `RESTES.md`, § 3 : défauts des pièces communes |
 
 `RESTES.md` dit aussi les limites connues. `revue-iphone/` garde les 75 points des relectures (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données aux ateliers. Tout le dossier `docs/quad-suite/` pourra être effacé une fois le jeu publié.
 

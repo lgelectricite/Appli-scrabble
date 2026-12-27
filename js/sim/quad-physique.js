@@ -1806,10 +1806,10 @@
     S.wm = max(F.moteur.ralenti / TR, min(F.moteur.maxi / TR, w * demul(S)));
   }
 
-  /* net, là où elle est : son élan est perdu, roues, arbre et moteur compris ; en l'air, elle retombe d'aplomb (js/sim/quad-jeu.js, au retour d'un téléphone verrouillé) */
+  /* net, là où elle est : son élan est perdu, roues, arbre et moteur compris, et le frein de parc la tient ; en l'air, elle retombe d'aplomb (js/sim/quad-jeu.js, au retour d'un téléphone verrouillé) */
   function immobiliser(v) {
     var S = v._s, i;
-    lancerA(S, S.K, S.F, 0); S.rapport = S.cible = 1; S.wx = S.wy = S.wz = 0; for (i = 0; i < 4; i++) S.sd[i] = 0;
+    lancerA(S, S.K, S.F, 0); S.rapport = S.cible = 1; S.wx = S.wy = S.wz = 0; S.parc = true; for (i = 0; i < 4; i++) S.sd[i] = 0;
     S.reste = 0; garder(S, S.p1); garder(S, S.p0); publier(v, 1); return v;
   }
 

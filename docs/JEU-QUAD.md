@@ -905,12 +905,21 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **Un téléphone se fige** quelques dixièmes de seconde (un message, une photo, une appli qui s’ouvre) : le jeu ne rattrape ensuite qu’un dixième de seconde, sa machine est donc d’un coup des mètres derrière
   l’endroit où les autres la montrent. Sa première nouvelle d’après le dit (`PLA` : 3 ; `gele`), et son image l’attend comme le ferait une machine, avec son élan (`absorber`, `rattraper`) : elle ralentit, jusqu’à un dixième de
   son allure, sur la route qu’il suit, sans que le nez tourne à l’envers, puis repart sans le dépasser. S’il s’arrête juste après, elle revient au pas. Elle ne s’efface que si elle est bien trop loin de lui, ou nous serait
-  passée au travers, et reparaît alors d’emblée à sa vraie place (`poser`, `rapprocher`) ; on ne se touche pas tant que son image n’est pas là (`attendu`). L’image d’un téléphone peut aussi se figer seule, son réseau
+  passée au travers, et reparaît alors d’emblée à sa vraie place (`poser`, `rapprocher`) ; on ne se touche pas tant que son image n’est pas là (`attendu` : seulement dans les trois secondes d’un gel, et s’il reste plus d’un mètre à
+  rattraper. Sans gel, une image n’a que son retard d’affichage : à 50 km/h de face, il dépasse cette distance, et l’on doit se heurter quand même). L’image d’un téléphone peut aussi se figer seule, son réseau
   restant éveillé : au bout de deux secondes sans une image, sa machine s’arrête chez les autres (`battre`).
 - **Il cache sa page**, ou son jeu passe sous un fondu : il le dit aussitôt (`E.pause`, `E.envoyer(v, true)` ; `PLA` : 2), sinon sa machine roulerait encore deux secondes, seule, chez les autres. Elle s’arrête là ; tant qu’il
   n’est pas revenu, ce n’est qu’une ombre : on la traverse sans choc, et elle ne retient pas un câble. À son retour, sa machine est à l’arrêt là où on l’a vue (`quadPhysique.immobiliser`), derrière le panneau de pause ; elle
-  redevient solide une fois sortis l’un de l’autre. « Pause », au milieu des autres, laisse tourner le jeu : la machine freine, puis se tient, même nez en bas sur une forte pente (`retenir`, dans `js/sim/quad-jeu.js`).
-  Essais : `node tests/test_quad_ensemble.js fige` ; dans le jeu, `node tests/browser/test_quad_partie.js a-plusieurs`.
+  redevient solide une fois sortis l’un de l’autre, ou tous deux à l’arrêt, à moins d’un demi-mètre l’un dans l’autre (on s’était garé contre son ombre) : freins serrés, je ne bouge pas ; freins lâchés, on s’écarte doucement (`C.dans`, ci-dessous). Qui roule attend d’être séparé, pour ne pas être jeté de côté.
+- **« Pause », au milieu des autres**, laisse tourner le jeu : la machine freine, puis se tient, même nez en bas sur une forte pente (`retenir`, dans `js/sim/quad-jeu.js`). Elle se dit freinée à fond, feux éteints, et annonce au premier choc qu’elle ne bougera pas (`CTC` : 3) : c’est un mur, comme pour qui tient son frein.
+  Sans cela, on lui entrait dedans d’un mètre, en gardant les gaz.
+- **L’un dans l’autre** (posés là, ou revenu pendant que l’on était dans son ombre) : chacun s’écarte de l’autre à un demi-mètre par seconde (`C.dans`), sans se jeter ; tant que l’autre n’est chez moi qu’une ombre, je ne bouge pas : c’est lui qui sort.
+  Les coins des deux boîtes ne voient que quarante centimètres d’emboîtement quand les machines sont dans le même axe : `AP[5]` mesure le vrai. Deux roues qui lèvent : on cesse de pousser, sinon un petit quad poussé de côté se couche.
+- **En toupie** (plus de 3 rad/s et plus de 5 m/s : un choc l’a fait tourner sur elle-même), une machine se prolonge tout droit : sa route ne tourne pas avec elle. Sinon, son double, sur un réseau lent, nous frappait à des mètres de là où on la voit.
+  Moins vite que cela, elle fait des ronds serrés : son double tourne avec elle.
+- **Qui me pousse, et avec quoi** (`elan`). Chacun annonce ce qui pousse sa machine en dehors des contacts, pour que son double réagisse comme elle. À l’arrêt ou au pas, sans gaz, ce que font ses pneus n’est que sa résistance à l’autre : il n’annonce que la pente, sauf si l’autre pousse au moteur, où cette
+  résistance compte dès 0,18 km/h.
+  Essais de tout cela : `node tests/test_quad_ensemble.js fige` ; dans le jeu, `node tests/browser/test_quad_partie.js a-plusieurs`.
 - **Même monde.** Même carte, même graine, mêmes objets ; les roues des autres creusent aussi notre sol quand elles sont à moins de 30 m. Un joueur qui n’a pas la carte la télécharge dans le salon.
   Une machine de plus, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,
