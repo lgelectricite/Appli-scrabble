@@ -281,6 +281,11 @@ complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, ca
 GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo, froid?, incassable?}), reglages, donnees, surFin }) 
    surFin({ issue:'gagne'|'perdu'|'quitte', etoiles:[bool,bool,bool], score, temps, realiste, details:[{txt, valeur, ok}] })
 ```
+La vue de derrière reste dans l’axe de l’avion (demande du joueur, 27 décembre) : de côté, elle suit le nez et lui seul, jamais la route, sinon elle se met de
+biais dès qu’il y a du vent de travers (de la moitié de la dérive : 4° à 10°) ; de haut en bas, moitié le nez, moitié la trajectoire. Et comme elle suit avec
+souplesse, `creerCamera` retient la vitesse à laquelle le cap tourne (`lacet`) pour ne pas rester en retard dans un virage. La « Poursuite » du film suit la même
+règle. Un doigt ne la tourne qu’après un vrai glissement (12 points) : un pouce posé pour tenir le téléphone la laissait de travers. Essais : test_avion_camera.js.
+
 Une image de plus d’un cinquantième de seconde se coupe en petits pas (`pas`, avion-jeu.js) : le pilote automatique ne corrige qu’une fois par pas, et avec des images
 d’un dixième il posait le Zénith deux fois plus dur. À soixante images par seconde, un seul pas ; en temps accéléré, des vingtièmes.
 

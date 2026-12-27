@@ -314,11 +314,11 @@
       // Fin annoncée (l'hôte a quitté, ou n'est pas revenu à temps). Un relais
       // d'ancienne génération l'annonce dès la moindre coupure : dans ce cas
       // (ni adieu, ni absence annoncée), on laisse une chance à l'hôte.
-      if (this.adieu || this.hoteAbsent) { this._fin('L’hôte a quitté la partie.'); return; }
+      if (this.adieu || this.hoteAbsent) { this._fin('L’hôte a quitté la partie.', 'inconnu'); return; } // le relais oublie ce code avec lui
       this._hoteAbsent();
       clearTimeout(this.attenteHote);
       this.attenteHote = setTimeout(function () {
-        if (self.hoteAbsent) self._fin('L’hôte a quitté la partie.');
+        if (self.hoteAbsent) self._fin('L’hôte a quitté la partie.', 'inconnu');
       }, ATTENTE_HOTE);
       return;
     }
