@@ -271,6 +271,7 @@
     'int nNiv = int( ( aBloc.x >> 24 ) & 3u ); NSommet nS = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); NPlante nQ = nPlante( int( aBloc.x & 16777215u ) ); nQ.o.y += nQ.assise * nLoin( nQ.o.xz );',
     'vec3 nO = nQ.o - uOeil; float nD = length( nO + vec3( 0.0, nQ.h * 0.5, 0.0 ) );',
     'vec3 nL = nTourner( vec3( nS.p.x, nS.p.y * nQ.h, nS.p.z ), nQ.w );',
+    'bool nTronc = nQ.genre == 0 && nS.bois && nS.sort > 0.995; if ( nTronc && nS.p.y < 0.012 ) nL.y -= 0.35;',                                         // le pied s’enfonce : dans une pente, il finissait coupé net au-dessus du sol
     'if ( nQ.genre > 0 && nD < 15.0 ) { float c = nCouche( nQ.o.xz + nL.xz ); c = max( c, 0.8 * nCouche( nQ.o.xz ) ); nL.y *= 1.0 - 0.72 * c; nL.xz *= 1.0 + 0.30 * c; }',
     'if ( nQ.genre == 2 ) nL *= 1.0 - smoothstep( nPortee.z * ( 0.62 + 0.24 * nQ.rang ), nPortee.z * ( 0.76 + 0.24 * nQ.rang ), nD );',
     'if ( nNiv < 2 ) nL += nSouffle( nL, nQ.h, nS.vie.x, nQ.o.xz );',
@@ -283,9 +284,12 @@
     /*
      * Tout contre l’objectif, une feuille ferait un écran noir ; entre l’œil et le véhicule, un buisson le cacherait ; et l’on ne regarde jamais le monde du milieu des feuilles.
      * nPr dit ce qu’il faut laisser ; chaque rameau s’en va à son tour, tiré au sort, bouquet de feuilles après bouquet : à l’arrêt, il reste un feuillage plus clair, jamais un fantôme translucide.
-     * Une branche suit ses feuilles ; le tronc reste.
+     * Une branche suit ses feuilles. Un tronc entre l’œil et la machine pâlit tout entier (vNiv.z : 2 + ce qu’il en reste), sans disparaître : en reculant, on doit le voir ; tout contre l’objectif, il s’en va.
+     * La caméra peut donc garder sa place dans les bois (permise, dans quad-jeu.js) : elle n’y rentre plus, ni ne tourne, pour un arbre.
      */
-    'if ( nQ.genre == 0 && nS.bois && nS.sort > 0.995 ) vNiv.z = 2.0; else if ( nD < 16.0 ) {',
+    'if ( nTronc ) {',
+    '  vNiv.z = 3.0; if ( nSujet.w > 0.0 && dot( nO.xz, nO.xz ) < 90.0 ) { vec2 q = nO.xz + nL.xz, s = nSujet.xz * clamp( dot( q, nSujet.xz ) / max( dot( nSujet.xz, nSujet.xz ), 1.0 ), 0.0, 0.85 ); vNiv.z = 2.0 + smoothstep( 0.45, 1.15, length( q ) ) * mix( 0.30, 1.0, smoothstep( 0.40, 0.95, length( q - s ) ) ); }',
+    '} else if ( nD < 16.0 ) {',
     '  vec3 q = nO + nCe; nDe *= 0.6; float nPr = smoothstep( 0.50, 1.45, length( q ) - nDe );',
     /* de l’objectif à la machine, l’ouverture s’évase comme le regard, un peu plus haute que large ; l’herbe garde un couloir étroit, sans quoi elle serait rasée autour des roues */
     '  if ( nSujet.w > 0.0 && nD < 12.0 ) { float nT = clamp( dot( q, nSujet.xyz ) / nSujet.w, 0.0, 0.85 ); vec3 nE = q - nSujet.xyz * nT; if ( nQ.genre == 2 ) nT = 0.0; else nE.y *= 0.8; nPr *= smoothstep( 0.45 + 0.55 * nT, 1.20 + 0.50 * nT, length( nE ) - nDe ); }',
@@ -312,7 +316,7 @@
   var PLANTE_F = ['uniform sampler2D nImg;', 'uniform sampler2D nRel;', 'varying vec4 vA;', 'varying vec3 vTe;', 'varying vec4 vNiv;', 'float nAlpha; vec3 nG0; vec4 nR;', G_BRUIT_F, G_GRAIN, feuille(0)].join('\n');
   var PLANTE_FC = [                                            // à la place de <map_fragment>
     'vec2 nDx = dFdx( vA.xy ), nDy = dFdy( vA.xy ); nG0 = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );',
-    'float nOp = vNiv.y, nPre = vNiv.z < 1.5 ? vNiv.z * smoothstep( 0.30, 0.52, length( vViewPosition ) ) : 1.0; if ( nOp < 0.02 || nPre < 0.02 ) discard;',
+    'float nOp = vNiv.y, nPre = vNiv.z < 1.5 ? vNiv.z * smoothstep( 0.30, 0.52, length( vViewPosition ) ) : 1.0, nTr = vNiv.z < 1.5 ? 1.0 : vNiv.z - 2.0; if ( nOp < 0.02 || nPre < 0.02 || nTr < 0.02 ) discard;',
     'vec4 nPx = texture2D( nImg, vA.xy, - 0.6 ); nR = texture2D( nRel, vA.xy );',
     'float nA0 = ( nPx.a - 0.25 ) / 0.75, nNet = 1.0 / max( fwidth( nA0 ), 0.0001 );',
     'vec2 nTi = vec2( textureSize( nImg, 0 ) ), nE = max( abs( nDx ), abs( nDy ) ) * nTi; float nLod = max( 0.0, log2( max( nE.x, nE.y ) ) );',
@@ -323,9 +327,9 @@
     /* de loin, l’opacité retrouve une pente : raide pour de larges feuilles, douce pour des brins. Grappes et aiguilles (nDo) gardent la leur, donc leur vraie part de ciel : durcies, elles se souderaient en plaques lobées */
     'float nDo = vNiv.w > 0.1 && vNiv.w < 0.5 ? 1.0 : step( 0.5, nR.a ) * clamp( nLod, 0.0, 1.0 );',
     'nAlpha = clamp( ( nA0 - 0.5 ) * mix( mix( max( nNet, 1.0 ), min( nNet, mix( ' + PENTE[0].toFixed(2) + ', ' + PENTE[1].toFixed(2) + ', nR.a ) ), clamp( nLod - 0.3, 0.0, 1.0 ) ), ' + PENTE[2].toFixed(2) + ', nDo ) + 0.5, 0.0, 1.0 );',
-    '#ifdef N_LISSE', 'nAlpha *= nOp; if ( nAlpha < 0.12 ) discard;', '#else',
+    '#ifdef N_LISSE', 'nAlpha *= nOp * nTr; if ( nAlpha < 0.12 ) discard;', '#else',
     /* sans lissage d’écran (éco), une grappe se perce selon un grain attaché à ses rameaux, d’un point de l’image réduite : autant de ciel, et rien ne nage */
-    'if ( nAlpha < mix( 0.5, 0.14 + 0.72 * nGrain( vA.xy * nTi * 0.9 * exp2( - floor( nLod ) ) ), nDo ) || nOp < 0.98 && nOp <= nBruit() ) discard; nAlpha = 1.0;', '#endif',
+    'if ( nAlpha < mix( 0.5, 0.14 + 0.72 * nGrain( vA.xy * nTi * 0.9 * exp2( - floor( nLod ) ) ), nDo ) || nOp < 0.98 && nOp <= nBruit() || nTr < 0.98 && nTr <= fract( nBruit() - nInstant ) ) discard; nAlpha = 1.0;', '#endif',
     'diffuseColor.rgb = nPx.rgb * mix( vec3( 1.0 ), vTe, max( step( 0.5, vNiv.w ), smoothstep( 0.05, 0.11, nR.b ) ) );'
   ].join('\n');
   var PLANTE_FN = [                                            // à la place de <normal_fragment_begin>
@@ -502,8 +506,9 @@
   var OMBRE_F = 'uniform sampler2D nImg;\nvarying vec3 vA;\nvoid main() { if ( vA.z < 0.5 && texture2D( nImg, vA.xy ).a < 0.60 ) discard; gl_FragColor = vec4( 1.0 ); }';
 
   /*
-   * Passé trente mètres du véhicule, la carte d’ombres n’a plus qu’un point tous les dix centimètres : l’ombre d’un arbre y est celle de son portrait, découpé et dressé face au soleil ; et, quand
-   * le soleil est haut, celle de son portrait vu d’en haut, couché dans le houppier. Deux triangles au lieu de cent quarante.
+   * La carte d’ombres n’a qu’un point tous les six à dix centimètres : l’ombre d’un arbre ou d’un buisson y est celle de son portrait, découpé et dressé face au soleil ; et, quand le soleil est haut,
+   * celle de son portrait vu d’en haut, couché dans le houppier. Deux triangles au lieu de cent quarante. De près comme de loin : quand un arbre passait d’un modèle à l’autre selon sa distance, son ombre
+   * changeait de dessin sous les roues à chaque nouvelle carte, tous les huit mètres.
    */
   var OMBRE_P = ['attribute uint aPlante;', 'uniform vec4 uCarre;', 'uniform vec4 nCase[ N_CASES ];', 'varying vec2 vU;', G_LIRE.replace(/uniform highp usampler2D nSo;/, '').replace(/NSommet nLire[\s\S]*?\n}\n/, ''),
     'void main() {',
@@ -1507,7 +1512,7 @@
     }
 
     /* ================================================================ les ombres : ceux dont la silhouette, vue du soleil, tombe dans la carte */
-    var nOmbres = 0, tOmbres = 0, OMBRES = 31000;            // triangles : au-delà, toutes les ombres sont celles des portraits
+    var nOmbres = 0, tOmbres = 0, OMBRES = 31000;            // triangles : au-delà, les pierres restent sans ombre
     function ombres(x, z, demi) {
       var L = monde.uniformes.uLumDir.value, k, s, ci, cj, j, n, q, id, gx = x - X0, gz = z - Z0, by = S.base(x, z), rx, rz, l, ux, uy, uz, c0, c1, p, i, h, dx, dy, dz, a, b, d, m, r, long, g, c, vides = 0;
       if (mort || !oG) return 0; oG.n = oP.n = oI.n = oRG.n = oRP.n = 0; nOmbres = 0; var debout = L.y < 0.82, couche = L.y > 0.50;
@@ -1524,7 +1529,7 @@
             i = (id + q) * 4; h = P[i + 3]; r = h * 0.55; dx = P[i] - gx; dy = P[i + 1] - by; dz = P[i + 2] - gz; a = dx * rx + dz * rz; if (a > demi + r || a < -demi - r) continue;
             b = dx * ux + dy * uy + dz * uz; if (b > demi + r || b + h * uy < -demi - r) continue;
             d = dx * dx + dz * dz; g = gen[id + q]; if (g === 2 && d > 144) continue; c = cle[id + q]; nOmbres++;
-            if (g === 2 || d < (g ? 225 : 900) && oG.n * GROS + oP.n * PETIT < OMBRES * 0.6) morceaux(table, vari[id + q] * 9 + (d < (g ? 36 : 150) * Q.ech ? 3 : 6), id + q, 0, 0, oG, oP);
+            if (g === 2) morceaux(table, vari[id + q] * 9 + (d < 36 * Q.ech ? 3 : 6), id + q, 0, 0, oG, oP);
             else if (oI.n + 2 <= oI.cap) { if (debout) oI.T[oI.n++] = id + q; if (couche) oI.T[oI.n++] = id + q | 16777216; }
           }
         }

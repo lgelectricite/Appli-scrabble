@@ -548,8 +548,9 @@
    *   L’azimut suit surtout le mouvement : en glisse, on voit la machine de travers, et l’on voit où elle va.
    *   Le regard prend les deux tiers de la pente qui vient, et le bras monte en descente : on voit par-dessus la crête, et le fond du ravin.
    *   Un ressort d’un tiers de seconde rend les chocs, jamais plus de douze centimètres.
-   *   Rien ne traverse : la terre et les murets la font monter ; un gros tronc, un feuillage, une maison : elle cherche d’abord le côté dégagé, à vingt puis quarante degrés,
-   *   ou monte ; ce n’est qu’ensuite que le bras raccourcit, vite dans un sens, doucement dans l’autre.
+   *   Rien ne traverse : la terre et les murets la font monter ; une maison : elle cherche d’abord le côté dégagé, à vingt puis quarante degrés, ou monte ; ce n’est qu’ensuite que
+   *   le bras raccourcit, vite dans un sens, doucement dans l’autre. Les arbres, eux, ne la dérangent pas : ils s’ouvrent et pâlissent entre elle et la machine (quad-nature.js). Avant,
+   *   le moindre tronc la collait au porte-bagages, face contre terre : dans un bois, on ne voyait plus devant soi. Seuls les films les évitent, pour le cadre.
    *   Une machine en remorque : elle recule, monte, et tient les deux machines et le câble dans l’image.
    *
    * K.maj(dt, v)      K.choisir(nom)      K.suivante() → nom      K.tourner(da, db)      K.saut()      K.film(genre)      K.choc(force)      K.vite() : la vue suivante se place en une demi-seconde
@@ -593,7 +594,7 @@
     }
     /* longueur permise, à plat, derrière le pivot, dans la direction (ux, uz) ; te : tangente de la montée du bras */
     function permise(ux, uz, te, L) {
-      var i, k, n, t, d, r, s, a, b, t1, R = L;
+      var i, k, n, t, d, r, s, a, b, t1, R = L; if (!film) return murs(ux, uz, te, L, L);
       n = S.troncs ? S.troncs(px + ux * L / 2, pz + uz * L / 2, L / 2 + 0.6, TR) : 0;
       for (i = 0; i < n; i++) {
         a = TR[i].x - px; b = TR[i].z - pz; t = a * ux + b * uz; if (t < 0.9) continue;
@@ -701,7 +702,7 @@
       K.vue = vue; pilote = vue === 'pilote' || film === 'essai'; tFilm += dt; tVite = max(0, tVite - dt); rem = !!w && (vue === 'poursuite' || film === 'fin');
 
       /* ---- le pivot, la pente qui vient, l’accélération */
-      auMonde(v, 0, 0.5, vue === 'franchir' ? -0.3 : 0, PT); px = PT.x; pz = PT.z; y = PT.y - 0.5;
+      t = vue === 'franchir' ? -0.3 : 0; av = neuf ? t : glisse(av, t, dt, 0.35); auMonde(v, 0, 0.5, av, PT); px = PT.x; pz = PT.z; y = PT.y - 0.5;
       if (neuf) { py = y; vy = 0; ch = vch = 0; pente = v.tangage; acc = 0; haus = 0; court = 1; vPrec = vit; rCap = 0; oy = 1e9; }
       else {
         t = v.auSol ? 0.15 : 0.08; k = exp(-dt / t); py += vy * dt; e0 = y - py; py += (1 - k * k) * e0; if (dt > 0) vy += (1 - k) * (1 - k) * e0 / dt; py = borne(py, y - 0.45, y + 0.45);
@@ -748,11 +749,12 @@
       kp = vers(kp, pilote ? 1 : 0, dt / 0.45); if (neuf) kp = pilote ? 1 : 0;
       var A = az + tournA, B = borne(el + tournB, -0.45, 1.25);
       if (kp < 1) {
-        tBu += dt; if (tBu > 0.5 || abs(px - bx) + abs(pz - bz) > 3) { tBu = 0; buissons(px, pz); }
+        tBu += dt; if (film && (tBu > 0.5 || abs(px - bx) + abs(pz - bz) > 3)) { tBu = 0; buissons(px, pz); }
         tVoie += dt; if (tient || abs(tournA) + abs(tournB) > 0.05) devV = levV = 0; else if (neuf || tVoie > 0.2) { tVoie = 0; voie(A, B, film === 'spectateur' ? 4.5 * taille : rem ? 6 : 3); }
         if (neuf) { dev = devV; lev = levV; } else { dev = glisse(dev, devV, dt, 0.35); lev = glisse(lev, levV, dt, 0.35); } A += dev; B = min(1.25, B + lev);
         py += ry; ux = -sin(A); uz = cos(A); y = py + hp; L = bras * cos(B); te = tan(B); need = -1;
-        for (k = 1; k <= 3; k++) { t = L * (k === 1 ? 0.4 : k === 2 ? 0.72 : 1); x = atan2(sousTerre(px + ux * t, pz + uz * t) + (k === 1 ? 0.30 : k === 2 ? 0.42 : 0.55) - y, t); if (x > need) need = x; }
+        /* couchée, elle est basse : la moindre bosse la cacherait ; on regarde le sol tous les soixante-dix centimètres, et l’objectif reste à hauteur de genou */
+        l0 = vue === 'couche' ? 8 : 3; for (k = 1; k <= l0; k++) { t = L * (l0 > 3 ? k / 8 : k === 1 ? 0.4 : k === 2 ? 0.72 : 1); x = atan2(sousTerre(px + ux * t, pz + uz * t) + (l0 > 3 ? 0.25 + 0.07 * k : k === 1 ? 0.30 : k === 2 ? 0.42 : 0.55) - y, t); if (x > need) need = x; }
         t = min(1.15, max(0, need - B)); haus = neuf ? t : glisse(haus, t, dt, t > haus ? 0.06 : 0.55); B += haus;
         L = bras * cos(B); te = tan(B); py += hp;
         if (film !== 'spectateur') t = permise(ux, uz, te, L); else { t = recul(ux, uz, te, L); px += 0.35 * v.v.x; pz += 0.35 * v.v.z; t = min(t, recul(ux, uz, te, L)); px -= 0.35 * v.v.x; pz -= 0.35 * v.v.z; }
@@ -764,7 +766,7 @@
         kBas = vers(kBas, vue === 'film' || vue === 'couche' || rem ? 0 : 1, dt / 0.6); if (neuf) kBas = vue === 'film' ? 0 : 1;
         if (kBas > 0) {
           x = cos(A - cap); k = borne(pente, -45, 45) * RAD; l0 = F.essieux[1] + 0.1; r0 = abs(x) * l0 * cos(k) - x * 0.5 * sin(k) + sqrt(1 - x * x) * F.gabarit.L / 2; e0 = py - x * l0 * sin(k) + 0.5 * (1 - cos(k));
-          t += kBas * min(0, atan((2 * K.bas - 1.04) * tan(fov * RAD / 2)) - atan2(y - e0, max(0.6, L - r0)) - t);
+          t += kBas * lisse(0.55, 0.85, court) * min(0, atan((2 * K.bas - 1.04) * tan(fov * RAD / 2)) - atan2(y - e0, max(0.6, L - r0)) - t);
         }
         E1.set(borne(t + ch * 0.25, -1.35, 0.9), -A, -pen); Q1.setFromEuler(E1);
       }

@@ -2348,7 +2348,7 @@
       l = Math.round(z / 4) * n4 + Math.round(x / 4); e = FAM[l]; h = HAUT[l] * 0.125 * (0.78 + 0.32 * AL[r + 2]);
       if (e < 1 || e > 7 || h < 2.2) return k;
       if (horsPiste(x, z) < 0.95 || route < 1.6 || degage(x, z, 2) || natureDure(x, z, 1.6) || presMur(x, z, 1.5) || eau(x, z) > DET.base(x, z) - 0.15 || presPont(PONTS, x + X0, z + Z0, 2.5)) return k;
-      aD[q] = x; aD[q + 1] = z; aD[q + 2] = h; l = massif(x, z); aD[q + 3] = min(4.6 + 1.2 * l, (COURONNE[e] * h + 0.35) * (1 + 0.28 * l)); aD[q + 4] = h * (0.6 + 0.8 * AL[r + 3]) + 1e-4 * AL[r + 4]; aD[q + 5] = max(0.06, ESSENCES[e].tronc * h); aE[k] = e;
+      aD[q] = x; aD[q + 1] = z; aD[q + 2] = h; l = massif(x, z); aD[q + 3] = min(4.6 + 1.2 * l, (COURONNE[e] * h + 0.35) * (1 + 0.28 * l)); aD[q + 4] = h * (0.6 + 0.8 * AL[r + 3]) + 1e-4 * AL[r + 4]; aD[q + 5] = max(0.06, ESSENCES[e].tronc * h, e === 3 || e === 4 ? 0.045 * h * (1 - lisse(4.6, 6.2, h)) : 0); aE[k] = e;      /* un jeune chêne a deux à quatre tiges : on heurte la touffe */
       return k;
     }
     /* goudron, dallage, plancher à moins de r mètres : rien n'y pousse, et leur bord divague de plus d'un mètre */

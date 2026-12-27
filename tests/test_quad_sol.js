@@ -277,8 +277,10 @@ function fabriquee() {
     verifie(m > 300 && n < m * 0.01 && Object.keys(p).length > 4, 'les vraies roches prennent la place des dômes, sans se déformer', m + ' roches de ' + Object.keys(p).length + ' formes, ' + n + ' douteuses');
     S3.fenetre.suivre(X0 + 330, Z0 + 60, 1e9); n = ecarts(S3, r, X0 + 330, Z0 + 60, 28, 6000, h); verifie(n === 0, 'et se sentent pareil dans la fenêtre et au dehors', n + ' écarts');
   }
+  /* le rayon que l’on heurte : celui du tronc ; un jeune chêne pousse à deux, trois ou quatre tiges, et c’est la touffe qui arrête (cahier, § 4) */
+  function rayon(e, ht) { var b = Math.min(1, Math.max(0, (ht - 4.6) / 1.6)); return Math.max(0.06, ESSENCES[e].tronc * ht, e === 3 || e === 4 ? 0.045 * ht * (1 - b * b * (3 - 2 * b)) : 0); }
   for (k = n = m = 0; k < 3000; k++) {
-    x = X0 + 130 * h(); z = Z0 + 256 + 250 * h(); u = 0.5 + 4 * h(); q = S.troncs(x, z, u, liste); for (i = l = 0; i < arbres.length; i++) if (hypot(arbres[i][0] - x, arbres[i][1] - z) < u + max(0.06, ESSENCES[arbres[i][4]].tronc * arbres[i][2])) l++;
+    x = X0 + 130 * h(); z = Z0 + 256 + 250 * h(); u = 0.5 + 4 * h(); q = S.troncs(x, z, u, liste); for (i = l = 0; i < arbres.length; i++) if (hypot(arbres[i][0] - x, arbres[i][1] - z) < u + rayon(arbres[i][4], arbres[i][2])) l++;
     m += l; if (Math.abs(l - q) > 0) n++; for (i = 0; i < q; i++) if (hypot(liste[i].x - x, liste[i].z - z) > u + liste[i].r + 1e-4 || !(liste[i].r > 0.05) || !(liste[i].h > 2)) n++;
   }
   verifie(n < 4 && m > 300, 'S.troncs trouve tous les troncs, et eux seuls', m + ' troncs, ' + n + ' erreurs');

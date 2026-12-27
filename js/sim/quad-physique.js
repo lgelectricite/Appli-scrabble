@@ -312,7 +312,7 @@
     K.np = pts.length; K.cx = f64(K.np); K.cy = f64(K.np); K.cz = f64(K.np); K.cm = f64(K.np); K.cg = f64(K.np); K.casque = -1;
     for (i = 0; i < K.np; i++) { a = pts[i]; K.cx[i] = a[0] - K.xc; K.cy[i] = a[1] - K.yc; K.cz[i] = a[2] - K.zc; K.cm[i] = a[3]; if (a[3] === 2) K.casque = i; if (a[1] < g + 0.45) K.cg[i] = a[1] - g + 0.03; }
     /* vu du ciel, pour les troncs et les murs : la caisse, un segment épais */
-    K.capA = -l + (q ? 0.24 : 0.60) - K.zc; K.capB = l - (q ? 0.24 : 0.60) - K.zc; K.capR = q ? 0.24 : 0.60; K.capY = (q ? 0.55 : 0.70) - K.yc;
+    K.capA = -l + (q ? 0.24 : 0.60) - K.zc; K.capB = l - (q ? 0.24 : 0.60) - K.zc; K.capR = q ? 0.24 : 0.60; K.capY = (q ? 0.55 : 0.70) - K.yc; K.flanc = q ? 0.18 : 0;
     K.rayon = sqrt(l * l + F.gabarit.L * F.gabarit.L / 4) + 0.15;
   }
 
@@ -1146,7 +1146,7 @@
   function segment(S, K, r, j) {
     var a, b, c, q;
     if (j < 4) { q = K.R[j] - 0.05; SG[0] = S.gx + S.rx[j] - q * S.Fx[j]; SG[1] = S.gy + S.ry[j]; SG[2] = S.gz + S.rz[j] - q * S.Fz[j]; SG[3] = S.gx + S.rx[j] + q * S.Fx[j]; SG[4] = SG[1]; SG[5] = S.gz + S.rz[j] + q * S.Fz[j]; SG[6] = K.W[j] / 2; return; }
-    if (j === 4) { a = 0; b = K.capY; c = K.capA; q = K.capB; SG[6] = K.capR; } else { a = K.quad ? 0.38 : 0.66; b = K.quad ? K.F.poignees.y - K.yc : 1.2 - K.yc; c = K.quad ? K.F.poignees.z - K.zc : -0.35 - K.zc; q = c; SG[6] = 0.07; }
+    if (j === 4 || j > 5) { a = 0; b = K.capY; c = j > 5 ? K.flanc : 0; q = K.capB - c; SG[6] = K.capR + c; c += K.capA; } else { a = K.quad ? 0.38 : 0.66; b = K.quad ? K.F.poignees.y - K.yc : 1.2 - K.yc; c = K.quad ? K.F.poignees.z - K.zc : -0.35 - K.zc; q = c; SG[6] = 0.07; }
     SG[0] = S.gx - r[0] * a + r[1] * b + r[2] * c; SG[1] = S.gy - r[3] * a + r[4] * b + r[5] * c; SG[2] = S.gz - r[6] * a + r[7] * b + r[8] * c;
     SG[3] = S.gx + r[0] * a + r[1] * b + r[2] * q; SG[4] = S.gy + r[3] * a + r[4] * b + r[5] * q; SG[5] = S.gz + r[6] * a + r[7] * b + r[8] * q;
   }
@@ -1156,7 +1156,8 @@
   function obstacles(S, K, r, h) {
     var i, j, t, dx, dz, l, u, x, z, d, nx, nz, imp = 0, p, marge = (abs(S.vx) + abs(S.vz) + 3) * h + 0.02, c, s, a, k, q, hx, hz, X, Z;
     for (j = 0; j < 6; j++) {
-      segment(S, K, r, j); dx = SG[3] - SG[0]; dz = SG[5] - SG[2]; l = dx * dx + dz * dz;
+      segment(S, K, r, j === 4 ? 6 : j);      /* le corps comble l'espace entre les roues : un tronc mince y entrait de 40 cm */
+      dx = SG[3] - SG[0]; dz = SG[5] - SG[2]; l = dx * dx + dz * dz;
       for (i = 0; i < S.nTr; i++) {
         t = S.troncs[i]; if (!t || t.essence > 7) continue;      /* les buissons plient : voir buissons() */
         u = l > 1e-9 ? borne(((t.x - SG[0]) * dx + (t.z - SG[2]) * dz) / l, 0, 1) : 0;

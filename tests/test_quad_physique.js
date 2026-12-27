@@ -519,6 +519,15 @@ partie('obstacles', function () {
     check(id + ' : un mur l’arrête, à 30 comme à 90 km/h, sans qu’une roue le traverse', a.z > -11.75 - 0.06 && b.z > -11.75 - 0.12 && a.chocs && b.force > a.force * 1.5, 'choc de ' + f(a.force) + ' puis ' + f(b.force) + ' m/s ; le pneu s’écrase de ' + f(Math.max(0, -11.75 - a.z) * 100) + ' puis ' + f(Math.max(0, -11.75 - b.z) * 100) + ' cm');
     check(id + ' : un tronc aussi', c.v.z > -11.4 && c.chocs > 0, 'choc de ' + f(c.force) + ' m/s');
   });
+  /* un tronc mince, abordé de biais : il se glissait entre le corps et la roue, jusqu’au milieu du quad ; vu du ciel, son centre ne doit plus passer le pare-chocs ni les marchepieds */
+  IDS.forEach(function (id) {
+    var F = QP.VEHICULES[id], l = F.gabarit.l / 2 - 0.15, L = F.genre === 'buggy' ? 0.34 : 0.42, pire = -9, ou = 0;
+    [0, 0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5].forEach(function (dec) {
+      var T = { x: dec, z: -8, r: 0.067, h: 6, essence: 4 }, v = QP.creer(id, terrain(N.terre, null, { troncs: [T] }), { x: 0, z: 0, vitesse: 15 / 3.6 }, { niveau: 'assiste', boite: 'auto' });
+      rouler(v, ordres({ gaz: 0.5 }), 5, function () { var a = v.cap * RAD, dx = T.x - v.x, dz = T.z - v.z, p = Math.min(L - Math.abs(dx * Math.cos(a) + dz * Math.sin(a)), l - Math.abs(dx * Math.sin(a) - dz * Math.cos(a))); if (p > pire) { pire = p; ou = dec; } });
+    });
+    check(id + ' : un tronc mince n’entre pas dans la machine, d’où qu’elle l’aborde', pire < 0, 'au pire à ' + f(-pire * 100, 0) + ' cm du bord, abordé à ' + f(ou, 2) + ' m de l’axe');
+  });
   /* un buisson plie et retient */
   function maquis(plein) {
     var sol = terrain(N.terre), n = plein ? 40 : 0, P = { n: n, x: new Float32Array(40), y: new Float32Array(40), z: new Float32Array(40), h: new Float32Array(40), r: new Float32Array(40), essence: new Uint8Array(40) }, i, v;

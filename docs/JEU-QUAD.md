@@ -201,7 +201,8 @@ de lui-même, le sol ne met de boue dans les traces que là où la carte en met 
 Un carreau ne porte jamais plus de 160 roches ni de 320 plantes. Sous les bois fermés, `plantesDe` donne aussi un sous-étage (essences 8, 10 et 11, jusqu’à 3,6 m de haut et
 2,3 m de rayon) : il cache le ciel sans ajouter de tronc. `carte.nature` est la grille du paquet ; `carte.natureSol`, la même sans les débords des chaussées (au pas de 2 m,
 elles dépassent leurs vrais bords en dents de scie) : c’est elle que suit le sol fin, et que le lointain a intérêt à suivre. Avec `fin`, le sol fin suit `carte.natureFine`,
-la même au mètre (2 561²). Une essence à tronc (1 à 7) de moins de 2,2 m est un rejet : il plie comme un buisson, et `S.troncs` l’ignore. Cinq genêts au plus sur cent buissons.
+la même au mètre (2 561²). Une essence à tronc (1 à 7) de moins de 2,2 m est un rejet : il plie comme un buisson, et `S.troncs` l’ignore. Un jeune chêne (essences 3 et 4, moins de 6,2 m) se dessine à deux, trois ou quatre tiges : le
+rayon que l’on heurte est celui de la touffe, 4,5 cm par mètre de haut, et non celui d’une tige. Cinq genêts au plus sur cent buissons.
 
 **La fenêtre fine.** Autour du véhicule, 64 × 64 m de sol au pas de 12,5 cm (512 × 512), en blocs de 64 × 64 points (8 m), rangés en tore :
 le point entier `(i, j)` compté depuis `(S.x0, S.z0)` est à l’indice `((j & 511) << 9) | (i & 511)`.
@@ -346,6 +347,8 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
   « Reculez » : tenir le frein suffit. Eau trop profonde : on le dit à temps, on recule, et le moteur vit, pour les quatre machines, en douceur comme à fond.
 - Rattrapage : assistée, la machine sur deux roues, à 46° et basculant encore, retombe sur ses quatre roues. Le pilote ne fait pas se dandiner la machine au pas.
 - Gué de 60 cm : passe ; 1,1 m : le moteur se noie. Tonneau à 40 km/h dans un dévers : le véhicule finit immobile et le dit (`v.retourne`).
+- **Un tronc mince n’entre pas dans la machine**, d’où qu’elle l’aborde : le corps qui heurte les troncs et les murs a la largeur des marchepieds (`K.flanc`), pas celle du réservoir. Avant, un chêne de 7 cm
+  de rayon se glissait entre l’aile et la roue jusqu’au milieu du quad. Entre machines, le corps reste l’ancien.
 - Face de rocher, mur ou tronc plus haut que les roues : on s’arrête net, jamais catapulté (moins de 40 cm à 60 km/h) ; c’est la violence du choc qui éjecte, pas la nature de l’obstacle.
 - À plat et au sec, gaz à fond, personne ne s’enterre. Arrêté dans les pierres ou garé en pente, rien ne bouge. Deux quads de face à 20 km/h se repoussent, pilotes en selle.
 - Assisté, le pouce enfoncé du départ à l’arrivée : il reste sur la piste, ralentit avant une marche ou un passage défoncé, et finit à 20 km/h environ au bout de celle qui ne mène nulle part.
@@ -489,6 +492,22 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Paroi ou sol : c’est la plus raide de la pente et de la facette de la maille qui choisit ; à la seule pente, la matière filait en stries au sommet et au pied des talus.
   Champs facultatifs de `matieres.json` : `photo` (confiance dans la teinte de la photo, 0..1), `semis` (pierres et touffes à mi-distance, 0..1), `dure` (bord net, vrai ou faux).
   La teinte moyenne de chaque nature est propre à chaque carte (`TEINTES`, dans le fichier, relevées sur la photo) : hors des pistes, le pays est deux à quatre fois plus sombre qu’elles.
+- **Les mares de boue** (`S.bourbiers`, quatre au plus). Filmée sur un iPhone le 27 décembre 2026, « La mare de boue » avait l’air d’une route sèche : la photo calcaire la teintait, et elle n’existait que dans
+  la fenêtre fine, à moins de dix-sept mètres. Chacune est maintenant relevée au chargement, là où la physique l’a creusée (`travauxMares`) : écart au bord, hauteur d’eau et creux, sur 2 048 cases de 17 à 22 cm,
+  32 Ko, au bout de la table des pistes (`uPis`), car le sol lisait déjà ses seize images. Le même contour et la même eau servent à trois mètres comme à cent : rien ne saute quand la fenêtre fine arrive (film à
+  quatre images par seconde, de 38 m jusque dans la mare, à 36 km/h). Ce n’est que de l’image. La physique en fait une cuvette presque plate, où l’eau se perdait en miettes ; le relevé la range dans les deux ornières
+  de ceux qui sont passés avant nous et dans quelques creux, sur un gros tiers de la mare, découpe le bord sur un demi-mètre et l’étire dans l’axe des roues. Les roues, elles, lisent toujours la physique.
+  Peinture (`G_MARES`, puis « la mare de boue » dans `solF`). Dedans : ni photo, ni poussière, ni cailloux ; une vase sombre dont les mottes luisent, et l’eau brune dans les creux du relevé et dans ceux que les roues
+  ouvrent. Un flanc d’ornière reste terne : il ne voit que l’autre flanc (sa pente se lit dans `nf`, la normale fine ; `Ng`, au mètre près, le rate, et l’eau y coulait comme un rideau bleu). Dehors : une frange humide
+  d’un mètre et demi ; des éclaboussures, si serrées tout contre la mare qu’elles en brouillent le bord (sur une terre déjà sombre, la vase avait l’air d’une dalle posée là), puis plus rares ; enfin ce que les roues ont
+  emporté, sur une douzaine de mètres. Couleurs par terrain dans `BOUES` (vase, eau ; valeurs linéaires) : brun sombre à Barnabé, rouge-brun à l’Estérel, gris-brun à l’Estéron ; `D.monde.quad.vase` les donne aux gerbes.
+  À quarante mètres, une mare n’est qu’un trait de moins d’un demi-degré de haut : c’est l’éclat de l’eau qui la signale. Son reflet vise donc toujours le ciel, une vingtaine de degrés au-dessus de l’horizon au moins, sans
+  chercher les arbres tout proches (vingt lectures de moins par point) ; celui de la vase et de sa frange ne dépasse pas quatre fois et demie leur propre clarté : au
+  couchant, la mare devenait une dalle grise, et en économie, qui ne reflète que le ciel, un liseré violet l’entourait.
+  Prix : pas un appel, pas un triangle, pas une image de plus ; une cinquantaine de petits travaux par mare au chargement (0,10 à 0,19 s sur une machine d’essai à cinq fois sa charge). Dans le nuanceur, un test de distance
+  par mare, et le reste seulement à moins d’une quinzaine de mètres de son bord. Dessiner le sol seul, 956 × 440 points, au processeur, faute de carte graphique (médianes, avant puis après, à 5 % près) : 1 730 et 1 713 ms la
+  mare plein cadre ; 1 943 et 1 993 sur l’écran du joueur à quatre mètres ; 1 683 et 1 810 à douze mètres. Ailleurs, et dans une partie sans mare, l’image du sol est la même au point près. Reste à mesurer sur la puce d’un
+  vrai téléphone. La boue que la carte met d’elle-même au bord des lacs (nature 9 hors des mares) garde son ancien aspect.
 - **La photo fine** (§ 3.4) : `js/sim/quad-photo.js` → `GG.sim.quadPhoto.creer({THREE, renderer, paquet, x0, z0, qualite, relief}) → F`, créé par `quad-decor.js` si `<id>-photo-hd.bin` est là quand le terrain se bâtit,
   à charger avant lui ; `null` sans ETC2 : la photo de base reste. `F.texture` : un seul tableau, trois fenêtres en tore de huit carreaux sur huit (20, 40 et 80 cm par point), 8 Mo ; `F.uniformes` ; `F.glsl {sommet, sol}` ;
   `F.maj(x, z, vx, vz, ms, dt)` ; `F.pret(x, z)` (attendu par `D.preparer`) ; `F.stats()` (`D.stats().photo`) ; `F.detruire()`. Un ouvrier déplie les carreaux, leur donne les retouches de la photo de base et les serre en ETC2,
@@ -559,11 +578,12 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 - Eau, poussière, boue, gerbes, fumée : `js/sim/quad-effets.js` → `GG.sim.quadEffets.creer({THREE, renderer, scene, monde, sol, habiller, fenetre:W, qualite}) → E`
   (`E.maj(dt, camera, sujet)`, `E.roue(i, etat, vehicule)`, `E.effet(…)`, `E.stats()`, `E.detruire()`), créé et appelé par `quad-decor.js`. Eau : surface à la hauteur donnée
   par le sol, courant, transparence selon la profondeur, écume aux pierres et aux radiers, contact sombre, rides et sillage autour des pneus et du ventre ; elle reflète ciel, rives, véhicule du joueur et pont le plus proche, et se
-  fond au bord de la carte dans celle de l’ourlet (plus haut). En plus : `E.prete` (Promise, à attendre avant de lever l’écran de chargement : une seconde de préparation, puis tous les
+  fond au bord de la carte dans celle de l’ourlet (plus haut). Les rides du sillage sont plus fines que les points de l’écran : ce que la pente change d’un point à son voisin (`dFdx`, `dFdy`) compte comme rugosité, pour le
+  reflet comme pour l’éclat du soleil ; sans cela, chaque facette sautait du blanc au noir d’une image à l’autre. En plus : `E.prete` (Promise, à attendre avant de lever l’écran de chargement : une seconde de préparation, puis tous les
   nuanceurs de l’eau et des grains compilés ; faire suivre de trois images sous le rideau, ici comme après `E.vider()`) ; `E.surfaceEau(x, z)` (altitude de l’eau dessinée, −1e9 à sec) pour la caméra, à tenir
   35 cm au moins au-dessus ; `E.vider()` après un replacement ; `E.effet` accepte aussi 'vapeur'. Lit `v.moteur`, `v.racle` et `v.evenements` (§ 5) en plus de `v.roues[i]`. Traces, gravillons et
   gouttes retombent sur la chaussée des ponts (`S.sonde` et `S.hauteur` appelées avec `y`). Ce qui vole tient en deux appels : les grains, et les lames (§ 6 bis du fichier), rubans d’eau ou de
-  vase que chaque roue ouvre de part et d’autre selon sa vitesse et son enfoncement, sans avoir à patiner. Pneus, ventre et reflet ont les cotes de la fiche du véhicule (`v.id`, § 5.2). La poussière s’éteint dès qu’une roue touche l’eau ou la vase ; elle ne revient qu’une dizaine de mètres plus loin, peu à peu. La nuit, là où les phares ne l’éclairent pas, elle est trois fois plus légère : derrière la machine, c’était un voile noir devant la piste éclairée. Poussière, vase et saleté prennent la teinte du sol traversé : rouge ou ocre à l’Estérel, beige sur les calcaires, grise dans les marnes de l’Estéron (`limon`, § 8 du fichier, et `LIMON` de quad-modeles.js corrigent la table des sols, brune partout). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
+  vase que chaque roue ouvre de part et d’autre selon sa vitesse et son enfoncement, sans avoir à patiner. Une roue qui patine dans la vase jette en plus des langues derrière elle, larges comme le pneu (`jaillir`, `rideau`), un mètre de haut au plus pour ne cacher ni la machine ni la route, et des mottes d’un à cinq centimètres ; tout cela a la couleur de la vase du lieu, sans la teinte de la photo (un rouge négatif dans `iC` le dit au nuanceur) : teintés par un sol calcaire, les grains semblaient des miettes de biscuit. Au sortir d’une mare, les pneus marquent de boue n’importe quel sol. Lames libres : 10, 15 et 18 selon la qualité (8, 10 et 16 avant), mêmes plafonds de bandes (170, 260 et 400). Pneus, ventre et reflet ont les cotes de la fiche du véhicule (`v.id`, § 5.2). La poussière s’éteint dès qu’une roue touche l’eau ou la vase ; elle ne revient qu’une dizaine de mètres plus loin, peu à peu. La nuit, là où les phares ne l’éclairent pas, elle est trois fois plus légère : derrière la machine, c’était un voile noir devant la piste éclairée. Poussière, vase et saleté prennent la teinte du sol traversé : rouge ou ocre à l’Estérel, beige sur les calcaires, grise dans les marnes de l’Estéron (`limon`, § 8 du fichier, et `LIMON` de quad-modeles.js corrigent la table des sols, brune partout). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
 
 ### 6.4 La nature : `js/sim/quad-fenetre.js` et `js/sim/quad-nature.js`
 
@@ -586,8 +606,11 @@ relief des roches sont serrés au chargement, sur le téléphone même (ETC2 et 
 
 Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Au-delà du carré, un carreau de 32 m prend en miroir les plantes et les roches de celui qui
 lui fait face (`regarder`). Trois niveaux de détail, puis des portraits (quatre de côté, huit en miroir, et un d’en haut) pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en
-0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et dans un cône qui va de l’œil au véhicule, les feuillages et les branches s’ouvrent, piqués de points ; les troncs restent, et l’herbe autour des
-roues.
+0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et dans un cône qui va de l’œil au véhicule, les feuillages et les branches s’ouvrent, piqués de points ; les troncs qui passent devant la machine
+pâlissent, jusqu’à 30 % seulement : on doit encore les voir en reculant ; l’herbe autour des roues reste. C’est ce qui permet à la caméra de ne plus se soucier des arbres (§ 7.3). Le pied des troncs descend
+35 cm sous terre : dans une pente, il se voyait coupé net.
+Dans la carte d’ombres proche, un arbre et un buisson sont toujours leur portrait, à deux mètres comme à trente : la carte se refait tous les huit mètres, et l’ombre d’un arbre qui passait alors d’un modèle à l’autre
+changeait de dessin sous les roues, une fois par seconde (route sous la falaise de l’Estéron). Mesuré sur quatorze cartes de suite : 0,1 % de l’image au plus change d’un coup.
 Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
 **L’horloge de Safari n’avance que d’une milliseconde entière.** Un budget d’une milliseconde y est donc parfois « écoulé » dès le premier geste : tout travail étalé sur les images garde un minimum compté en blocs, pas
 en temps. Filmé sur un iPhone le 27 décembre 2026 : dans la boue, où les roues salissent un à quatre blocs par image, un bloc en attente faisait perdre tout le sol fin, quatre fois par seconde. Un bloc que l’on
@@ -753,8 +776,11 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 - En balade, neuf endroits à franchir par terrain (`GG.byId.quad.FRANCHIS`, dans `js/games/quad.js` : une seule table pour le menu et pour le jeu ; `quadJeu.defis(carte)` : combien). La flèche va
   au plus proche, ou à celui que l’on a touché sur la carte (`balade.choisir`) jusqu’à ce qu’il soit franchi ; ailleurs sur la carte, le toucher pose un repère. Quatre fanions, le long d’une
   ligne roulée pour de bon (`cap` ; un seul sens si le drapeau est à 1) ; traversé de part en part, il est coché pour toujours (`franchis`, § 8.1). La mare de chaque terrain est
-  creusée par le jeu (`bourbiers` de `creer`, § 4) : elle rend toujours la machine, gaz ouverts, même en deux roues et au pas (demandé par le propriétaire) ; seule la fosse de la mission du treuil retient. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
-- La caméra laisse toujours les roues au-dessus du bloc des chiffres (`K.bas`, mesuré par `H.placer`), quelle que soit la pente.
+  creusée par le jeu (`bourbiers` de `creer`, § 4) : elle rend toujours la machine, gaz ouverts, même en deux roues et au pas (demandé par le propriétaire) ; seule la fosse de la mission du treuil retient. Neuf mètres de long, trois à quatre secondes de vraie boue ; cinq au temps où les machines y restaient. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
+- La caméra laisse toujours les roues au-dessus du bloc des chiffres (`K.bas`, mesuré par `H.placer`), quelle que soit la pente, **sauf** quand son bras est raccourci : elle regarderait alors ses pieds.
+- **Seuls le sol, la roche et les murs raccourcissent le bras de la caméra.** Les arbres et les buissons ne le touchent plus : ils pâlissent devant la machine (§ 6.4). Un tronc derrière soi collait la caméra à deux
+  mètres, et le regard tombait au sol : dans les bois de Barnabé, l’horizon sortait de l’image 59 % du temps, avec huit sauts et douze pivots en 36 secondes ; plus un seul aujourd’hui. Contre un arbre, elle ne
+  tourne plus d’elle-même. Les films et le spectateur, eux, s’écartent encore des troncs. Machine couchée : l’objectif reste à 80 cm du sol au moins, tout autour, pour qu’une bosse ne la cache pas.
 - **La netteté** se règle ici, pas dans l’écran commun (`quadJeu._nettete` : `regle`, `pose`, `pardonne`). Le propriétaire a joué le 27 décembre sur un iPhone bridé à 30 images par seconde (sa vidéo : 29 à 30, quoi que
   l’on dessine ; iOS le fait en économie d’énergie, ou quand le téléphone chauffe). L’écran commun, qui vise 60, baissait la netteté pour rien, restait coincé au plus flou, et classait le téléphone « trop lent » pour
   sept jours. Ici, une baisse se juge sur ce qu’elle rapporte depuis son point de départ. Rien : la netteté est rendue, et l’on vise 30 images bien régulières ; de temps en temps, ou dès que des images plus vives
