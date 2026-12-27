@@ -1,4 +1,4 @@
-# Crampons : ce qui reste (26 décembre 2026)
+# Crampons : ce qui reste (27 décembre 2026, en ligne depuis la version 78)
 
 La longue liste d’atelier du 24 décembre est finie ; elle est dans l’histoire du dépôt (`git log -- docs/quad-suite/RESTES.md`). Ici, seulement ce qui est encore vrai.
 Endroits : repère du jeu, « x ; z », cap en degrés (0 : nord, 90 : est), heure du réglage « Sortie libre ».
@@ -39,8 +39,8 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
-## 3. Pour la session qui publie : défauts des pièces communes
-Vus en relisant pour un vrai iPhone, revus sur la version 77 ; rien n’y a été touché (règle du chantier). La version 77 en a réparé les trois gênants (l’image gardée en mémoire après l’avion ou la voiture, l’écran allumé pendant une pause oubliée,
+## 3. Défauts des pièces communes, laissés tels quels
+Vus en relisant pour un vrai iPhone, revus sur la version 77 ; ni le chantier (c’est sa règle) ni la mise en ligne n’y ont touché. La version 77 en a réparé les trois gênants (l’image gardée en mémoire après l’avion ou la voiture, l’écran allumé pendant une pause oubliée,
 les panneaux qui ne défilaient pas, verrou de rotation mis) et la plupart des petits. Restent :
 - `js/sfx.js:1166-1192` et `1476` : la musique d’une autre appli s’arrête au premier toucher. Ne préparer nos lecteurs que si notre musique est voulue.
 - `js/sim/charge.js:137-155` : dans l’avion et la voiture, un cache refusé (`ouvreCache()` rend `null`) n’est pas signalé : `memoire.plein` à mettre à vrai dans ce cas aussi.
