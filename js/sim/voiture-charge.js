@@ -240,8 +240,11 @@
     function tente() {
       return contenu(idx, chemin, o).then(function (b) {
         return comme(b).catch(function () {
-          if (ch().sourd()) throw erreur('abime', 'Un fichier de la route est abîmé. Réessayez\u00a0: il sera retéléchargé.');      /* sans réseau, on garde : illisible une fois n’est pas perdu, et rien ne viendrait le remplacer */
-          return jette(idx, chemin).then(function () {
+          return ch()._repond().then(function (oui) {      /* on ne le jette que si le réseau peut le rendre : illisible une fois n’est pas perdu */
+            verifieArret(o && o.signal);
+            if (!oui) throw erreur('abime', 'Un fichier de la route n’a pas pu être lu. Réessayez\u00a0; si cela recommence, reconnectez-vous un instant\u00a0: il sera repris.');
+            return jette(idx, chemin);
+          }).then(function () {
             if (essai++) throw erreur('abime', 'Un fichier de la route est abîmé. Réessayez\u00a0: il sera retéléchargé.');
             return tente();
           });

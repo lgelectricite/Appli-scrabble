@@ -191,6 +191,8 @@
 
   Lien.prototype._ouvrir = function () {
     if (this.ferme) return;
+    // l'hôte a repris cette partie dans une autre page : ici, elle a vieilli
+    if (this.o.ailleurs && this.o.ailleurs()) { this._cede(); return; }
     clearTimeout(this.relance);
     this.relance = null;
     this._lacher();
@@ -379,6 +381,12 @@
     if (this.o.onErreur) this.o.onErreur(txt, true);
   };
 
+  /* Une autre page de cet appareil tient la partie : celle-ci s'arrête là. */
+  Lien.prototype._cede = function () {
+    this.cede = true;
+    this._fin('Cette partie continue sur un autre écran.');
+  };
+
   Lien.prototype._ferme = function (code) {
     if (this.ferme) return;
     var self = this;
@@ -391,7 +399,7 @@
     if (code === 4005 && !(Date.now() - this.abandon < 10000)) {
       var t0 = Date.now();
       this.prises = (this.prises || []).filter(function (t) { return t0 - t < 60000; }).concat(t0);
-      if (this.prises.length > 2) { this.cede = true; this._fin('Cette partie continue sur un autre écran.'); return; }
+      if (this.prises.length > 2) { this._cede(); return; }
     }
 
     // refus explicite du relais : inutile d'insister… sauf en pleine partie
@@ -533,7 +541,10 @@
     root.addEventListener('online', reveillerTout);
     if (root.document) {
       root.document.addEventListener('visibilitychange', function () {
-        if (root.document.visibilityState === 'visible') reveillerTout();
+        if (root.document.visibilityState !== 'visible') return;
+        // c'est cette page-ci que l'on regarde : les places reprises avant ne comptent plus
+        liensActifs.forEach(function (l) { l.prises = []; });
+        reveillerTout();
       });
     }
   }
@@ -557,7 +568,7 @@
         role: 'h', url: url, code: opts.code || tirerCode(), cle: opts.cle,
         autoCode: !opts.code, reprise: !!opts.code,
         onPret: opts.onPret, onRetour: opts.onRetour, onPair: opts.onPair,
-        onErreur: opts.onErreur, onEtat: opts.onEtat
+        onErreur: opts.onErreur, onEtat: opts.onEtat, ailleurs: opts.ailleurs
       });
     },
 

@@ -307,6 +307,17 @@
       });
     });
   }
+  /* Le réseau répond-il vraiment ? À demander avant de jeter un fichier illisible : illisible une fois n'est pas perdu (la mémoire a pu manquer un instant), et sans réseau
+     rien ne viendrait le remplacer. « En ligne » ne veut pas dire que quelque chose passe, et lent ne veut pas dire coupé. table : ce que l'on demande, monde.json d'ordinaire */
+  var questions = {};
+  function repond(table) {
+    var u = table || adresse(DECOR + 'monde.json'), o = { cache: 'no-cache', headers: {} }, veille = null;
+    if (horsLigne()) return Promise.resolve(false);
+    if (questions[u]) return questions[u];
+    o.headers[MARQUE] = '1';
+    return (questions[u] = Promise.race([fetch(u, o).then(function (r) { return r.ok; }), new Promise(function (oui) { veille = setTimeout(function () { oui(false); }, 8000); })])
+      .catch(function () { return false; }).then(function (oui) { clearTimeout(veille); delete questions[u]; return oui; }));
+  }
   /* poids.json : la table des postes de pilotage. Jamais bloquante : sans elle, une table vide */
   function obtientPostes() {
     if (memoire.postes) return Promise.resolve(memoire.postes);
@@ -469,10 +480,9 @@
     if (!monde.fichiers[chemin]) return Promise.reject(erreur('absent', 'Image absente du décor\u00a0: ' + chemin));
     var url = versionne(monde, chemin);
     return contenu({ chemin: chemin, url: url, octets: monde.fichiers[chemin] }, null, null, estHd(chemin)).then(function (b) {
-      return bitmap(b).catch(function (e) { // illisible : on ne la garde pas, la prochaine demande ira la reprendre au réseau
+      return bitmap(b).catch(function (e) { // illisible : si le réseau répond, on ne la garde pas, la prochaine demande ira la reprendre
         function relance() { throw e; }
-        if (horsLigne() || memoire.sourd) throw e; // sans réseau, on garde : illisible une fois n'est pas perdu, et rien ne viendrait la remplacer
-        return ouvreCache().then(function (c) { return c ? c.delete(url) : null; }).then(relance, relance);
+        return repond().then(function (oui) { return oui ? ouvreCache() : null; }).then(function (c) { return c ? c.delete(url) : null; }).then(relance, relance);
       });
     }, function (e) { throw e && e.code ? e : erreurReseau(0); });
   }
@@ -595,8 +605,12 @@
         if (e && e.code === 'annule') throw e;
         // un décor plus récent n'a pas pu arriver, mais l'ancien est complet : on vole avec
         if (secours) return avec(secours, null);
-        if (e && e.code === 'abime' && !horsLigne() && !memoire.sourd) { // sans réseau, on garde : illisible une fois n'est pas perdu, et rien ne viendrait le remplacer
-          return ouvreCache().then(function (c) {
+        if (e && e.code === 'abime') { // on ne le jette que si le réseau peut le rendre
+          return repond().then(function (oui) {
+            verifieArret(signal);
+            if (!oui) throw erreur('abime', 'Un fichier du décor n’a pas pu être lu. Réessayez\u00a0; si cela recommence, reconnectez-vous un instant\u00a0: il sera repris.');
+            return ouvreCache();
+          }).then(function (c) {
             return c ? Promise.all(l.map(function (f) { return /\.bin$/.test(f.chemin) ? c.delete(f.url) : null; })) : null;
           }).then(function () { throw e; });
         }
@@ -702,7 +716,7 @@
     sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
-    _telecharge: insiste, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour GG.sim.chargeVoiture, qui range ailleurs mais télécharge pareil
+    _telecharge: insiste, _repond: repond, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour les autres chargeurs, qui rangent ailleurs mais téléchargent pareil
     _liste: liste, _requis: requis, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
   };
   /* occupe() : un décor se télécharge, l'appli attend sa fin avant de se recharger pour une nouvelle version (js/app.js) ; ce que tenir() suit compte aussi */

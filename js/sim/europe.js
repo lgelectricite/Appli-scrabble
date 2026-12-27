@@ -1066,16 +1066,26 @@
       })();
     }).then(function (u) { fini(); return u; }, function (e) { fini(); throw e; });
   }
+  /* un fichier rangé qui ne se lit pas ne se jette que si le réseau peut le rendre : illisible une fois n’est pas perdu (la mémoire a pu manquer un instant), et sans Internet plus rien ne viendrait */
+  function jetable(f, o) {
+    return ch()._repond(adresse('europe.json')).then(function (oui) {
+      var e;
+      if (o.signal && o.signal.aborted) throw annule();
+      if (oui) return;
+      e = erreur('abime', 'Un fichier de l’Europe n’a pas pu être lu. Réessayez\u00a0; si cela recommence, reconnectez-vous un instant\u00a0: il sera repris.'); e.passe = true; throw e;
+    });
+  }
   /* le contenu d’un fichier : téléphone d’abord, réseau sinon, et on le garde */
   function contenu(f, o) {
     return ouvreRayon().then(function () {
       if (o.signal && o.signal.aborted) throw annule();
       if (M.enMain[f.url]) return M.enMain[f.url].slice().buffer;
       if (M.la[f.url] === undefined) return reseau(f, o);
-      return M.cache.match(f.url).then(function (r) { return r ? r.arrayBuffer() : null; }).catch(rien).then(function (t) {
+      var parti = false;
+      return M.cache.match(f.url).then(function (r) { parti = !r; return r ? r.arrayBuffer() : null; }).catch(rien).then(function (t) {
         var u = t && new Uint8Array(t);
         if (u && bon(f, u)) { servi(f.cle); return t; }
-        return jette(f.url).then(function () { return reseau(f, o); });                          // effacé ou abîmé sur le téléphone : on le reprend
+        return (parti ? Promise.resolve() : jetable(f, o)).then(function () { return jette(f.url); }).then(function () { return reseau(f, o); });          // effacé ou abîmé sur le téléphone : on le reprend
       });
     });
   }
@@ -1204,7 +1214,7 @@
     function tente(reprise) {
       return contenu(f, o).then(travail).catch(function (e) {
         if (reprise || e.passe || e.code !== 'abime' && e.code !== 'ouvrier') throw e;
-        return (e.code === 'abime' ? jette(f.url) : Promise.resolve()).then(function () { return tente(true); });
+        return (e.code === 'abime' ? jetable(f, o).then(function () { return jette(f.url); }) : Promise.resolve()).then(function () { return tente(true); });
       });
     }
     return tente(false).catch(function (e) {

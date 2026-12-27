@@ -639,7 +639,9 @@
     function lisible(chemin, p) {                              /* un fichier abîmé sur le téléphone est jeté : la prochaine fois, il sera repris */
       return p.then(null, function (e) {
         if (e && e.code) throw e;
-        return (horsLigne() ? Promise.resolve() : jette(fichier(t, chemin))).then(function () { var x = erreur('abime', 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.'); x.chemin = chemin; throw x; });      /* sans Internet, il ne reviendrait pas : on le garde, la mémoire a pu manquer un instant */
+        var c = GG.sim.charge;
+        return (c && c._repond ? c._repond(adresse(TABLE)) : Promise.resolve(!horsLigne())).then(function (oui) { return oui ? jette(fichier(t, chemin)) : null; })      /* si rien ne répond, il ne reviendrait pas : on le garde, la mémoire a pu manquer un instant */
+          .then(function () { var x = erreur('abime', 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.'); x.chemin = chemin; throw x; });
       });
     }
     return {

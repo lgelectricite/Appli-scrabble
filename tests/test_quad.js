@@ -739,6 +739,12 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
     check('« Tout garder » sur un téléphone qui se remplit : on s’arrête là, sans prendre le reste pour rien', e.code === 'place' && /ne peut pas tout garder/.test(e.message) && range().length === 2 && demandes().length <= 5, [e.message, demandes(), range()]); }
   await neuf(); S.fichiers['matieres/matieres.json'] = new TextEncoder().encode('{"roche":12'.slice(0, 11)); pq = await part('barnabe'); e = await rate(pq.json('matieres/matieres.json')); S.fichiers['matieres/matieres.json'] = new TextEncoder().encode('{"roche":1}');
   check('un fichier abîmé sur le téléphone est jeté, puis repris', e.code === 'abime' && e.chemin === 'matieres/matieres.json' && !range().some(x => /matieres\.json/.test(x)) && (await pq.json('matieres/matieres.json')).roche === 1, e.message);
+  {
+    /* le même, sur un Wi-Fi sans Internet : le téléphone se croit en ligne, mais rien ne le remplacerait */
+    const m = B.boites[QC.CACHE].m, cle = Array.from(m.keys()).find(x => /matieres\.json/.test(x)), bon = m.get(cle); m.set(cle, new Blob(['{"roche":12']));
+    S.mort = true; e = await rate(pq.json('matieres/matieres.json')); const la = m.has(cle); m.set(cle, bon); const lu = await pq.json('matieres/matieres.json'); S.mort = false;
+    check('… mais seulement si le réseau peut le rendre : sinon il reste, et il se relit', e.code === 'abime' && la && lu.roche === 1, [e.code, la]);
+  }
   QC.oublier();
 
   console.log('--- Chargeur : la haute finesse, seulement pour qui la demande (docs/JEU-QUAD.md, § 3.4) ---');

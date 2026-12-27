@@ -185,17 +185,24 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   var u = Array.from(magasin[C.CACHE].keys()).filter(function (k) { return /reseau\.bin/.test(k); })[0];
   magasin[C.CACHE].set(u, new Blob([new Uint8Array(IDX.fichiers['reseau.bin'])])); C.oublier();
   x = await C.ouvrir({ mission: CLES }); verifie(x && x.reseau.xm && magasin[C.CACHE].get(u).size === IDX.fichiers['reseau.bin'], 'un fichier abîmé sur le téléphone est repris tout seul');
-  /* sans réseau, un fichier illisible une seule fois (la mémoire manquait) n’est pas jeté : rien ne viendrait le remplacer. Le deuxième paquet lu est du décor commun (js/sim/charge.js), le dernier est de la route */
+  /* un fichier illisible une seule fois (la mémoire manquait) n’est pas jeté si rien ne peut le remplacer : ni sans réseau, ni sur un Wi-Fi qui ne mène nulle part (le téléphone se croit en ligne). Un paquet du
+     décor commun (js/sim/charge.js), puis un de la route (js/sim/voiture-charge.js), reconnu à sa taille : l’ordre de lecture change d’une machine à l’autre */
   neuf(); await C.jeu({ mission: CLES });
-  var lirePaquet = GG.sim.outils.lirePaquet, lus = 0; GG.sim.outils.lirePaquet = function () { lus++; return lirePaquet.apply(this, arguments); }; charge.oublier(); C.oublier(); net.enLigne = false; await C.jeu({ mission: CLES });
-  for (var rate of [2, lus]) {
-    var la = JSON.stringify(Object.keys(magasin).map(function (k) { return [k, Array.from(magasin[k].keys()).sort()]; })), nieme = 0;
-    GG.sim.outils.lirePaquet = function () { if (++nieme === rate) throw new Error('mémoire'); return lirePaquet.apply(this, arguments); };
+  var lirePaquet = GG.sim.outils.lirePaquet, vraiReseau = globalThis.fetch;
+  function rangement() { return JSON.stringify(Object.keys(magasin).map(function (k) { return [k, Array.from(magasin[k].keys()).sort()]; })); }
+  for (var ou of ['hors ligne', 'Wi-Fi sans Internet']) for (var quoi of ['décor commun', 'route']) {
+    if (ou === 'hors ligne') net.enLigne = false; else { net.enLigne = true; pose('fetch', function () { return Promise.reject(new TypeError('Failed to fetch')); }); }
+    var la = rangement(), panne = quoi;
+    GG.sim.outils.lirePaquet = function (t) { if (panne && (panne === 'route' ? t.byteLength === IDX.fichiers['relief32.bin'] : !Object.values(IDX.fichiers).includes(t.byteLength))) { panne = ''; throw new Error('mémoire'); } return lirePaquet.apply(this, arguments); };
     charge.oublier(); C.oublier(); e = await erreurDe(C.jeu({ mission: CLES }));
-    verifie(e && e.code === 'abime' && nieme >= rate && JSON.stringify(Object.keys(magasin).map(function (k) { return [k, Array.from(magasin[k].keys()).sort()]; })) === la, 'hors ligne, un fichier illisible une fois reste sur le téléphone (' + (rate === 2 ? 'décor commun' : 'route') + ')', e && e.message);
+    verifie(e && e.code === 'abime' && !panne && /de la route/.test(e.message) === (quoi === 'route') && /reconnectez-vous/.test(e.message) && rangement() === la, ou + ', un fichier illisible une fois reste sur le téléphone (' + quoi + ')', e && e.message);
     x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, '… et le second essai démarre, toujours sans réseau');
   }
-  GG.sim.outils.lirePaquet = lirePaquet;
+  GG.sim.outils.lirePaquet = lirePaquet; pose('fetch', vraiReseau);
+  /* un réseau lent, lui, n’est pas coupé : la table du décor arrive après le délai (2,5 s), et un fichier du décor abîmé pour de bon est remplacé. Il restait là, et l’avion comme la route ne s’ouvraient plus */
+  relance(); net.lent['data/cote-azur/monde.json'] = 2800; u = Array.from(magasin['gggames-3d-1'].keys()).filter(function (k) { return /relief\.bin/.test(k); })[0]; n = magasin['gggames-3d-1'].get(u).size;
+  magasin['gggames-3d-1'].set(u, new Blob([new Uint8Array(n)])); e = await erreurDe(C.jeu({ mission: CLES })); charge.oublier(); C.oublier(); net.demandes = []; x = await C.jeu({ mission: CLES }).catch(function (z) { return z; });
+  verifie(e && e.code === 'abime' && x && x.corniche && net.demandes.some(function (d) { return d.nom === 'data/cote-azur/relief.bin'; }), 'réseau lent, un fichier du décor abîmé pour de bon : il est repris au second essai', (e && e.message) + ' / ' + (x && x.message || 'la route s’ouvre'));
   neuf(); plein = true;
   x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, 'téléphone plein : on joue quand même');
   e = await erreurDe(C.toutGarder({ force: true })); verifie(e && e.code === 'place', 'mais on le dit quand on veut tout garder', e && e.message);

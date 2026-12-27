@@ -2,7 +2,9 @@
  * Le jeu en ligne vu du téléphone (js/online.js), avec le vrai relais sous Node, sans navigateur.
  *   un hôte dont le réseau est mort sans un mot, puis qui rouvre l’appli, retrouve ses invités tout de suite, même ceux qui jouent à cet instant ;
  *   deux pages du même téléphone à la même place ne se la prennent pas sans fin ;
- *   une seule reprise, ou un réseau haché, ne chassent personne.
+ *   une seule reprise, ou un réseau haché, ne chassent personne ;
+ *   deux onglets que l’on regarde tour à tour : celui que l’on regarde a la place ;
+ *   l’hôte a repris la partie dans une autre page : l’ancienne, qui a vieilli, ne revient pas.
  *
  *   node tests/test_online.js
  *   GG_ONLINE=/chemin/online.js …    essayer une autre version du module
@@ -30,23 +32,29 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
     }
   };
   globalThis.localStorage = { getItem: k => (k === 'gg-relais' ? relais.url : null), setItem() {}, removeItem() {} };
-  globalThis.GG = {};
-  const O = require(process.env.GG_ONLINE ? path.resolve(process.env.GG_ONLINE) : '../js/online.js');
+  /* une page de l’appli : le module, chargé pour elle seule, et le moment où on la regarde */
+  function page() {
+    const chemin = require.resolve(process.env.GG_ONLINE ? path.resolve(process.env.GG_ONLINE) : '../js/online.js'), regards = [];
+    delete require.cache[chemin]; globalThis.GG = {}; globalThis.addEventListener = () => {};
+    globalThis.document = { visibilityState: 'visible', addEventListener: (n, f) => { if (n === 'visibilitychange') regards.push(f); } };
+    return { O: require(chemin), regarder: () => regards.forEach(f => f()) };
+  }
+  const O = page().O;
 
   /* un téléphone : ce qu’il reçoit, ce qu’on lui a dit, et « bonjour » à chaque connexion, comme js/app.js */
-  function invite(nom, code, cle) {
+  function invite(nom, code, cle, autre) {
     const t = { nom, recus: [], bonjours: 0, fin: '', etats: [] };
-    t.lien = O.rejoindre({
+    t.lien = (autre || O).rejoindre({
       code, cle,
       onPair: p => { t.pair = p; p.onOpen = () => { t.bonjours++; p.send({ t: 'hello', nom }); }; p.onMessage = m => t.recus.push(m); },
       onErreur: (txt, definitif) => { if (definitif) t.fin = txt; }, onEtat: x => t.etats.push(x)
     });
     return t;
   }
-  function hote(code, cle) {
+  function hote(code, cle, ailleurs) {
     const t = { noms: [], pairs: [], recus: [], fin: '' };
     t.lien = O.heberger({
-      code, cle, onPret: c => { t.code = c; },
+      code, cle, ailleurs, onPret: c => { t.code = c; },
       onPair: p => { t.pairs.push(p); p.onMessage = m => { t.recus.push(m); if (m.t === 'hello') t.noms.push(m.nom); }; },
       onErreur: (txt, definitif) => { if (definitif) t.fin = txt; }, onEtat() {}
     });
@@ -113,6 +121,26 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   }
   check('Paul garde sa place : on ne lui parle pas d’un autre écran', reprises === 4 && B.lien.estOuvert() && !B.fin, [reprises, B.lien.estOuvert(), B.fin]);
 
+  console.log('--- Deux onglets que l’on regarde tour à tour ---');
+  /* comme sur un téléphone : celui que l’on ne regarde pas est figé, il n’apprend qu’à son réveil qu’on lui a pris la place, juste avant ou juste après avoir su qu’on le regarde */
+  const onglets = [page(), page()].map(q => ({ page: q, t: null })), cleZoe = 'zoe-zoe-zoe-zoe'; let vus = 0;
+  for (let k = 0; k < 8; k++) {
+    const o = onglets[k % 2], avant = onglets[1 - k % 2];
+    if (avant.t && avant.t.lien.ws) avant.t.lien.ws._socket.pause();
+    if (!o.t) o.t = invite('Zoé', code, cleZoe, o.page.O);
+    else { o.t.lien.ws._socket.resume(); if (k % 4 > 1) await pause(60); o.page.regarder(); await pause(120); }
+    if (!await jusqua(() => o.t.fin || o.t.lien.estOuvert(), 4000) || o.t.fin) break;
+    const m = H.recus.length; o.t.pair.send({ t: 'coup', n: 100 + k }); if (await jusqua(() => H.recus.slice(m).some(x => x.t === 'coup' && x.n === 100 + k), 3000)) vus++;
+  }
+  check('celui que l’on regarde a la place, à chaque fois', vus === 8, [vus, onglets.map(o => o.t && o.t.fin)]);
+
+  console.log('--- L’hôte a repris la partie dans une autre page ---');
+  let autrePage = false; const H3 = hote(undefined, undefined, () => autrePage);
+  await jusqua(() => H3.code, 5000); H3.lien.ws.terminate(); await pause(100);
+  check('coupé, et la partie est toujours à lui : il la rejoint', await jusqua(() => H3.lien.estOuvert(), 5000) && !H3.fin, H3.fin);
+  autrePage = true; const n3 = ouvertes; H3.lien.ws.terminate();
+  check('coupé, et une autre page l’a reprise : celle-ci a vieilli, elle ne revient pas, et le dit', await jusqua(() => H3.fin, 6000) && /autre écran/.test(H3.fin) && H3.lien.cede === true && ouvertes === n3, [H3.fin, H3.lien.cede, ouvertes - n3]);
+
   console.log('--- L’hôte quitte à peine revenu ---');
   const avantFin = H.lien.appel; H.lien.ws.terminate();
   const revenu = await jusqua(() => H.lien.appel !== avantFin, 6000);
@@ -120,7 +148,7 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   check('sa question ne partira pas : aucune minuterie ne reste derrière lui', revenu && !!H.lien.appel && H.lien.appel._destroyed === true, [revenu, !!H.lien.appel]);
 
   for (const ws of muets) ws.terminate();
-  for (const t of [H, A, A2, B]) t.lien.close();
+  for (const t of [H, H3, A, A2, B].concat(onglets.map(o => o.t))) if (t) t.lien.close();
   await relais.arreter();
   console.log(ko ? '\n' + ko + ' ÉCHEC(S)' : '\nJeu en ligne, côté téléphone : tout est bon.');
   process.exit(ko ? 1 : 0);

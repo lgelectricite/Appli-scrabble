@@ -2075,6 +2075,17 @@
     clearTimeout(sauveMinuteur);
     sauveMinuteur = setTimeout(function () { sauveMinuteur = null; sauveMaintenant(); }, 250);
   }
+  /* L'hôte d'une partie en ligne peut avoir l'appli ouverte dans deux onglets. La partie est à la dernière page qui l'a ouverte : l'autre
+     a vieilli, elle ne la rejoint plus d'elle-même (tout le monde reviendrait en arrière). Un téléphone qui ne garde rien : on n'en sait rien */
+  var PAGE_CLE = 'gg-page', PAGE = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), pageSure = false;
+  function prendsPage(code) {
+    ecris(PAGE_CLE, { code: code, page: PAGE });
+    pageSure = (lis(PAGE_CLE, null) || {}).page === PAGE;
+  }
+  function autrePage(code) {
+    var q = pageSure ? lis(PAGE_CLE, null) : null;
+    return !!q && q.code === code && q.page !== PAGE;
+  }
   /* un jeu peut dire qu'il n'y a rien à reprendre (Bonbons sur sa carte, les simulateurs, qui gardent tout eux-mêmes) :
      ni sauvegarde, ni « la partie en cours sera perdue » en quittant */
   function rienAReprendre() {
@@ -2880,7 +2891,9 @@
 
   /* la même partie, ouverte deux fois sur cet appareil : l'autre écran la tient.
      Celui-ci s'arrête là, sans rien jouer ni enregistrer par-dessus. */
-  function partieAilleurs() { return !!(onlineLien && onlineLien.cede); }
+  function partieAilleurs() {
+    return !!(onlineLien && onlineLien.cede) || mode === 'host' && netKind === 'online' && !!onlineCode && autrePage(onlineCode);
+  }
 
   var DELAI_ROBOT_ABSENT = 40000;
   function robotPour(peer, actif) {
@@ -4450,10 +4463,13 @@
      clé) le salon de l'hôte sur le relais. */
   function hostOnlineOuvre(code, cle, enJeu) {
     onlineFerme();
+    if (code) prendsPage(code);
     var lien = window.GG.Online.heberger({
       code: code || undefined,
       cle: cle || undefined,
+      ailleurs: function () { return !!onlineCode && autrePage(onlineCode); },
       onPret: function (c) {
+        if (!code) prendsPage(c);
         onlineCode = c;
         if (enJeu || gameStarted()) {
           setNetBanner(false);
