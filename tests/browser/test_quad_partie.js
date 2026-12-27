@@ -26,11 +26,13 @@ function banc() {
   const B = window.B = { res: [], notes: [], regles: {}, barre: [], erreurs: [] }, dort = B.dort = ms => new Promise(f => setTimeout(f, ms));
   B.fiche = id => JSON.parse(JSON.stringify(GG.byId.quad.MISSIONS.find(m => m.id === id)));
   B.jeu = () => GG.sim.test && GG.sim.test.jeu ? GG.sim.test.jeu() : null;
+  /* combien de fois l’écran est tenu allumé en ce moment */
+  B.verrous = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { let la = true; B.verrous++; return Promise.resolve({ released: false, addEventListener() {}, release() { if (la) { la = false; B.verrous--; } return Promise.resolve(); } }); } } });
   B.lancer = async c => {
     const f = c.mission ? B.fiche(c.mission) : null, L = c.libre || null, carte = f ? f.carte : L.carte, l = f ? [f.vehicule].concat(f.avec || []) : [L.vehicule].concat(c.avec || []);
     B.res = []; B.barre = []; B.erreur = null; if (f && !f.couleur) f.couleur = '#c8321e'; if (L && !L.couleur) L.couleur = '#c8321e';
     await GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']);
-    if (!B.garde) { B.garde = true; const ouvre = GG.sim.ecran.ouvrir; GG.sim.ecran.ouvrir = function () { const e = ouvre.apply(this, arguments), ch = e.chargement; B.e = e; e.chargement = function (p, t) { B.barre.push(t || ''); return ch.apply(e, arguments); }; return e; }; }
+    if (!B.garde) { B.garde = true; const ouvre = GG.sim.ecran.ouvrir; GG.sim.ecran.ouvrir = function () { const e = ouvre.apply(this, arguments), ch = e.chargement, bo = e.boucle; B.e = e; e.boucle = f => { B.image = f; return bo.call(e, f); }; e.chargement = function (p, t) { B.barre.push(t || ''); return ch.apply(e, arguments); }; return e; }; }
     GG.sim.reglages = {}; GG.sim.ecran.preparer({ titre: f ? f.nom : 'Sortie libre', sousTitre: '', astuces: ['Un essai'], surAnnuler: () => { B.annule = true; } });
     const donnees = await GG.sim.charge.jeu('quad', {}), paquets = await GG.sim.quadCharge.jeu({ carte, vehicules: l.filter((v, i) => l.indexOf(v) === i), suite: false });
     const r = { commande: 'doigt', inclinaison: false, sensibilite: 1, aide: 'assiste', boite: 'auto', posture: 'auto', qualite: 'eco', vue: 'auto', gaucher: false, son: 0, musique: 0, vibre: false, vus: { pedales: 1, reculer: 1, 'prise-en-main': 1, roue: 1 } };
@@ -275,6 +277,11 @@ function consignes() {
     check('le chronomètre de la spéciale reste affiché, sans clignoter', Object.keys(r.chrono).length > 0 && Object.keys(r.chrono).every(t => /\d/.test(t)), r.chrono);
     check('« Repartir » à 250 m : la porte, les portes manquées et les pénalités ne bougent pas', r.avant.passage > 0 && r.apres.passage === r.avant.passage && r.apres.manquees === r.avant.manquees && r.apres.penalites === r.avant.penalites, r);
     const d = Math.hypot(r.apres.x - r.avant.x, r.apres.z - r.avant.z); check('… et l’on est reposé quelques mètres en arrière  (' + d.toFixed(1) + ' m)', d > 1.5 && d < 25, r);
+    /* encore planté au même endroit : le reposer quatre mètres en arrière le remettrait dans le même piège, sans fin */
+    const encore = () => p.evaluate(async () => { const P = B.jeu(), a = B.releve(P); P.secours = true; P.redresser(); await B.attendre(() => !P.fige, 30); const b = B.releve(P), q = P.M.reprise; return { loin: Math.hypot(b.x - a.x, b.z - a.z), porte: Math.hypot(b.x - q.x, b.z - q.z), passage: b.passage === a.passage, penalites: b.penalites === a.penalites }; });
+    const deux = await encore(), trois = await encore();
+    check('« Repartir » une deuxième fois au même endroit : douze mètres plus tôt  (' + deux.loin.toFixed(1) + ' m)', deux.loin > 11 && deux.loin < 25 && deux.passage && deux.penalites, deux);
+    check('… une troisième : à la dernière porte franchie', trois.porte < 3 && trois.passage && trois.penalites, trois);
     /* une étoile tombée se reconnaît à la pause ; « Quitter » : plus rien à reprendre */
     r = await p.evaluate(async () => {
       const o = {}, P = B.jeu(), q = P.M.objectifs; GG.sim.test.geler(false); q[1].tenu = false; q[2].tenu = null; P.e.pause(true); await B.attendre(() => document.querySelector('#sim-plein .qj-pause .qj-obj li'), 10);
@@ -400,8 +407,13 @@ function consignes() {
     /* la vraie mare, conduite « Assistée » : l’aide coupe les gaz dès que ça patine, mes roues tournent à peine. L’ami sait pourtant que je ne m’en sors pas */
     await p.evaluate(async () => { const m = B.jeu().balade.liste.find(q => /mare/i.test(q.nom)); await GG.sim.test.aller(m.x, m.z, m.cap || 0); GG.sim.test.commander((dt, j) => { j.gaz = 1; j.freins = 0; return j; }); });
     x = await A.jusque(() => tom.vus.h.plante, 40); r = await p.evaluate(() => { const v = B.jeu().moi.v; GG.sim.test.commander(null); return { plante: v.plante, vitesse: v.vitesse, patine: Math.max.apply(null, v.roues.map(q => q.patine)), conseil: v.conseil }; }); check('planté dans la vraie mare, en « Assistée » : l’ami le sait, sans voir mes roues tourner', x && r.plante, r);
-    r = await p.evaluate(async () => { B.jeu().quitter(); await B.attendre(() => B.res.length && !document.getElementById('sim-plein'), 20); return { res: B.res, sols: B.sols, ferme: !document.getElementById('sim-plein'), toiles: document.querySelectorAll('canvas').length, etat: B.E.etat }; });
-    check('« Quitter » : un résultat pour le salon ; le terrain confié à la salle est repris, la salle reste ouverte', r.res.length === 1 && r.ferme && r.toiles === 0 && r.sols[0] === true && r.sols[r.sols.length - 1] === false && r.etat === 'sortie', r);
+    /* « Pause » oubliée une minute : l’hôte porte la sortie, son écran reste allumé tant qu’un autre roule ; plus personne en piste, il peut s’éteindre. On repart sans toucher l’écran (une manette, un clavier) : il reste allumé */
+    const minute = () => p.evaluate(async () => { const P = B.jeu(); if (!P.halte) { P.e.pause(true); await B.dort(100); } for (let k = 0; k < 620; k++) { B.image(0.1); if (k % 40 === 0) await B.dort(0); } await B.dort(50); return [P.halte, B.verrous]; });
+    const avec = await minute(); tom.E.revenir(); await voit(() => B.E.joueurs.every(j => j.moi || j.ou !== 'sortie'), 20); const sans = await minute();
+    r = await p.evaluate(async () => { const P = B.jeu(); P.e.pause(false); await B.attendre(() => B.verrous > 0, 5); return [P.halte, B.verrous]; });
+    check('« Pause » oubliée : l’écran de l’hôte reste allumé tant qu’un autre roule, puis il peut s’éteindre ; on repart, il est de nouveau tenu', avec.join() === 'true,1' && sans.join() === 'true,0' && r.join() === 'false,1', { avec, sans, r });
+    r = await p.evaluate(async () => { B.jeu().quitter(); await B.attendre(() => B.res.length && !document.getElementById('sim-plein'), 20); return { verrous: B.verrous, res: B.res, sols: B.sols, ferme: !document.getElementById('sim-plein'), toiles: document.querySelectorAll('canvas').length, etat: B.E.etat }; });
+    check('« Quitter » : un résultat pour le salon ; le terrain confié à la salle est repris, la salle reste ouverte', r.res.length === 1 && r.ferme && r.toiles === 0 && r.sols[0] === true && r.sols[r.sols.length - 1] === false && r.etat === 'sortie' && r.verrous === 0, r);
     await fin();
   }
 
