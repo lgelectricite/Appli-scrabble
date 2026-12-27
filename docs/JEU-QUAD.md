@@ -593,7 +593,7 @@ W.tH (R32F 512², hauteur)  W.tN (RGBA8, comme F.N)  W.tT (RG8 : nature, tasseme
 W.uniformes {uFenH, uFenN, uFenT, uFenO (x0, z0, pas, 512), uFenC (rectangle tenu : i, j du premier point, du dernier)}   W.maj(ms) → blocs envoyés (1 ms, deux ou trois blocs au moins ; ms ≥ 50 : tout, d’un coup)   W.sur[s] (le bloc montré)   W.octets   W.detruire()
 
 quadNature.creer({THREE, renderer, scene, monde, sol, paquets, habiller, qualite, fenetre:W, x, z, progres}) → Promise<n>        x, z : départ (facultatif)
-n.maj(dt, camera, sujet)   n.pousser(x, z, r, force)  (à chaque image, une fois par roue : l’herbe et les buissons s’y couchent)   n.groupe   n.detruire()
+n.maj(dt, camera, sujet)   n.pousser(x, z, r, force)  (à chaque image, une fois par roue : l’herbe s’y couche, un buisson se couche tout entier ou s’écarte)   n.groupe   n.detruire()
 n.preparer(x, z) → Promise (tout ce qui est proche de ce point)   n.ombres(x, z, demi) (appelé par le décor)   quadNature.formes(tampon de nature/roches.bin) → `formes` de quadSol.creer
 n.stats() → {appels, triangles, detail, plantes, imposteurs, hauts, omis, caches, roches, herbe, ombres, attente, pagesLibres, perdues, echelle, ms, mo, detailMo, portrait}
              triangles sans les ombres ; mo : textures, en Mo ; omis et perdues doivent rester à 0 (une liste ou la mémoire des plantes déborderait)
@@ -620,6 +620,7 @@ Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort se
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.
 Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur), son ombre sur l’herbe, les plantes et les roches se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor
 (tableaux de six ; `w` : 0 rien, 1 vraie ombre, 2 ombre toute calculée) : ne pas en changer le sens d’un seul côté.
+Buissons traversés : la trace des roues garde deux choses, la bande elle-même (l’herbe s’y couche brin par brin) et la même bande étalée sur un mètre. Un buisson lit la seconde à son pied, pas à chaque feuille : il s’affaisse tout entier quand on lui passe dessus, et se penche de l’autre côté quand on le frôle (`nFoule`). Chaque rameau y descend d’un bloc, selon la hauteur de son milieu, rangée avec chaque sommet du niveau fin (`tirer`, `M.milieu`) ; le bois, lui, plie. Couché point par point, un buisson avait des rameaux à cheval sur le bord de la bande, étirés d’un mètre comme de la peinture.
 Pied des buissons : une ombre de contact à toute distance, au soleil comme à l’ombre ; de près, en cinq couches (`ETAGES`) qui s’éteignent en montant sur les tiges ; dessinée après le sol et avant les plantes lointaines, qu’elle barrerait d’un trait noir sur les talus. La nuit, l’herbe et le feuillage prennent les phares même vus par la tranche. Bois des arbustes assombri (`BOIS_ARBUSTE`, `brunir`).
 Pierres : une ombre dès 18 cm à moins de 18 m, dès 35 cm au-delà ; pas de mousse sur les pistes.
 

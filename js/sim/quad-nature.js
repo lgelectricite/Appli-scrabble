@@ -7,7 +7,7 @@
  *        x, z : d’où l’on part (facultatif) : les carreaux les plus proches sont prêts avant que la promesse ne soit tenue
  *   n.preparer(x, z) → Promise     tout ce qui est proche de ce point, d’un coup : derrière une image de chargement, avant une reprise plus loin
  *   n.maj(dt, camera, sujet)       à chaque image, avant D.maj ; sujet {x, y, z} : le véhicule
- *   n.pousser(x, z, r, force)      une roue passe : l’herbe et les buissons s’y couchent (force 0..1)
+ *   n.pousser(x, z, r, force)      une roue passe : l’herbe s’y couche ; un buisson se couche tout entier, ou s’écarte (force 0..1)
  *   n.ombres(x, z, demi)           appelé par le décor avant qu’il ne refasse la carte d’ombres proche : qui projette, et à quel niveau
  *   n.stats() → {appels, triangles, serre, detail, plantes, imposteurs, hauts, omis, roches, herbe, ombres, attente, echelle, ms, mo, detailMo…}      n.detruire()
  *        omis : portraits lointains laissés de côté, faute de place dans la liste ; attente : carreaux du sol encore à lire ; mo : mémoire de la carte graphique, en Mo
@@ -130,7 +130,8 @@
   /* ================================================================== 2. nuanceurs */
   /* ---- lire une maille, et une plante ---- */
   /*
-   * nSo : un sommet par point (position et normale, image, vie), voir « ranger » ; puis, à partir de la ligne nDeb, les numéros de sommets, quatre par point, trois par triangle, par paquets
+   * nSo : un sommet par point (position et normale, image, vie), voir « ranger » ; ses huit derniers bits disent, au niveau fin, où est le milieu de son rameau en hauteur (my, en part de la plante), aux autres
+   * niveaux, le coin et la taille d’une grappe (g) : c’est à celui qui lit de savoir ; puis, à partir de la ligne nDeb, les numéros de sommets, quatre par point, trois par triangle, par paquets
    * entiers de 24 triangles. Une seule texture pour les deux : un téléphone n’en lit que seize à la fois.
    * nPl : un point par plante ou par roche, quatre mots de 32 bits (voir « serrerPlante » et « serrerRoche ») : la place à 14 mm (l’altitude à 2 cm, au-dessus de nBase), la hauteur à 0,6 %
    * près. assise : de combien (cm, 128 : rien) le relief au mètre, seul montré hors de la fenêtre fine, y passe au-dessus du vrai sol ; une plante au loin repose sur ce que l’on voit. rang
@@ -139,7 +140,7 @@
    */
   var G_LIRE = [
     'uniform highp usampler2D nSo;', 'uniform int nDeb;', 'uniform highp usampler2D nPl;', 'uniform highp float nBase;',
-    'struct NSommet { vec3 p; vec3 n; vec2 uv; vec2 vie; bool bois; float sort; vec3 g; };',
+    'struct NSommet { vec3 p; vec3 n; vec2 uv; vec2 vie; bool bois; float sort; vec3 g; float my; };',
     'struct NPlante { vec3 o; float h; vec2 w; vec3 teinte; int va; int genre; float assise; float rang; };',
     'vec3 nOcta( const in vec2 o ) { vec3 n = vec3( o, 1.0 - abs( o.x ) - abs( o.y ) ); if ( n.z < 0.0 ) n.xy = ( 1.0 - abs( n.yx ) ) * vec2( n.x < 0.0 ? - 1.0 : 1.0, n.y < 0.0 ? - 1.0 : 1.0 ); return normalize( n ); }',
     'NSommet nLire( const in int t ) {',
@@ -148,7 +149,7 @@
     '  s.p = vec3( v.x & 65535u, v.x >> 16, v.y & 65535u ) * ' + (ETENDUE / 65535).toExponential(8) + ' - ' + (ETENDUE / 2).toFixed(1) + ';',
     '  s.n = nOcta( ( vec2( ( v.y >> 16 ) & 255u, v.y >> 24 ) - 128.0 ) / 127.0 );',
     '  s.uv = vec2( v.z & 65535u, v.z >> 16 ) / 65535.0; s.vie = vec2( v.w & 255u, ( v.w >> 8 ) & 255u ) / 255.0; s.bois = ( v.w & 65536u ) != 0u; s.sort = float( ( v.w >> 17 ) & 127u ) / 127.0;',
-    '  s.g = vec3( float( ( v.w >> 24 ) & 1u ) * 2.0 - 1.0, float( ( v.w >> 25 ) & 1u ) * 2.0 - 1.0, float( v.w >> 26 ) );',
+    '  s.g = vec3( float( ( v.w >> 24 ) & 1u ) * 2.0 - 1.0, float( ( v.w >> 25 ) & 1u ) * 2.0 - 1.0, float( v.w >> 26 ) ); s.my = ( float( v.w >> 24 ) - 128.0 ) / 512.0;',
     '  return s;',
     '}',
     'NPlante nPlante( const in int id ) {',
@@ -202,10 +203,11 @@
     '  return vec3( d.x, - dot( d, d ) / ( 1.5 * h ), d.y ) + e;',
     '}'
   ].join('\n');
-  /* ---- où les roues viennent de passer (un tore de 32 m, au pas de 12,5 cm, autour du véhicule) ---- */
+  /* ---- où les roues viennent de passer (un tore de 32 m, au pas de 12,5 cm, autour du véhicule) : r, la bande elle-même, pour l’herbe ; g, la même étalée sur un mètre, pour les buissons ---- */
   var G_TRACE = [
     'uniform sampler2D nTrace;', 'uniform vec4 nTraceU;',      // véhicule depuis le coin (x, z), rayon où elle vaut quelque chose, 1 si elle sert
-    'float nCouche( const in vec2 g ) { return nTraceU.w * textureLod( nTrace, g * 0.03125, 0.0 ).r * ( 1.0 - smoothstep( nTraceU.z - 2.0, nTraceU.z, max( abs( g.x - nTraceU.x ), abs( g.y - nTraceU.y ) ) ) ); }'
+    'vec2 nFoule( const in vec2 g ) { return textureLod( nTrace, g * 0.03125, 0.0 ).rg * ( nTraceU.w * ( 1.0 - smoothstep( nTraceU.z - 2.0, nTraceU.z, max( abs( g.x - nTraceU.x ), abs( g.y - nTraceU.y ) ) ) ) ); }',
+    'float nCouche( const in vec2 g ) { return nFoule( g ).r; }'
   ].join('\n');
   /* ---- le dessus du sol tel que le décor le montre : fenêtre fine, puis relief laser ---- */
   var G_SOL = [
@@ -268,11 +270,20 @@
   var N_TON = 'mix( vec3( 0.88, 0.91, 0.95 ), vec3( 1.13, 1.09, 0.98 ), nS.sort ) * mix( vec3( 1.15, 0.98, 0.84 ), vec3( 1.0 ), smoothstep( 0.10, 0.50, nS.vie.y ) )';
   var PLANTE_V = ['#ifdef N_ECO', '#define N_JOUR max( nNiv, 1 )', '#else', '#define N_JOUR nNiv', '#endif', 'attribute uvec2 aBloc;', 'uniform vec4 nSujet;', 'uniform vec4 nBois[ N_VARIANTES ];', 'uniform vec4 nClair[ N_VARIANTES ];', 'varying vec4 vA;', 'varying vec3 vTe;', 'varying vec4 vNiv;', G_LIRE, G_GRAPPE, G_PORTEE, G_ASSISE, G_VENT, G_TRACE].join('\n');
   var PLANTE_VM = [                                            // à la place de <beginnormal_vertex>
-    'int nNiv = int( ( aBloc.x >> 24 ) & 3u ); NSommet nS = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); NPlante nQ = nPlante( int( aBloc.x & 16777215u ) ); nQ.o.y += nQ.assise * nLoin( nQ.o.xz );',
+    'int nNiv = int( ( aBloc.x >> 24 ) & 3u ); NSommet nS = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); NPlante nQ = nPlante( int( aBloc.x & 16777215u ) ); nQ.o.y += nQ.assise * nLoin( nQ.o.xz ); if ( nNiv == 0 ) nS.g.z = 0.0; else nS.my = 0.0;',
     'vec3 nO = nQ.o - uOeil; float nD = length( nO + vec3( 0.0, nQ.h * 0.5, 0.0 ) );',
     'vec3 nL = nTourner( vec3( nS.p.x, nS.p.y * nQ.h, nS.p.z ), nQ.w );',
     'bool nTronc = nQ.genre == 0 && nS.bois && nS.sort > 0.995; if ( nTronc && nS.p.y < 0.012 ) nL.y -= 0.35;',                                         // le pied s’enfonce : dans une pente, il finissait coupé net au-dessus du sol
-    'if ( nQ.genre > 0 && nD < 15.0 ) { float c = nCouche( nQ.o.xz + nL.xz ); c = max( c, 0.8 * nCouche( nQ.o.xz ) ); nL.y *= 1.0 - 0.72 * c; nL.xz *= 1.0 + 0.30 * c; }',
+    /*
+     * Les roues passent. L’herbe se couche dans leur bande. Un buisson, lui, s’affaisse tout entier quand elles passent à son pied, et se penche de l’autre côté quand elles le frôlent. Chaque rameau y descend et s’y
+     * écarte d’un bloc, selon la hauteur de son milieu (y) : couché point par point, il s’étirait d’un mètre au bord de la bande, et l’on ne voyait plus des feuilles, mais des coups de pinceau, plein l’écran.
+     */
+    'if ( nQ.genre == 2 && nD < 15.0 ) { float c = max( nCouche( nQ.o.xz + nL.xz ), 0.8 * nCouche( nQ.o.xz ) ); nL.y *= 1.0 - 0.72 * c; nL.xz *= 1.0 + 0.30 * c; }',
+    'if ( nQ.genre == 1 && nD < 15.0 ) {',
+    '  vec2 p = nQ.o.xz, b = vec2( 0.25, 0.0 ); float c = smoothstep( 0.45, 1.0, nFoule( p ).g ), y = nL.y + nS.my * nQ.h;',
+    '  nL.xz = nL.xz * ( 1.0 + 0.30 * c ) + 0.7 * y * vec2( nFoule( p - b.xy ).g - nFoule( p + b.xy ).g, nFoule( p - b.yx ).g - nFoule( p + b.yx ).g );',
+    '  nL.y += y * ( ( 1.0 - 0.62 * c ) * ( 1.0 - 0.40 * nFoule( p + nL.xz ).g ) - 1.0 );',
+    '}',
     'if ( nQ.genre == 2 ) nL *= 1.0 - smoothstep( nPortee.z * ( 0.62 + 0.24 * nQ.rang ), nPortee.z * ( 0.76 + 0.24 * nQ.rang ), nD );',
     'if ( nNiv < 2 ) nL += nSouffle( nL, nQ.h, nS.vie.x, nQ.o.xz );',
     'vec3 objectNormal = nTourner( nS.n, normalize( nQ.w ) );',
@@ -411,11 +422,11 @@
   var POSE_V = ['attribute uvec2 aBloc;', 'uniform vec4 nPose;', 'uniform vec4 nPose2;', 'uniform vec3 nTeinte;', 'varying vec4 vA;', 'varying vec3 vN;', 'varying vec3 vTe;', 'varying float vBo;', G_LIRE.replace(/uniform highp usampler2D nPl;\nuniform highp float nBase;/, '').replace(/NPlante nPlante[\s\S]*?\n}\n/, ''), G_GRAPPE,
     'void main() {',
     '  NSommet s = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); int j = int( aBloc.x ); float a = ( nPose.w + float( j ) ) * 0.7853982; vec2 r = vec2( cos( a ), - sin( a ) );',
-    '  if ( s.g.z > 0.0 ) { vec3 N; s.p += nGrappe( s.g, s.sort, nPose2.zw, s.n, nPose.w < 0.0 ? vec3( 0.0, 1.0, 0.0 ) : vec3( - r.y, 0.0, r.x ), N ); s.n = N; }',
+    '  if ( nPose2.z <= 0.0 ) s.g.z = 0.0; if ( s.g.z > 0.0 ) { vec3 N; s.p += nGrappe( s.g, s.sort, nPose2.zw, s.n, nPose.w < 0.0 ? vec3( 0.0, 1.0, 0.0 ) : vec3( - r.y, 0.0, r.x ), N ); s.n = N; }',
     '  vec3 q = vec3( s.p.x * r.x + s.p.z * r.y, s.p.y, s.p.z * r.x - s.p.x * r.y );',         // droite, haut, vers l’œil
     '  vA = vec4( s.uv, s.vie ); vN = vec3( s.n.x * r.x + s.n.z * r.y, s.n.y, s.n.z * r.x - s.n.x * r.y ); vTe = s.bois ? nTeinte : ' + N_TON.replace(/nS\./g, 's.') + '; vBo = s.bois ? 1.0 : s.g.z > 0.0 ? - 1.0 : 0.0;',
     '  if ( nPose.w < 0.0 ) { q = vec3( s.p.x, - s.p.z, s.p.y ); vN = vec3( s.n.x, - s.n.z, s.n.y ); }',
-    /* nPose : demi-largeur, bas, haut, première direction ; nPose2 : largeur et hauteur d’un portrait dans la bande, en parts de sa taille ; demi-taille et proportion des grappes */
+    /* nPose : demi-largeur, bas, haut, première direction ; nPose2 : largeur et hauteur d’un portrait dans la bande, en parts de sa taille ; demi-taille (0 : pas de grappes) et proportion des grappes */
     '  gl_Position = vec4( ( float( j ) + 0.5 + 0.5 * q.x / nPose.x ) * nPose2.x * 2.0 - 1.0, ( q.y - nPose.y ) / ( nPose.z - nPose.y ) * nPose2.y * 2.0 - 1.0, - q.z / 3.0, 1.0 );',
     '}'].join('\n');
   var POSE_F = ['uniform sampler2D nImg;', 'uniform sampler2D nRel;', 'uniform float nQuoi;', 'varying vec4 vA;', 'varying vec3 vN;', 'varying vec3 vTe;', 'varying float vBo;', G_GRAIN,
@@ -849,13 +860,14 @@
     return m;
   }
   /* à chaque morceau d’un seul tenant d’une maille (un rameau, une branche), un sort de 0 à 127 : tout près de l’œil, un feuillage s’ouvre rameau après rameau.
-     Dans un arbre, 127 n’appartient qu’à ce qui sort de terre, le tronc : lui ne s’ouvre jamais */
+     Dans un arbre, 127 n’appartient qu’à ce qui sort de terre, le tronc : lui ne s’ouvre jamais. milieu : de chaque sommet au milieu de son morceau, en hauteur, par cinq cent douzièmes de la plante (128 : il y est) */
   function tirer(M, arbre) {
-    var par = new Uint16Array(M.n), s = new Uint8Array(M.n), pied = new Uint8Array(M.n), i, a;
+    var par = new Uint16Array(M.n), s = new Uint8Array(M.n), pied = new Uint8Array(M.n), h = new Float32Array(M.n), nb = new Uint16Array(M.n), i, a;
     function chef(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
     for (i = 0; i < M.n; i++) par[i] = i;
     for (i = 0; i < M.ix.length; i += 3) { a = chef(M.ix[i]); par[chef(M.ix[i + 1])] = a; par[chef(M.ix[i + 2])] = a; }
     if (arbre) for (i = 0; i < M.n; i++) if (M.pos[i * 3 + 1] < 0.03) pied[chef(i)] = 1;
+    M.milieu = new Uint8Array(M.n); for (i = 0; i < M.n; i++) { a = chef(i); h[a] += M.pos[i * 3 + 1]; nb[a]++; } for (i = 0; i < M.n; i++) { a = chef(i); M.milieu[i] = Math.round(borne((h[a] / nb[a] - M.pos[i * 3 + 1]) * 512, -128, 127)) + 128; }
     for (i = 0; i < M.n; i++) { a = chef(i); s[i] = pied[a] ? 127 : Math.min(arbre ? 126 : 127, (Math.imul(a + 1, 2654435761) >>> 25) & 127); }
     return s;
   }
@@ -864,7 +876,7 @@
    * des triangles sans surface), table[(maille × 3 + niveau) × 3] = premier paquet, nombre de gros (4 petits d’affilée), nombre de petits. bois(u, v) : ce point de l’image est-il de l’écorce ?
    */
   function ranger(liste, bois) {
-    var table = new Int32Array(liste.length * 9), q, k, i, M, n, nv = 0, t = 0, v = 0, so, ix, c, sort;
+    var table = new Int32Array(liste.length * 9), q, k, i, M, n, nv = 0, t = 0, v = 0, so, ix, c, sort, b;
     for (q = 0; q < liste.length; q++) for (k = 0; k < 3; k++) { M = liste[q].niveaux[k]; nv += M.n; t += Math.ceil(M.ix.length / (PETIT * 3)) * PETIT * 3; }
     so = new Uint32Array(512 * Math.ceil(nv / 512) * 4); ix = new Uint32Array(1024 * Math.ceil(t / 1024)); t = 0;
     function court(x) { return Math.round(borne((x + ETENDUE / 2) / ETENDUE, 0, 1) * 65535); }
@@ -872,7 +884,8 @@
       M = liste[q].niveaux[k]; sort = tirer(M, liste[q].essence < 8);
       for (i = 0; i < M.n; i++) {
         c = (v + i) * 4; so[c] = (court(M.pos[i * 3]) | court(M.pos[i * 3 + 1]) << 16) >>> 0; so[c + 1] = (court(M.pos[i * 3 + 2]) | M.nor[i * 2] << 16 | M.nor[i * 2 + 1] << 24) >>> 0;
-        so[c + 2] = (M.uv[i * 2] | M.uv[i * 2 + 1] << 16) >>> 0; so[c + 3] = M.vie[i * 2] | M.vie[i * 2 + 1] << 8 | (bois && bois(M.uv[i * 2] / 65535, M.uv[i * 2 + 1] / 65535) ? 65536 : 0) | sort[i] << 17 | (M.g ? M.g[i] << 24 : 0);
+        b = bois && bois(M.uv[i * 2] / 65535, M.uv[i * 2 + 1] / 65535); so[c + 2] = (M.uv[i * 2] | M.uv[i * 2 + 1] << 16) >>> 0;
+        so[c + 3] = M.vie[i * 2] | M.vie[i * 2 + 1] << 8 | (b ? 65536 : 0) | sort[i] << 17 | (k || !bois ? M.g ? M.g[i] << 24 : 0 : (b ? 128 : M.milieu[i]) << 24);
       }
       c = q * 9 + k * 3; n = Math.ceil(M.ix.length / (PETIT * 3)); table[c] = t / (PETIT * 3); table[c + 1] = n >> 2; table[c + 2] = n & 3;
       for (i = 0; i < n * PETIT * 3; i++) ix[t++] = M.ix[Math.min(i, M.ix.length - 1)] + v;
@@ -1339,7 +1352,7 @@
         for (j = 0; j < vues; j++) for (q = 0; q < nb; q++) { dir.array[n * 2] = j; dir.array[n * 2 + 1] = table[t] + q; n++; }
         dir.needsUpdate = true; gP.instanceCount = n; renderer.getClearColor(plein); renderer.autoClear = false;
         if (!k) mPose.uniforms.nPose.value.set(V.rayon, V.bas, V.top, 0); else mPose.uniforms.nPose.value.set(V.rayon, -V.rayon, V.rayon, -1);
-        mPose.uniforms.nPose2.value.set(l * 4 / bande.width, h * 4 / bande.height, GRAIN_G / V.h, V.grappes || 1); mPose.uniforms.nQuoi.value = quoi; mPose.uniforms.nTeinte.value.set(V.bois[0], V.bois[1], V.bois[2]);
+        mPose.uniforms.nPose2.value.set(l * 4 / bande.width, h * 4 / bande.height, V.grappes ? GRAIN_G / V.h : 0, V.grappes || 1); mPose.uniforms.nQuoi.value = quoi; mPose.uniforms.nTeinte.value.set(V.bois[0], V.bois[1], V.bois[2]);
         pose.visible = true; tir.visible = false; renderer.setRenderTarget(bande); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); renderer.render(sc, cam);
         pose.visible = false; tir.visible = true; mTirage.uniforms.nOu.value.set(V['x' + k] / e, V['y' + k] / e, quoi ? 3 : 2, quoi); mTirage.uniforms.nCouv.value = quoi ? rtPC.texture : null; mTirage.uniforms.nTuile.value.set(l / e, h / e);
         tirer(but, V['x' + k] / e, V['y' + k] / e, l * vues / e, h / e, l * vues / e, h / e);
@@ -1587,7 +1600,7 @@
     }
 
     /* ================================================================ la trace des roues : un tore de 32 m autour du véhicule */
-    var tr8 = new Uint8Array(256 * 256), trI = 1e9, trJ = 1e9, trSale = new Uint8Array(256), trListe = new Uint8Array(256), nSales = 0, tTr;
+    var tr8 = new Uint8Array(256 * 256 * 2), trI = 1e9, trJ = 1e9, trSale = new Uint8Array(256), trListe = new Uint8Array(256), nSales = 0, tTr;
     function salir(i, j) { var s = ((j & 255) >> 4) << 4 | (i & 255) >> 4; if (!trSale[s]) { trSale[s] = 1; trListe[nSales++] = s; } }
     /* le véhicule avance : ce qui entre dans le carré n’a encore vu passer personne */
     function deplacerTrace(x, z) {
@@ -1595,25 +1608,26 @@
       if (i === trI && j === trJ) return;
       if (Math.abs(i - trI) >= 256 || Math.abs(j - trJ) >= 256) { tr8.fill(0); for (k = 0; k < 256; k++) if (!trSale[k]) { trSale[k] = 1; trListe[nSales++] = k; } }
       else {
-        for (n = i > trI ? trI + 256 : i, k = i > trI ? i + 256 : trI; n < k; n += 16) for (b = 0; b < 256; b++) { a = (b << 8) | (n & 255); tr8.fill(0, a, a + 16); if (!(b & 15)) salir(n, b); }
-        for (n = j > trJ ? trJ + 256 : j, k = j > trJ ? j + 256 : trJ; n < k; n += 16) { a = (n & 255) << 8; tr8.fill(0, a, a + 4096); for (b = 0; b < 256; b += 16) salir(b, n); }
+        for (n = i > trI ? trI + 256 : i, k = i > trI ? i + 256 : trI; n < k; n += 16) for (b = 0; b < 256; b++) { a = ((b << 8) | (n & 255)) * 2; tr8.fill(0, a, a + 32); if (!(b & 15)) salir(n, b); }
+        for (n = j > trJ ? trJ + 256 : j, k = j > trJ ? j + 256 : trJ; n < k; n += 16) { a = (n & 255) << 9; tr8.fill(0, a, a + 8192); for (b = 0; b < 256; b += 16) salir(b, n); }
       }
       trI = i; trJ = j;
     }
     function pousser(x, z, r, force) {
-      var gx = (x - X0) * 8, gz = (z - Z0) * 8, R = Math.max(1, r * 8), i, j, i0, i1, j0, j1, d, k, v; if (mort || !(force > 0) || !(gx - gx === 0) || !(gz - gz === 0)) return;
-      i0 = Math.ceil(gx - R - 1); i1 = Math.floor(gx + R + 1); j0 = Math.ceil(gz - R - 1); j1 = Math.floor(gz + R + 1);
+      var gx = (x - X0) * 8, gz = (z - Z0) * 8, R = Math.max(1, r * 8), T = R + 8.5, i, j, i0, i1, j0, j1, d, k, v, w; if (mort || !(force > 0) || !(gx - gx === 0) || !(gz - gz === 0)) return;
+      i0 = Math.ceil(gx - T); i1 = Math.floor(gx + T); j0 = Math.ceil(gz - T); j1 = Math.floor(gz + T); force = 255 * Math.min(1, force);
       if (i0 < trI || j0 < trJ || i1 >= trI + 256 || j1 >= trJ + 256 || i1 - i0 > 64) return;
       for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
-        d = Math.sqrt((i - gx) * (i - gx) + (j - gz) * (j - gz)); if (d > R + 1) continue;
-        v = 255 * Math.min(1, force) * (d < R ? 1 : R + 1 - d); k = (j & 255) << 8 | (i & 255); if (tr8[k] < v) { tr8[k] = v; salir(i, j); }
+        d = Math.sqrt((i - gx) * (i - gx) + (j - gz) * (j - gz)); if (d >= T) continue;
+        v = Math.round(force * borne(R + 1 - d, 0, 1)); w = Math.min(1, (T - d) / 8); w = Math.round(force * w * w * (3 - 2 * w));
+        k = ((j & 255) << 8 | (i & 255)) * 2; if (tr8[k] < v || tr8[k + 1] < w) { tr8[k] = Math.max(tr8[k], v); tr8[k + 1] = Math.max(tr8[k + 1], w); salir(i, j); }
       }
     }
     function envoyerTrace() {
       var k, s, n = Math.min(nSales, 24), x, y; if (!nSales) return;
       renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(tTr).__webglTexture);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 256);
-      for (k = 0; k < n; k++) { s = trListe[--nSales]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RED, gl.UNSIGNED_BYTE, tr8, y * 256 + x); }
+      for (k = 0; k < n; k++) { s = trListe[--nSales]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RG, gl.UNSIGNED_BYTE, tr8, (y * 256 + x) * 2); }
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); renderer.state.unbindTexture();
     }
 
@@ -1934,7 +1948,7 @@
     }).then(souffler).then(function () {
       var x; verifie(); tPl = texture(PU, 1024, NP >> 5, THREE.RGBAIntegerFormat, THREE.UnsignedIntType, 'RGBA32UI', 16, 'plantes'); renderer.initTexture(tPl); tPl.image = { data: null, width: 1024, height: NP >> 5 }; u.nPl.value = tPl;
       x = lineaire(texture(mq, 256, 256, THREE.RGFormat, THREE.UnsignedByteType, null, 2, 'masques')); x.wrapS = x.wrapT = THREE.RepeatWrapping; u.nMasque.value = tMq = envoyer(x); mq = null;
-      x = lineaire(texture(tr8, 256, 256, THREE.RedFormat, THREE.UnsignedByteType, null, 1, 'masques')); x.wrapS = x.wrapT = THREE.RepeatWrapping; u.nTrace.value = tTr = envoyer(x);
+      x = lineaire(texture(tr8, 256, 256, THREE.RGFormat, THREE.UnsignedByteType, null, 2, 'masques')); x.wrapS = x.wrapT = THREE.RepeatWrapping; u.nTrace.value = tTr = envoyer(x);
       progres(0.35, 'L’herbe pousse…'); return souffler();
     }).then(function () { verifie(); return portraits(); }).then(function () {
       var f = S.fenetre, x = o.x, z = o.z; verifie(); fabriquer(); MQ.couvert.x = Q.arbres * 0.80; MQ.couvert.y = Q.arbres * 0.96; progres(0.72, 'La forêt prend place…');
