@@ -192,6 +192,8 @@ node tests/browser/test_avion_messages.js     # les messages courts : chaque bou
 node tests/browser/test_sim_sons.js           # les sons des jeux 3D
 node tests/browser/test_avion_europe.js       # de Nice à Marseille sans se poser : le bord de la Côte d’Azur, la carte en vol, « Y aller », l’ILS, « Passer la croisière », et le même
                                               # bord sans réseau (six minutes)
+node tests/browser/test_avion_croisiere.js    # la vue de croisière, mesurée sur l’image : la mer sans carreau répété ni cercle, ancrée quand l’avion avance ; des nuages jusqu’à 100 km, chacun à la
+                                              # place de celui que l’on bâtit de près (une minute ; [mer] [nuages], GG_CAPTURES=dossier garde les images)
 node tests/browser/test_avion_plan.js         # le plan de vol au doigt : la carte, trois tailles d’écran, et ce qui se lit téléphone couché avant « Décoller »
 
 # Corniche (six minutes), avec ses vrais bruits : hors ligne compris, et le silence quand le téléphone reprend l’image
@@ -224,6 +226,7 @@ machines macOS de GitHub (`.github/workflows/safari.yml`, à la main ou en pouss
 node tests/safari/sonde.js mac         # ce que sait faire le Safari de la machine : 3D, son, cache, toiles, images AVIF, textures. À lire en premier
 node tests/safari/corniche.js mac      # trois missions de Corniche : la page tient-elle, entend-on le moteur, combien de mémoire
 node tests/safari/avion_europe.js mac  # Ciel d’Azur, de Nice à Marseille par la grande carte, et des images du sol
+node tests/safari/avion_croisiere.js mac  # la mer et les nuages vus de haut, mesurés comme dans test_avion_croisiere.js, et ce que coûte une image
 ```
 
 `iphone` au lieu de `mac` : Mobile Safari, dans le simulateur (l’écran d’un Pro Max). `GG_URL` : le même essai sur une autre adresse, le site en

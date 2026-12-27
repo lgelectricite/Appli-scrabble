@@ -1,0 +1,45 @@
+/*
+ * La vue de croisière de « Ciel d’Azur » dans le vrai Safari : node tests/safari/avion_croisiere.js mac|iphone
+ * Les mesures de tests/browser/test_avion_croisiere.js, refaites par la puce graphique d’Apple : ses nuanceurs se compilent, chaque nuage du lointain est celui que l’on bâtit de près dans la même
+ * cellule, la mer ne se répète pas ; et ce que coûte une image à la taille du téléphone, avec et sans ces nuages. Le site en ligne (GG_URL) peut n’avoir ni les uns ni l’autre : on le dit.
+ */
+'use strict';
+const P = require('./pilote.js'), fs = require('fs'), path = require('path'), { outils } = require('../browser/test_avion_croisiere.js');
+const SUR = process.argv[2] || 'mac', C = process.env.GG_CAPTURES || path.join(__dirname, 'captures'), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
+const IMAGES = +process.env.GG_IMAGES || 15; let echecs = 0, ou = 'au départ'; P.garde(30, () => ou);
+const check = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL ') + n + (e === undefined ? '' : ' : ' + JSON.stringify(e))); };
+
+(async () => {
+  /* sans service worker : à la première visite, il recharge la page */
+  const U = await P.serveur('/sw\\.js'), W = await P.ouvrir({ sur: SUR, essais: 30, calme: true });
+  try {
+    const M = async (nom, ...a) => { ou = nom + ' ' + JSON.stringify(a); return W.evp((n, a) => window.CROISIERE[n].apply(null, a), nom, a); };
+    const garde = async nom => { fs.mkdirSync(C, { recursive: true }); fs.writeFileSync(path.join(C, SUR + '-' + nom + '.jpg'), Buffer.from(await M('png', 'image/jpeg'), 'base64')); };
+    const mem = quoi => { const m = P.memoire(); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); };
+    console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ''));
+    await W.va(U); await P.attends(6000); if (process.env.GG_URL) { await W.va(U); await P.attends(4000); }
+    await W.attends(() => !!(window.GG && GG.sim && GG.sim.charge), 90000); console.log('    toiles ' + await W.ev(P.toilesDeLecture)); await W.ev('function () { (' + outils + ')(); return 1; }');
+    await M('ouvre', 956, 440); console.log('    ' + sec() + ', ' + await W.ev(() => { const g = document.querySelector('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER); }));
+
+    console.log('— La mer, vue de haut'); await M('monde', 'normale', false, {}); await M('place', 3000, 205, -34); await M('pret'); mem('mer');
+    for (const [y, pas] of [[3000, 12], [6000, 20], [10000, 30]]) {
+      await M('place', y, 205, -34); await M('vit', 4, .2); const q = await M('motif', pas); await garde('mer-' + y); check('à ' + y + ' m, aucun carreau de vagues ne se répète', q.contraste > 4 && (y === 3000 ? q.c127 < .045 : q.e641 < .17), q);
+    }
+
+    for (const qualite of SUR === 'mac' ? ['normale', 'eco'] : ['normale']) {
+      console.log('— Les nuages jusqu’à l’horizon (' + qualite + ')'); await M('monde', qualite, true, { nuages: .5, visibilite: 60000 }); await M('place', 10500, 205, -9); await M('pret'); await M('vit', 50, .1);
+      const e = await M('etat'); await garde('nuages-' + qualite); mem('nuages');
+      if (!e) console.log('    pas de nuages du lointain dans cette version'); else {
+        check('ceux du lointain sont là', e.vu, e); const q = await M('pareils', [.6, .72, .84]);
+        check('chacun est celui que l’on bâtit de près : même place, même taille', q.pres > (qualite === 'eco' ? 14 : 30) && q.loin > (qualite === 'eco' ? 3 : 15) && !q.seuls && !q.orphelins && q.ecart < 2 && q.taille < .002, q);
+        const j = await M('jusquou'), loin = qualite === 'eco' ? 60 : 100; check('il y en a jusqu’à ' + loin + ' km', j.max > loin - 6 && j.max <= loin + 1, j);
+        await M('garde'); await M('place', 10500, 205, -9, 12); await M('vit', 1, .05); const d = await M('depuis'); check('aucun ne paraît ni ne disparaît d’un coup', d.communs > 300 && d.saut < .08 && d.bouge < 3, d);
+      }
+      await M('taille', 1912, 880); await M('duree', 1); const t = []; for (let i = 0; i < 3; i++) t.push([await M('duree', IMAGES), await M('duree', IMAGES, true)]); await M('taille', 956, 440);
+      console.log('    une image de 1912 × 880, en ms (avec, sans ceux du lointain) : ' + t.map(q => q.join(' et ')).join(' ; '));
+    }
+    const fautes = (await W.ev(() => (window.__erreurs || []).slice())).filter(x => !/service ?worker|sw\.js|build\/three/i.test(x)); check('aucune erreur dans la page', !fautes.length, fautes.slice(0, 6));
+    P.incidents(t0, C).forEach(i => { echecs++; console.log('  TOMBÉ : ' + JSON.stringify([i.processus, i.exception, i.fin, (i.pile || []).slice(0, 8)]).slice(0, 1500)); });
+  } finally { await W.fermer(); }
+  console.log(echecs ? echecs + ' échec(s)' : 'Vue de croisière dans Safari : tout est bon (' + sec() + ').'); process.exit(echecs ? 1 : 0);
+})().catch(e => { console.log('ÉCHEC, ' + ou + ' : ' + e.stack); process.exit(1); });

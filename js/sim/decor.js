@@ -1833,11 +1833,7 @@
     var base = new THREE.BufferGeometry(); A.attributs(base, [['position', new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3]]); base.setIndex([0, 1, 2, 0, 2, 3]);
     var g = A.instances(base, [['iC', oc, 4, 1], ['iR', or, 4, 1], ['iN', on, 4, 1]], 0); [g.attributes.iC, g.attributes.iR, g.attributes.iN].forEach(function (a) { a.setUsage(THREE.DynamicDrawUsage); });
     var uN = { uV0: { value: A.texNuage[0] }, uV1: { value: A.texNuage[1] }, uCime: { value: new THREE.Color(1, 1, 1) }, uGris: { value: 0 } };
-    var mat = A.nuanceur({ u: uN, vs: ['attribute vec4 iC; attribute vec4 iR; attribute vec4 iN; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;', VOLUTE_VS,
-      'void main() { vec3 p, x, y, z; float n = floor(iR.w), an = fract(iR.w) * 6.2832; panneau(iC.xyz, iC.w, an, p, x, y, z);',
-      '  vQ = position.xy * .5 + .5; vM = vec4(n, iN.w, iC.w, 0.); vP = p; vO = iR.xyz + (p - iC.xyz) / iN.x; vL = vec3(dot(dSolDir, x), dot(dSolDir, y), dot(dSolDir, z)); vH = vec3(x.y, y.y, z.y); vB = vec4(iN.xyz, dot(-z, dSolDir));',
-      '  vec3 r = p - dCam; vT = mTraverse(r, dCam.y); vC = mCielDe(normalize(r)) * (1. - vT); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }'].join('\n'),
-    fs: ['varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC; uniform vec3 uCime; uniform float uGris;', VOLUTE_FS,
+    var VAPEUR = ['varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC; uniform vec3 uCime; uniform float uGris;', VOLUTE_FS,
       'vec2 case8(float n, vec2 q) { n = mod(n, 8.); return (vec2(mod(n, 4.), floor(n / 4.)) + q) / vec2(4., 2.); }',
       'void main() { vec2 u = case8(vM.x, vQ); vec4 a = texture2D(uV0, u), b = texture2D(uV1, u); if (a.a < .004) discard;',
       '  float h = (vP.y - vB.y) / vB.z, al = a.a * vM.y * smoothstep(-.10, .10, h + .05 * (a.b - a.r)); if (al < .004) discard;',
@@ -1848,9 +1844,49 @@
       '  float haut = six(l0, l1, vH), bas = six(l0, l1, -vH), hh = clamp(h, 0., 1.);',
       '  vec3 c = uCime * s * 1.02 + dCiel * haut * mix(.46, 1.15, hh) + dTerre * bas * mix(.80, .35, hh) + dCiel * .07;',
       '  c *= mix(vec3(1.), vec3(.80, .83, .88), uGris * (1. - .6 * hh)); c += vec3(1., .62, .34) * dNuit * .010 * (1. - hh);',
-      '  gl_FragColor = vec4(c * vT + vC, al);', FIN_OPACITE, '}'].join('\n') });
+      '  gl_FragColor = vec4(c * vT + vC, al);', FIN_OPACITE, '}'].join('\n');
+    var mat = A.nuanceur({ u: uN, vs: ['attribute vec4 iC; attribute vec4 iR; attribute vec4 iN; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;', VOLUTE_VS,
+      'void main() { vec3 p, x, y, z; float n = floor(iR.w), an = fract(iR.w) * 6.2832; panneau(iC.xyz, iC.w, an, p, x, y, z);',
+      '  vQ = position.xy * .5 + .5; vM = vec4(n, iN.w, iC.w, 0.); vP = p; vO = iR.xyz + (p - iC.xyz) / iN.x; vL = vec3(dot(dSolDir, x), dot(dSolDir, y), dot(dSolDir, z)); vH = vec3(x.y, y.y, z.y); vB = vec4(iN.xyz, dot(-z, dSolDir));',
+      '  vec3 r = p - dCam; vT = mTraverse(r, dCam.y); vC = mCielDe(normalize(r)) * (1. - vT); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }'].join('\n'),
+    fs: VAPEUR });
     mat.userData.nuage = true;
     var me = new THREE.Mesh(g, mat); me.frustumCulled = false; me.renderOrder = 40; me.name = 'nuages'; A.ajouter(me);
+
+    /* vus de haut, ces nuages-là s'arrêtent à « portee ». Au-delà, jusqu'à AULOIN : ceux des mêmes cellules, à leur vraie place et à leur taille, en un à trois panneaux chacun.
+       La carte graphique décide de tout (il y a une cellule par point de la grille, rangées de la plus lointaine à la plus proche) : le processeur ne donne que la place de la caméra */
+    var AULOIN = A.qualite === 'eco' ? 60000 : 100000, uL = null, loin = null;
+    if (uPortee) (function () {
+      var pas = 9300 / CEL, r0 = Math.floor(.6 * PORTEE / pas) - 1, r1 = Math.ceil(AULOIN / pas) + 1, r2 = A.qualite === 'eco' ? 0 : Math.ceil(50000 / pas), place = new Int32Array(r1 * 4 + 2), t = null, tours, a, b, r, k, n = 0;
+      for (tours = 0; tours < 2; tours++) {               // rangées par anneaux d'un quart de cellule, du plus loin au plus près : on les compte, puis on les pose
+        for (a = -r1; a <= r1; a++) for (b = -r1; b <= r1; b++) {
+          r = Math.sqrt(a * a + b * b); if (r < r0 || r > r1) continue;
+          for (k = 0; k < (r > r2 ? 1 : 3); k++) if (t) { n = place[Math.floor((r1 - r) * 4)]++ * 4; t[n] = a; t[n + 1] = b; t[n + 2] = k; } else place[Math.floor((r1 - r) * 4) + 1]++;
+        }
+        if (!t) { for (k = 1; k < place.length; k++) place[k] += place[k - 1]; t = new Int8Array(place[place.length - 1] * 4); }
+      }
+      uL = { mGrain: UM.mGrain, mCourbe: UM.mCourbe, uCase: { value: new Int32Array(2) }, uPart: { value: new THREE.Vector2() }, uVue: { value: new THREE.Vector4() }, uBase: { value: new THREE.Vector4() } };
+      for (k in uN) uL[k] = uN[k];
+      var gl = A.instances(base, [['iL', t, 4, 1]], t.length / 4);
+      loin = new THREE.Mesh(gl, A.nuanceur({ u: uL, vs: ['attribute vec4 iL; uniform sampler2D mGrain; uniform vec2 mCourbe; uniform ivec2 uCase; uniform vec2 uPart; uniform vec4 uVue; uniform vec4 uBase; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;',
+        /* les tirages de decor.js (hache, suite) : la même cellule donne le même nuage que de près */
+        'float hache(ivec2 p) { uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return float((h ^ (h >> 16u)) >> 8u) / 16777216.; }',
+        'uint etat; float tire() { etat += 0x6D2B79F5u; uint t = (etat ^ (etat >> 15u)) * (1u | etat); t = (t + (t ^ (t >> 7u)) * (61u | t)) ^ t; return float((t ^ (t >> 14u)) >> 8u) / 16777216.; }',
+        'void main() { gl_Position = vec4(2., 2., 2., 1.); vQ = position.xy * .5 + .5; vM = vec4(0.); vP = vO = vL = vH = vT = vC = vec3(0.); vB = vec4(1.);',
+        '  ivec2 c = uCase + ivec2(iL.xy); float h = hache(c + ivec2(5000, -3000)); vec2 j = .2 + .6 * vec2(h, fract(h * 7.13)), r = (iL.xy + j - uPart) * uVue.x; float D = length(r);',
+        '  float al = smoothstep(uVue.z * .86, uVue.z, D) * (1. - smoothstep(uBase.y * .8, uBase.y, D)) * uVue.w; if (al < .004) return;',
+        '  float v = texelFetch(mGrain, ivec2((vec2(c & 7) + j) / 8. * vec2(textureSize(mGrain, 0))), 0).a, k = smoothstep(uVue.z, 2.2 * uVue.z, D);',
+        '  v = mix(v, .5 + 1.15 * (.6 * dBruit(vec2(c) / 2.7 + 40.) + .4 * dBruit(vec2(c) / 13. + 7.) - .5), .75 * k);',       // le bruit des ombres revient tous les 9 km : de loin, on le verrait
+        '  float sur = v - uVue.y - .05 * (hache(c) - .3); if (sur < 0.) return; al *= mix(1., smoothstep(0., .05, sur), min(1., k * 12.)); if (al < .004) return;',       // et en fondu : de plus près, il décide moins
+        '  etat = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u); float s = smoothstep(uVue.y - .02, uVue.y + .22, v), R = mix(260., 900., pow(s, .8)) * (.8 + .5 * tire()), H = R * mix(.45, 1.05, tire() * (.4 + .6 * s)), ex = .75 + .5 * tire(), an = tire() * 6.28, y = uBase.x + (tire() - .5) * 90.;',
+        '  float un = smoothstep(38000., 50000., D), e = tire() * 6.28; vec3 o = vec3(0., .24 * H, 0.); vec2 t = vec2(mix(.80, .98, un), mix(.52, .62, un)) * R;',
+        '  if (iL.z > .5) { al *= 1. - un; if (al < .004) return; e += iL.z * 2.4; o = iL.z > 1.5 ? vec3(cos(e) * .24 * R, .66 * H, sin(e) * .24 * R) : vec3(cos(e) * .55 * R, .20 * H, sin(e) * .55 * R); t = vec2(iL.z > 1.5 ? .44 : .50) * R; }',
+        '  float cb = max(D - mCourbe.x, 0.); vec3 ce = vec3(r.x, y - dCam.y - cb * cb * mCourbe.y, r.y) + o, z = -normalize(ce), x = normalize(cross(vec3(0., 1., 0.), z)), w = cross(z, x); if (h > .5) x = -x;',
+        '  vec3 d = x * position.x * t.x + w * position.y * t.y, p = ce + d; vM = vec4(floor(fract(h * 31.7 + iL.z * .37) * 8.), al, R, 0.); vP = p + dCam; vO = vec3(o.x / R, (o.y / H - .32) * .95, o.z / R) + d / R;',
+        '  vL = vec3(dot(dSolDir, x), dot(dSolDir, w), dot(dSolDir, z)); vH = vec3(x.y, w.y, z.y); vB = vec4(R, y - cb * cb * mCourbe.y, H, dot(-z, dSolDir)); vT = mTraverse(p, dCam.y); vC = mCielDe(normalize(p)) * (1. - vT);',
+        '  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }'].join('\n'), fs: VAPEUR }));
+      loin.frustumCulled = false; loin.renderOrder = 39.5; loin.visible = false; loin.name = 'nuages au loin'; A.garder(gl); A.ajouter(loin);
+    })();
 
     /* bruit des ombres de nuages du monde : les cumulus se posent là où leur ombre est déjà sur le sol */
     var gi = UM.mGrain && UM.mGrain.value && UM.mGrain.value.image, gd = gi && gi.data, gn = gi ? gi.width : 0;
@@ -1948,12 +1984,17 @@
       else { dec[0] -= A.vent.x * dt / ech; dec[1] -= A.vent.z * dt / ech; }
       if (UM.uCimeS && UM.uSoleil && UM.uSoleil.value.y > -.06) uN.uCime.value.setRGB(UM.uCimeS.value.x, UM.uCimeS.value.y, UM.uCimeS.value.z).multiplyScalar(lisse(-.06, .02, UM.uSoleil.value.y) / Math.PI).lerp(A.u.dSolC.value, lisse(.10, .30, UM.uSoleil.value.y)); else uN.uCime.value.copy(A.u.dSolC.value);
       uN.uCime.value.multiplyScalar(1 - .75 * plein * lisse(A.met.base + 400, A.met.base, A.cam.y)); uN.uGris.value = lisse(.35, .8, A.met.nuages);
-      if (couv <= .02) { me.visible = dessous.visible = dessus.visible = voile.visible = false; d.dansNuage = 0; api.total = 0; return; }
+      if (couv <= .02) { me.visible = dessous.visible = dessus.visible = voile.visible = false; if (loin) loin.visible = false; d.dansNuage = 0; api.total = 0; return; }
       if (uPortee) {
         tout = tout || A.rapide > 0;                      // derrière le rideau : chaque nuage est entier dès la première image
         plongee = plein > .5 ? 0 : lisse(A.met.base + 1500, A.met.base + 4000, c.y); v = melange(PORTEE, borne(manque, .7 * PORTEE, LOIN), plongee);
         portee += tout ? v - portee : borne(v - portee, -4000 * dt, 4000 * dt); uPortee.value.set(portee * .8, portee, plongee);
         VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        v = plongee * (1 - plein) * couv;
+        if ((loin.visible = v > .01)) {
+          dx = (c.x / ech + dec[0]) * CEL; dz = (c.z / ech + dec[1]) * CEL; i = Math.floor(dx); j = Math.floor(dz);
+          uL.uCase.value[0] = i; uL.uCase.value[1] = j; uL.uPart.value.set(dx - i, dz - j); uL.uVue.value.set(ech / CEL, seuil, portee, v); uL.uBase.value.set(A.met.base, AULOIN, 0, 0);
+        }
       }
       if (api.image % (plongee ? 8 : 20) === 0 || sale || tout) { recenser(sale || tout); sale = false; } api.image++;
       for (i = 0; i < NB; i++) {
@@ -1998,7 +2039,7 @@
       uW.uTeinte.value.copy(uN.uCime.value).multiplyScalar(.42 + .25 * Math.max(0, A.u.dSolDir.value.y)).add(A.tmpD.copy(A.u.dCiel.value).multiplyScalar(.85));
     };
     A.tmpD = new THREE.Color();
-    api.octets = function () { return MAXP * 48; };
+    api.octets = function () { return MAXP * 48 + (loin ? loin.geometry.attributes.iL.array.length : 0); };
     /* le monde a déjà décalé mNuages : on en repart, chaque nuage garde sa cellule et sa place au-dessus du sol */
     api.deplacer = function (dx, dz) {
       var nu = UM.mNuages && UM.mNuages.value, k, v; dec[0] += dx / ech; dec[1] += dz / ech;

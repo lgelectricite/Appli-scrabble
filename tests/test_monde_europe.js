@@ -37,7 +37,7 @@ function check(n, c, e) {
   if (c) console.log('  OK  ' + n + (e !== undefined ? '  [' + e + ']' : ''));
   else { echecs++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + e : '')); }
 }
-const GELE = { physique: '06df61152be647235ddcb6e2', calculs: '19fe8d328e0aae1c6bd8210d', nuanceurs: 'af337cd3a83d6eddbe439f4b' };
+const GELE = { physique: '06df61152be647235ddcb6e2', calculs: '19fe8d328e0aae1c6bd8210d', nuanceurs: '1bcbb5e1ac98dab969733297' };
 
 /* ================================================================== le banc */
 const CARTES = ['relief', 'rivage', 'loin', 'vegetation', 'routes', 'batiments'];
@@ -378,6 +378,12 @@ async function suite(ph) {
   const e0 = etat(), or0 = { x: O.x, z: O.z }, memes = m.origine; m.deplacer(16384, -8192); w.place(X, 1800, Z); m.maj(0, w.cam, w.cam.position); const e1 = etat(); pire = 0; let tour = 0;
   e0.a.forEach((v, k) => { pire = Math.max(pire, Math.abs(v - e1.a[k])); }); e0.f.forEach((v, k) => { const q = Math.abs(v - e1.f[k]) % 1; tour = Math.max(tour, Math.min(q, 1 - q)); });
   check('rien ne bouge : lampe, fenêtres, pistes, phare, vent', pire < 1e-6 && O.x === or0.x + 16384 && O.z === or0.z - 8192 && memes === m.origine, pire.toExponential(1)); check('ni nuages, ni vagues, ni motifs du sol', tour < 1e-7, tour.toExponential(1) + ' tour');
+  /* les vagues se comptent depuis la caméra : quand elle avance, chaque motif avance d’autant dans sa phase, dans son repère tourné et à son échelle ; la vague, elle, reste sur la mer */
+  { const lis = () => [U.uVagD1.value, U.uVagD2.value].concat(U.uMerP.value).map((v) => [v.x, v.y, v.z, v.w]), a = lis(), v = U.uVent.value, dx = 37, dz = -51, wx = v[0] * dx + v[2] * dz, wz = v[1] * dx + v[3] * dz; w.place(X + dx, 1800, Z + dz); m.maj(0, w.cam, w.cam.position); const b = lis(); let pire = 0, vus = 0;
+    const tourne = (c, s, l) => [(c * wx - s * wz) / l, (s * wx + c * wz) / l], ATTENDU = [tourne(.921, .390, 7.3).concat(tourne(.857, -.515, 29.7)), tourne(.978, .208, 127).concat(tourne(.995, -.105, 641)), [dx / 5300, dz / 5300, wx * .4 / 1270, wz / 1270], [dx / 23, dz / 23, dx / 71, dz / 71], [wx * .071, wz * .043, wx * .31, wz * .21],
+      tourne(.788, .616, 223).concat(tourne(.788, .616, 2903)), tourne(.857, -.515, 397).concat([wx * .35 / 29300, wz / 29300])];      // les deux dernières : la mer vue de haut
+    b.forEach((q, i) => q.forEach((x, k) => { const e = x - a[i][k] - (ATTENDU[i] || [])[k]; pire = Math.max(pire, Math.abs(e - Math.round(e))); vus++; }));
+    check('la caméra avance : chaque vague, de près comme de haut, reste sur la mer', vus === 28 && pire < 1e-9, vus + ' phases, ' + pire.toExponential(1) + ' tour'); w.place(X, 1800, Z); m.maj(0, w.cam, w.cam.position); }
   check('le paysage et le décor glissent d’autant', S1.glisse[0] === 16384 && S1.glisse[1] === -8192 && decor.glisse[0] === 16384 && decor.glisse[1] === -8192); m.decor = null;
   j0 = juste(); check('le relief publié est toujours le bon', !j0.faux, j0.faux + ' faux'); check('le rendu n’a rien refusé', !w.r.fautes.length, w.r.fautes[0]);
 

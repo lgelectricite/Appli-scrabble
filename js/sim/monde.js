@@ -868,7 +868,7 @@
     'uniform vec4 uPhare;',                         // phare d'atterrissage : position (caméra), force
     'uniform vec3 uPhareDir;',
     '#ifdef EUROPE',
-    'uniform vec4 uMerP[ 3 ];',                     // phases des autres motifs de la mer, vues de la caméra
+    'uniform vec4 uMerP[ 5 ];',                     // phases des autres motifs de la mer, vues de la caméra
     'uniform sampler2D uVilles;',                   // densité bâtie autour de l'avion, et sa place : x0, z0, 1 / côté
     'uniform vec4 uVillesR;',
     '#endif'
@@ -882,27 +882,43 @@
     '#endif',
     'vec3 mer( const in vec2 xz, const in vec3 V, const in float dist, const in vec3 fond, const in float d, const in float lum ) {',
     '  vec2 w = uVent * xz;',
+    /*
+     * De près, quatre trains de vagues, chacun dans son carreau : 7, 30, 127 et 641 m. Vu de haut, un carreau ne tient plus que quelques points et l'œil ne voit plus que
+     * lui, répété comme un tissu matelassé. Chaque train s'efface donc avec la distance, et sa part passe dans la rugosité : la largeur du reflet ne change pas. Les deux
+     * petits, qu'on ne distingue plus bien avant, sont alors relus en plus grand (223 m, puis 2 903 et 397 m), tournés autrement : pas une lecture de plus.
+     */
+    '  bool a1 = dist > 700.0, b1 = dist > 1900.0, hors = dist > 4000.0;',
+    '  float km = smoothstep( 700.0, 1700.0, dist ), kl = smoothstep( 4000.0, 10000.0, dist );',
     '#ifdef EUROPE',
     '  float r1 = texture2D( mGrain, xz / 5300.0 + uMerP[ 0 ].xy + uTemps * 0.0009 ).a, r2 = texture2D( mGrain, w * vec2( 0.4, 1.0 ) / 1270.0 + uMerP[ 0 ].zw - uTemps * 0.0021 ).a;',
+    '  vec2 pa = hors ? uMerP[ 3 ].zw : uMerP[ 3 ].xy, pb = uMerP[ 4 ].xy, pg = hors ? uMerP[ 4 ].zw : uMerP[ 1 ].xy;',
     '#else',
     '  float r1 = texture2D( mGrain, xz / 5300.0 + uTemps * 0.0009 ).a, r2 = texture2D( mGrain, w * vec2( 0.4, 1.0 ) / 1270.0 - uTemps * 0.0021 ).a;',
+    '  vec2 pa = vec2( 0.0 ), pb = pa, pg = pa;',
     '#endif',
-    '  float risee = clamp( 0.35 + 1.5 * r1 * r2 * 2.0 - 0.1, 0.35, 1.9 );',                // risées : plaques plus ou moins ridées
+    '  vec4 gr = texture2D( mGrain, ( hors ? w * vec2( 0.35, 1.0 ) / 29300.0 : xz / 23.0 ) + pg );',
+    '  float g1 = hors ? 0.52 : gr.g;',
+    '  float risee = clamp( 0.35 + 1.5 * r1 * r2 * 2.0 - 0.1, 0.35, 1.9 );',                // risées : plaques plus ou moins ridées ; vues de haut, de grandes traînées sous le vent
+    '  if ( hors ) risee = mix( risee, clamp( 0.40 + 1.10 * gr.a + 0.35 * ( r1 * r2 * 2.0 - 0.5 ), 0.45, 1.7 ), kl );',
     '  float abri = 1.0 - 0.55 * smoothstep( -160.0, 0.0, d );',                              // l'eau se calme au bord
     '#ifdef EUROPE',
     '  abri *= mCalme;',
     '#endif',
     '  float mss = uMer.x * risee * abri;',
-    '  vec4 a = texture2D( uVagues, mat2( 0.921, 0.390, -0.390, 0.921 ) * w / 7.3 + uVagD1.xy );',
-    '  vec4 b = texture2D( uVagues, mat2( 0.857, -0.515, 0.515, 0.857 ) * w / 29.7 + uVagD1.zw );',
+    '  mat2 ma = a1 ? mat2( 0.788, 0.616, -0.616, 0.788 ) : mat2( 0.921, 0.390, -0.390, 0.921 );',
+    '  vec4 a = texture2D( uVagues, a1 ? ma * w / ( hors ? 2903.0 : 223.0 ) + pa - vec2( uTemps / ( hors ? 240.0 : 30.0 ), 0.0 ) : ma * w / 7.3 + uVagD1.xy );',
+    '  vec4 b = texture2D( uVagues, mat2( 0.857, -0.515, 0.515, 0.857 ) * w / ( b1 ? 397.0 : 29.7 ) + ( b1 ? pb - vec2( uTemps / 40.0, 0.0 ) : uVagD1.zw ) );',
     '  vec4 c = texture2D( uVagues, mat2( 0.978, 0.208, -0.208, 0.978 ) * w / 127.0 + uVagD2.xy );',
     '  vec4 e = texture2D( uVagues, mat2( 0.995, -0.105, 0.105, 0.995 ) * w / 641.0 + uVagD2.zw );',
-    '  vec4 m = vec4( 0.28, 0.32, 0.20, 0.06 ) * mss + vec4( 0.0, 0.0, 0.0009, 0.0030 ) * uMer.y * abri;',
+    '  vec4 mt = vec4( 0.28, 0.32, 0.20, 0.06 ) * mss + vec4( 0.0, 0.0, 0.0009, 0.0030 ) * uMer.y * abri;',
+    '  vec4 m = mt * vec4( 1.0 - smoothstep( 350.0, 700.0, dist ), 1.0 - smoothstep( 700.0, 1900.0, dist ), ( 1.0 - 0.6 * km ) * ( 1.0 - smoothstep( 1900.0, 6000.0, dist ) ), 1.0 - 0.95 * kl );',      // ce que l'on voit de chaque train
+    '  if ( a1 ) m.x = hors ? 0.32 * mt.w * kl * ( 1.0 - 0.8 * smoothstep( 14000.0, 45000.0, dist ) ) : 0.5 * mt.z * km * ( 1.0 - smoothstep( 2600.0, 4000.0, dist ) );',
+    '  if ( b1 ) m.y = mix( 0.30 * mt.z * smoothstep( 1900.0, 3500.0, dist ), 0.18 * mt.w, kl );',
     '  vec4 am = sqrt( m );',
-    '  vec2 s = ( a.xy * mat2( 0.921, 0.390, -0.390, 0.921 ) ) * am.x + ( b.xy * mat2( 0.857, -0.515, 0.515, 0.857 ) ) * am.y',
+    '  vec2 s = ( a.xy * ma ) * am.x + ( b.xy * mat2( 0.857, -0.515, 0.515, 0.857 ) ) * am.y',
     '         + ( c.xy * mat2( 0.978, 0.208, -0.208, 0.978 ) ) * am.z + ( e.xy * mat2( 0.995, -0.105, 0.105, 0.995 ) ) * am.w;',
     '  s = s * uVent;',                                                                       // retour au repère du monde (transposée)
-    '  float reste = 0.14 * mss + dot( m, max( vec4( a.z - dot( a.xy, a.xy ), b.z - dot( b.xy, b.xy ), c.z - dot( c.xy, c.xy ), e.z - dot( e.xy, e.xy ) ), 0.0 ) );',
+    '  float reste = 0.14 * mss + max( dot( mt - m, vec4( 1.0 ) ), 0.0 ) + dot( m, max( vec4( a.z - dot( a.xy, a.xy ), b.z - dot( b.xy, b.xy ), c.z - dot( c.xy, c.xy ), e.z - dot( e.xy, e.xy ) ), 0.0 ) );',
     /* une facette qui tourne le dos est cachée par la vague de devant : on la redresse en douceur, sinon le reflet s'aplatit */
     '  float vh = max( length( V.xz ), 1e-3 ), t0 = - V.y / vh, q0 = dot( s, V.xz ) / vh + t0, kq = 0.25 * t0 + 0.012, xq = q0 - 0.55 * t0;',
     '  float q1 = 0.55 * t0 + 0.5 * ( xq + sqrt( xq * xq + kq * kq ) );',
@@ -943,13 +959,9 @@
     '  }',
     '#endif',
     /* moutons par vent fort, écume au rivage */
-    '#ifdef EUROPE',
-    '  float g1 = texture2D( mGrain, xz / 23.0 + uMerP[ 1 ].xy ).g, ec1 = 0.0;',
-    '#else',
-    '  float g1 = texture2D( mGrain, xz / 23.0 ).g, ec1 = 0.0;',
-    '#endif',
+    '  float ec1 = 0.0;',
     '  if ( uMer.w > 0.0 ) {',
-    '    float cre = b.a * 0.62 + c.a * 0.66 + e.a * 0.25 + ( r2 - 0.5 ) * 1.5;',
+    '    float cre = ( b1 ? 0.0 : b.a ) * 0.62 + c.a * 0.66 + e.a * 0.25 + ( r2 - 0.5 ) * 1.5;',
     '#ifdef EUROPE',
     '    vec4 f1 = texture2D( mGrain, w * vec2( 0.071, 0.043 ) + uMerP[ 2 ].xy + vec2( - uTemps * 0.011, 0.0 ) ), f2 = texture2D( mGrain, w * vec2( 0.31, 0.21 ) + uMerP[ 2 ].zw );',
     '#else',
@@ -1652,7 +1664,7 @@
       U.mOrigine = { value: new V2(O.x, O.z) }; U.mCourbe = { value: new V2(40000, 1 / (2 * RT)) };
       U.mCreux = { value: new V4() }; U.mCreuxK = { value: 0 };
       U.mOmbreLoin = { value: null }; U.mOmbreLoinR = { value: new V4(0, 0, 1 / 512, 513) }; U.mNuagesP = { value: new V3(1e6, 2e6, 0) };
-      U.uMerP = { value: [new V4(), new V4(), new V4()] }; U.uVilles = { value: null }; U.uVillesR = { value: new V4(0, 0, 1 / 65536, 0) };
+      U.uMerP = { value: [new V4(), new V4(), new V4(), new V4(), new V4()] }; U.uVilles = { value: null }; U.uVillesR = { value: new V4(0, 0, 1 / 65536, 0) };
     }
     (function () { var c = new THREE.Color().setRGB(M.solMer[0], M.solMer[1], M.solMer[2], THREE.SRGBColorSpace); U.uSolMer.value.set(c.r, c.g, c.b); })();
     m.glsl = { uniformes: GLSL_UNIFORMES, brume: GLSL_BRUME, ombreUniformes: GLSL_OMBRE_U, ombre: GLSL_OMBRE };
@@ -2424,6 +2436,8 @@
       P[0].set((X / 5300) % 1, (Z1 / 5300) % 1, (P[0].z + wx * 0.4 / 1270) % 1, (P[0].w + wz / 1270) % 1);
       P[1].set((X / 23) % 1, (Z1 / 23) % 1, (X / 71) % 1, (Z1 / 71) % 1);
       P[2].set((P[2].x + wx * 0.071) % 1, (P[2].y + wz * 0.043) % 1, (P[2].z + wx * 0.31) % 1, (P[2].w + wz * 0.21) % 1);
+      P[3].set((P[3].x + (0.788 * wx - 0.616 * wz) / 223) % 1, (P[3].y + (0.616 * wx + 0.788 * wz) / 223) % 1, (P[3].z + (0.788 * wx - 0.616 * wz) / 2903) % 1, (P[3].w + (0.616 * wx + 0.788 * wz) / 2903) % 1);
+      P[4].set((P[4].x + (0.857 * wx + 0.515 * wz) / 397) % 1, (P[4].y + (0.857 * wz - 0.515 * wx) / 397) % 1, (P[4].z + wx * 0.35 / 29300) % 1, (P[4].w + wz / 29300) % 1);
       for (i = 0; i < phases.length; i++) { p = phases[i]; p.u.set((p.a * X + p.c * Z1) % 1, (p.b * X + p.d * Z1) % 1); }
     }
 

@@ -269,6 +269,20 @@ async function nuages() {
   await b.image(130, 300, 700, 200, 1300, 690, 200); dire('à 700 m', voir(14000), P.z === 0); await b.image(130, 300, 700, 200, -700, 690, 500); dire('… et derrière', voir(14000), P.z === 0);
   await b.image(200, 300, 10500, 200, 1300, 10300, 200); dire('à 10 500 m', voir(P.x), P.z === 1 && P.y > 20000); await b.image(60, 300, 10500, 200, -700, 10300, 500); dire('… et derrière', voir(P.x), P.z === 1);
   await b.image(250, 300, 700, 200, 1300, 690, 200); dire('redescendu', voir(14000), P.z === 0);
+  /* le lointain (au-delà de la portée, jusqu’à 100 km) : la carte graphique le place seule, d’après la cellule où est la caméra. Ce qu’elle en fait se vérifie dans un navigateur
+     (tests/browser/test_avion_croisiere.js) ; ici, ce que le processeur lui donne */
+  const loin = b.sc.getObjectByName('nuages au loin'), iL = loin.geometry.attributes.iL.array, u = loin.material.uniforms, CEL = 9300 / 8, tours = [], cases = new Map(); let ordre = 0;
+  check('ceux du lointain ne se dessinent que vus de haut', !loin.visible);
+  for (let i = 0; i < iL.length; i += 4) { const r = Math.hypot(iL[i], iL[i + 1]), k = iL[i] + ',' + iL[i + 1]; if (i && r > tours[tours.length - 1] + .26) ordre++; tours.push(r); cases.set(k, (cases.get(k) || 0) + 1); }
+  let trous = 0, doubles = 0; for (let x = -87; x <= 87; x++) for (let z = -87; z <= 87; z++) { const r = Math.hypot(x, z) * CEL, n = cases.get(x + ',' + z) || 0; if (r > 11000 && r < 100000 && n !== (r > 51200 ? 1 : 3) && (r < 49000 || r > 51200)) n ? doubles++ : trous++; }
+  check('… une place par cellule jusqu’à 100 km, trois panneaux pour les moins lointains, rangés du plus loin au plus proche', !trous && !doubles && !ordre && loin.geometry.instanceCount === iL.length / 4 && iL.length / 4 < 40000, [trous, doubles, ordre, iL.length / 4].join());
+  /* la cellule de la caméra, telle qu’on la lui donne, est celle du bruit des ombres : à un nombre entier de carreaux près */
+  const cale = () => { const n = U.mNuages.value, c = b.cam.position, e = (v) => Math.abs(v - Math.round(v)); return Math.max(e((u.uCase.value[0] + u.uPart.value.x) / 8 - c.x / 9300 - n.x), e((u.uCase.value[1] + u.uPart.value.y) / 8 - c.z / 9300 - n.y)); }, ici = () => [u.uCase.value[0], u.uCase.value[1], u.uPart.value.x, u.uPart.value.y];
+  await b.image(200, 300, 10500, 200, 1300, 10300, 200); const la = ici();
+  check('… et posés, comme ceux de près, sur les ombres du sol', loin.visible && cale() < 1e-6 && u.uVue.value.x === CEL && u.uVue.value.z === P.y && u.uVue.value.w === 1 && u.uBase.value.y === 100000, cale().toExponential(1) + ' ' + u.uVue.value.toArray().map((v) => +v.toFixed(3)));
+  m.glisser(16384, -8192, b.d); await b.image(1, 300 - 16384, 10500, 200 + 8192, 1300 - 16384, 10300, 200 + 8192); const ap = ici(); check('… et l’origine peut glisser : la même cellule, au même point', la.every((v, i) => Math.abs(v - ap[i]) < 1e-6), la + ' puis ' + ap); m.glisser(-16384, 8192, b.d);
+  for (const [n, vu] of [[0, false], [.12, true], [.9, false], [.5, true]]) { b.d.meteo({ nuages: n }); await b.image(2, 300, 10500, 200, 1300, 10300, 200); check('… ' + ({ 0: 'ciel clair : aucun', .12: 'beau temps : là', .9: 'ciel couvert : la nappe suffit', .5: 'et de retour' })[n], loin.visible === vu); }
+  U.mNuagesB.value.x = .8; await b.image(250, 300, 700, 200, 1300, 690, 200);
   /* un saut, rideau baissé : dès la première image, pas un nuage n’est à moitié là */
   const saut = b.d.attendre(60300, 700, 40200); await b.image(1, 60300, 700, 40200, 61300, 690, 40200); await saut; await b.image(1, 60300, 700, 40200, 61300, 690, 40200);
   const c = b.cam.position, l = g.attributes.iC.array, f = g.attributes.iN.array, r = g.attributes.iR.array, somme = () => { let s = 0; for (let i = 0; i < g.instanceCount; i++) { const d = Math.hypot(l[4 * i] - c.x, l[4 * i + 2] - c.z); if (d > 3000 && d < 12000) s += f[4 * i + 3]; } return s; };
