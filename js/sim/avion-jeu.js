@@ -3792,7 +3792,7 @@
         if (cause === 'pose') note('Le vol vous attend. Reprenez le téléphone en main\u00a0: cette position deviendra le neutre.');
         if (!R.inclinaison && (etat.perdu || refusDit)) note(pourquoiDoigt());
       } else if (etat.pause) { etat.pause.fermer(); etat.pause = null; }
-      else if (etat.panneau && P.frontiere) demiTour();          /* « retour » pendant la question : on ne part pas, on ne reste pas non plus dehors */
+      else if (etat.panneau && P.frontiere) { demiTour(); if (e.repos) e.repos(false); }          /* « retour » pendant la question : on ne part pas, on ne reste pas non plus dehors ; et aucun bouton n’a rallumé la veille de l’écran */
     }
     /* les petits plus, rangés dans la pause : revoir, se laisser poser, barres de tendance, moteurs éteints */
     function outils() {

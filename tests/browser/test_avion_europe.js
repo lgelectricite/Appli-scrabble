@@ -89,6 +89,11 @@ async function ouvre(browser, o) {
   await J.tape('.av-choc [data-a="revenir"]'); await p.waitForSelector('.av-choc', { state: 'detached' }); await p.waitForFunction(() => !document.querySelector('.av-ellipse.on')); s = await J.lis();
   check('« Faire demi-tour » : trois kilomètres à l’intérieur, le vol continue ici', !s.europe && s.phase === 'vol' && !s.pause && !s.cartes && s.bord && s.dedans > 2500 && Math.abs(s.y - q.y) < 150 && Math.abs(s.kg - q.kg) < 20, s);
 
+  await J.pres(200); await p.waitForSelector('.av-choc'); await attends(600);
+  await p.evaluate(() => { window.__allume = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { window.__allume++; return Promise.resolve({ addEventListener: () => 0, release: () => { window.__allume--; return Promise.resolve(); } }); } } }); history.back(); });
+  await p.waitForSelector('.av-choc', { state: 'detached' }); await p.waitForFunction(() => !document.querySelector('.av-ellipse.on')); await attends(300); s = await J.lis(); n = await p.evaluate(() => window.__allume);
+  check('le bouton « retour » du téléphone pendant la question : demi-tour aussi, et l’écran reste allumé', !s.europe && s.phase === 'vol' && !s.pause && !s.cartes && s.dedans > 2500 && n === 1, [s, n]);
+
   await J.pres(200); await p.waitForSelector('.av-choc'); s = await J.lis(); check('au bord suivant, la question se repose', s.pause && s.cartes === 1, s);
   await attends(600);          /* une carte qui s’ouvre toute seule n’écoute pas le doigt pendant 350 ms (panneau(), avion-jeu.js) : une machine rapide tapait trop tôt */
   await J.tape('.av-choc [data-a="continuer"]'); await p.waitForFunction(() => { const j = GG.sim.test.jeu(); return j && j.P.europe; }); q = await J.lis();
