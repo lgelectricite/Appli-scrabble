@@ -23,10 +23,14 @@ const EXPECTED = parseInt(process.argv[2] || '13', 10);
   check('pastille 🤖 sur les tuiles des jeux jouables seul',
     await p.locator('.game-tile .gt-bot').count() >= Math.min(EXPECTED + 1, 14)); // + Words
 
-  async function quitGame() {
+  /* quitter demande d'abord, sauf là où rien n'est encore commencé : le choix du mode de Mot Mystère */
+  async function quitGame(id) {
     await p.click('#btn-mini-menu');
     await p.click('#btn-menu-quit');
-    await p.click('#btn-confirm-yes');
+    await p.waitForFunction(() => !!document.querySelector('#screen-home.active, #overlay-confirm:not(.hidden)'), null, { timeout: 8000 });
+    const demande = await p.locator('#overlay-confirm:not(.hidden)').count() === 1;
+    check(id + (id === 'motus' ? ' : rien de commencé, on quitte sans question' : ' : quitter la partie se confirme'), demande === (id !== 'motus'));
+    if (demande) await p.click('#btn-confirm-yes');
     await p.waitForSelector('#screen-home.active', { timeout: 8000 });
   }
 
@@ -43,7 +47,7 @@ const EXPECTED = parseInt(process.argv[2] || '13', 10);
     await p.waitForTimeout(2600); // le temps qu'une IA joue au moins une fois
     const area = await p.textContent('#mini-area');
     check(id + ' : partie solo lancée, écran rendu', !!area && area.trim().length > 0);
-    await quitGame();
+    await quitGame(id);
   }
 
   // Approfondi : Puissance 4 — l'IA répond bien au coup de l'humain
@@ -58,7 +62,7 @@ const EXPECTED = parseInt(process.argv[2] || '13', 10);
   check('p4 : l’IA a répondu au coup humain (≥ 2 jetons posés)', discs >= 2, discs);
   const badges = await p.locator('#mini-players .player-badge').count();
   check('p4 : deux joueurs affichés (vous + 🤖)', badges === 2, badges);
-  await quitGame();
+  await quitGame('p4');
 
   await browser.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTests IA (interface) OK.');
