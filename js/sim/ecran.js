@@ -389,9 +389,10 @@
       if (!film) {
         film = document.createElement('video');
         film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
-        film.disableRemotePlayback = true; film.loop = true; film.src = VEILLE;
+        film.disableRemotePlayback = true; film.src = VEILLE;
         film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
         film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
+        film.addEventListener('ended', veille);                       /* page figée deux secondes au mauvais moment : il est allé au bout, on le relance. Jamais « loop » : Safari ne retient pas l'écran pour un film en boucle */
         cadre.insertBefore(film, canvas);
       }
       if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
@@ -401,8 +402,8 @@
       finVerrou();
       if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x2) {} film = null; }
     }
-    /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton */
-    e.repos = function () { repos = true; if (film) film.pause(); finVerrou(); };
+    /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton. repos(false) : le jeu repart sans que personne ait touché cet écran-ci */
+    e.repos = function (oui) { repos = oui !== false; if (!repos) { veille(); return; } if (film) film.pause(); finVerrou(); };
     ecoute(el, 'click', function (ev) { if (repos && !(ev.target.closest && ev.target.closest('button'))) return; repos = false; veille(); });
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
     var dVie = 0;

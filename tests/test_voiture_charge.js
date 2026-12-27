@@ -181,6 +181,17 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   var u = Array.from(magasin[C.CACHE].keys()).filter(function (k) { return /reseau\.bin/.test(k); })[0];
   magasin[C.CACHE].set(u, new Blob([new Uint8Array(IDX.fichiers['reseau.bin'])])); C.oublier();
   x = await C.ouvrir({ mission: CLES }); verifie(x && x.reseau.xm && magasin[C.CACHE].get(u).size === IDX.fichiers['reseau.bin'], 'un fichier abîmé sur le téléphone est repris tout seul');
+  /* sans réseau, un fichier illisible une seule fois (la mémoire manquait) n’est pas jeté : rien ne viendrait le remplacer. Le deuxième paquet lu est du décor commun (js/sim/charge.js), le dernier est de la route */
+  neuf(); await C.jeu({ mission: CLES });
+  var lirePaquet = GG.sim.outils.lirePaquet, lus = 0; GG.sim.outils.lirePaquet = function () { lus++; return lirePaquet.apply(this, arguments); }; charge.oublier(); C.oublier(); net.enLigne = false; await C.jeu({ mission: CLES });
+  for (var rate of [2, lus]) {
+    var la = JSON.stringify(Object.keys(magasin).map(function (k) { return [k, Array.from(magasin[k].keys()).sort()]; })), nieme = 0;
+    GG.sim.outils.lirePaquet = function () { if (++nieme === rate) throw new Error('mémoire'); return lirePaquet.apply(this, arguments); };
+    charge.oublier(); C.oublier(); e = await erreurDe(C.jeu({ mission: CLES }));
+    verifie(e && e.code === 'abime' && nieme >= rate && JSON.stringify(Object.keys(magasin).map(function (k) { return [k, Array.from(magasin[k].keys()).sort()]; })) === la, 'hors ligne, un fichier illisible une fois reste sur le téléphone (' + (rate === 2 ? 'décor commun' : 'route') + ')', e && e.message);
+    x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, '… et le second essai démarre, toujours sans réseau');
+  }
+  GG.sim.outils.lirePaquet = lirePaquet;
   neuf(); plein = true;
   x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, 'téléphone plein : on joue quand même');
   e = await erreurDe(C.toutGarder({ force: true })); verifie(e && e.code === 'place', 'mais on le dit quand on veut tout garder', e && e.message);

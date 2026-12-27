@@ -443,6 +443,7 @@ async function menu(browser) {
   await touche('.av-film-x');
   await p.waitForSelector('.av-film', { state: 'detached' });
   check('« Quitter » ramène au bilan', await p.locator('.av-fin').isVisible());
+  await attends(250); check('… et le téléphone peut de nouveau s’éteindre : le verrou pris par « Revoir » est rendu', await p.evaluate(() => window.__allume) === 0, await p.evaluate(() => window.__allume));
   await touche('.av-fin [data-a="quitter"]');
   await ferme();
   check('la partie rend sa note au menu', await p.evaluate(() => !!window.FIN && window.FIN.issue === 'gagne' && window.FIN.atterrissage.total > 40));

@@ -3641,7 +3641,8 @@
       BO.film = true;
       if (!FI.ouvrir(quoi, function () {
         BO.film = false; if (!vivant) return;
-        if (suite) { suite.el.style.display = ''; if (etat.tFin || etat.tAccident) { if (K.nom !== 'poursuite') K.choisir('poursuite'); K.orbite = true; } return; }
+        if (suite) { suite.el.style.display = ''; if (etat.tFin || etat.tAccident) { if (K.nom !== 'poursuite') K.choisir('poursuite'); K.orbite = true; }
+          setTimeout(function () { if (vivant && etat.panneau === suite && e.repos) e.repos(); }, 0); return; }      /* la carte est revenue : le téléphone peut de nouveau s’éteindre (après l’appui sur « Quitter », qui rallume) */
         H.visible(true); cmd.visible(true); K.neuf = true;
         if (pause) e.pause(true);
       })) return false;

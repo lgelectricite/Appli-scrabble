@@ -240,6 +240,7 @@
     function tente() {
       return contenu(idx, chemin, o).then(function (b) {
         return comme(b).catch(function () {
+          if (ch().sourd()) throw erreur('abime', 'Un fichier de la route est abîmé. Réessayez\u00a0: il sera retéléchargé.');      /* sans réseau, on garde : illisible une fois n’est pas perdu, et rien ne viendrait le remplacer */
           return jette(idx, chemin).then(function () {
             if (essai++) throw erreur('abime', 'Un fichier de la route est abîmé. Réessayez\u00a0: il sera retéléchargé.');
             return tente();

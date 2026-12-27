@@ -579,7 +579,7 @@
         if (e && e.code === 'annule') throw e;
         // un décor plus récent n'a pas pu arriver, mais l'ancien est complet : on vole avec
         if (secours) return avec(secours, null);
-        if (e && e.code === 'abime') {
+        if (e && e.code === 'abime' && !horsLigne() && !memoire.sourd) { // sans réseau, on garde : illisible une fois n'est pas perdu, et rien ne viendrait le remplacer
           return ouvreCache().then(function (c) {
             return c ? Promise.all(l.map(function (f) { return /\.bin$/.test(f.chemin) ? c.delete(f.url) : null; })) : null;
           }).then(function () { throw e; });

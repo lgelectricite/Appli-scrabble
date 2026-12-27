@@ -37,6 +37,7 @@
   var SILENCE_MAX = 30000;      // 30 s sans rien : la connexion est morte
   var PATIENCE_EN_JEU = 240000; // en partie, on insiste 4 minutes
   var ATTENTE_HOTE = 90000;     // relais ancien : on attend l'hôte 90 s
+  var SILENCE_BONJOUR = 1200;   // l'hôte revenu laisse ce temps à ses invités pour se présenter d'eux-mêmes
 
   var MOTIFS = {
     pris: 'Ce code est déjà pris. On en tire un autre…',
@@ -94,6 +95,7 @@
     this.lien = lien;
     this.id = id;          // 'h' chez l'invité ; 'g1', 'g2'… chez l'hôte
     this.vivant = true;
+    this.parle = false;    // a déjà dit quelque chose
     this.onMessage = null;
     this.onOpen = null;
     this.onClose = null;
@@ -116,6 +118,7 @@
   };
 
   Pair.prototype._recevoir = function (d) {
+    this.parle = true;
     if (this.vivant && this.onMessage) this.onMessage(d);
   };
 
@@ -263,6 +266,15 @@
       ids.forEach(function (id) {
         if (!self.pairs[id]) self._nouveauPair(id);
       });
+      // Prévenus de notre retour, ils redisent bonjour d'eux-mêmes. Mais si
+      // notre ancienne connexion est morte sans un mot, le relais ne leur a
+      // rien dit : à ceux qui se taisent, on demande qui ils sont.
+      setTimeout(function () {
+        ids.forEach(function (id) {
+          var muet = self.pairs[id];
+          if (muet && !muet.parle) self._envoyer(id, { t: 'qui' });
+        });
+      }, SILENCE_BONJOUR);
       return;
     }
 
@@ -310,6 +322,12 @@
       if (m.de === 'h') {
         if (this.hoteAbsent) this._hoteRevenu();
         if (m.d && m.d.t === 'adieu') this.adieu = true;
+        // l'hôte est sur une page neuve et ne nous connaît pas : on redit bonjour
+        if (m.d && m.d.t === 'qui') {
+          var hote = this.pairs.h;
+          if (hote && hote.vivant && hote.onOpen) hote.onOpen();
+          return;
+        }
       }
       var q2 = this.pairs[m.de];
       // (hôte) un invité que l'on ne connaît pas encore (relais d'ancienne
@@ -361,6 +379,16 @@
   Lien.prototype._ferme = function (code) {
     if (this.ferme) return;
     var self = this;
+
+    // Notre place vient d'être reprise. Une fois : c'est peut-être notre
+    // propre première connexion, arrivée en retard, et on la reprend. Trois
+    // fois en une minute : une autre page de cet appareil y est, on la lui
+    // laisse (sinon les deux se la prennent sans fin, deux fois par seconde).
+    if (code === 4005) {
+      var t0 = Date.now();
+      this.prises = (this.prises || []).filter(function (t) { return t0 - t < 60000; }).concat(t0);
+      if (this.prises.length > 2) { this._fin('Cette partie continue sur un autre écran.'); return; }
+    }
 
     // refus explicite du relais : inutile d'insister… sauf en pleine partie
     var pourquoi = this.refus ||

@@ -44,6 +44,10 @@ function mandataire(portEcoute, portRelais) {
       }
       return n;
     },
+    // le réseau meurt sans un mot : plus rien ne passe, et ni le téléphone ni le relais ne le savent encore
+    taire(filtre) { let n = 0; for (const c of conns) if (!c.coupe && !c.client.destroyed && filtre(c.info)) { c.coupe = true; n++; } return n; },
+    // combien de connexions ont été ouvertes jusqu'ici
+    total: () => conns.length,
     // bien plus tard, le relais s'aperçoit que ces connexions sont mortes
     liberer() { for (const c of conns) if (c.coupe && !c.amont.destroyed) c.amont.destroy(); },
     fermer: () => new Promise(r => { conns.forEach(c => { c.client.destroy(); c.amont.destroy(); }); srv.close(() => r()); })
@@ -238,6 +242,33 @@ function mandataire(portEcoute, portRelais) {
     check('la grille est intacte chez l’hôte', (await discs(H.page)) === coups, [await discs(H.page), coups]);
     await dire(M, 'toujours-la');
     check('et la conversation reprend', await aLu(H.page, 'toujours-la', 10000));
+
+    console.log('--- L’hôte rouvre l’appli, son ancienne connexion morte sans un mot ---');
+    check('le réseau de l’hôte se tait, le relais n’en sait rien', prox.taire(i => i.includes('r=h')) === 1);
+    await H.page.reload();
+    await H.page.waitForSelector('#btn-reprise', { timeout: 8000 });
+    await H.page.click('#btn-reprise');
+    await H.page.waitForSelector('#screen-mini.active', { timeout: 10000 });
+    await H.page.waitForFunction(() => document.getElementById('mini-net-banner').classList.contains('hidden'), null, { timeout: 8000 }).catch(() => {});
+    check('il retrouve son invitée en quelques secondes, pas en quelques minutes', !(await banniere(H.page)), await banniere(H.page));
+    await dire(M, 'encore-la');
+    check('… et elle lui parle', await aLu(H.page, 'encore-la', 8000));
+    check('… toujours un seul siège pour Manon', (await H.page.textContent('#mini-players')).split('Manon').length === 2);
+
+    console.log('--- La même place, ouverte dans deux onglets ---');
+    const n0 = prox.total(), M2 = await M.ctx.newPage();
+    M2.on('pageerror', e => { failures++; console.log('  FAIL JS (Manon, 2e onglet) ' + e.message); });
+    await M2.goto(URL_APP + '#c=' + code);
+    await M2.waitForSelector('#screen-online.active');
+    await M2.click('#btn-online-go');
+    await M2.waitForSelector('#screen-mini.active', { timeout: 10000 });
+    const cede = p => p.waitForFunction(() => /autre écran/.test(document.getElementById('mini-net-banner').textContent), null, { timeout: 9000 }).then(() => true, () => false);
+    check('l’onglet d’avant laisse la place, et le dit', await cede(M.page), await banniere(M.page));
+    const n1 = prox.total(); await pause(3000);
+    check('les deux onglets ne se reprennent pas la place sans fin (' + (n1 - n0) + ' connexions, puis plus aucune)', n1 - n0 <= 8 && prox.total() === n1, [n1 - n0, prox.total() - n1]);
+    await M.page.close(); M.page = M2;
+    await dire(M, 'depuis-l-autre');
+    check('celui qui reste joue', await aLu(H.page, 'depuis-l-autre', 8000));
 
     console.log('--- Fin de partie : revanche demandée par l’invitée, changement de jeu ---');
     // P4 se joue en manches : on affiche l'écran de fin des deux côtés

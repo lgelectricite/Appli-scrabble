@@ -1,0 +1,109 @@
+/*
+ * Le jeu en ligne vu du téléphone (js/online.js), avec le vrai relais sous Node, sans navigateur.
+ *   un hôte dont le réseau est mort sans un mot, puis qui rouvre l’appli, retrouve ses invités tout de suite ;
+ *   deux pages du même téléphone à la même place ne se la prennent pas sans fin ;
+ *   une seule reprise, elle, ne chasse personne.
+ *
+ *   node tests/test_online.js
+ *   GG_ONLINE=/chemin/online.js …    essayer une autre version du module
+ */
+const path = require('path');
+const WS = require('ws');
+const { demarrer } = require('./relais-local.js');
+let ko = 0;
+function check(n, c, e) {
+  if (c) console.log('  OK  ' + n);
+  else { ko++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e) : '')); }
+}
+const pause = ms => new Promise(r => setTimeout(r, ms));
+async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { if (c()) return true; await pause(20); } return !!c(); }
+
+(async () => {
+  const relais = await demarrer(0, { grace: 20000 });
+  /* jamais le vrai relais : seulement celui de cet essai */
+  let ouvertes = 0;
+  const muets = new Set();
+  globalThis.WebSocket = class extends WS {
+    constructor(u) {
+      if (!u.startsWith(relais.url + '/')) throw new Error('un essai ne parle qu’à son relais : ' + u);
+      super(u); ouvertes++;
+    }
+  };
+  globalThis.localStorage = { getItem: k => (k === 'gg-relais' ? relais.url : null), setItem() {}, removeItem() {} };
+  globalThis.GG = {};
+  const O = require(process.env.GG_ONLINE ? path.resolve(process.env.GG_ONLINE) : '../js/online.js');
+
+  /* un téléphone : ce qu’il reçoit, ce qu’on lui a dit, et « bonjour » à chaque connexion, comme js/app.js */
+  function invite(nom, code, cle) {
+    const t = { nom, recus: [], bonjours: 0, fin: '', etats: [] };
+    t.lien = O.rejoindre({
+      code, cle,
+      onPair: p => { t.pair = p; p.onOpen = () => { t.bonjours++; p.send({ t: 'hello', nom }); }; p.onMessage = m => t.recus.push(m); },
+      onErreur: (txt, definitif) => { if (definitif) t.fin = txt; }, onEtat: x => t.etats.push(x)
+    });
+    return t;
+  }
+  function hote(code, cle) {
+    const t = { noms: [], pairs: [], recus: [], fin: '' };
+    t.lien = O.heberger({
+      code, cle, onPret: c => { t.code = c; },
+      onPair: p => { t.pairs.push(p); p.onMessage = m => { t.recus.push(m); if (m.t === 'hello') t.noms.push(m.nom); }; },
+      onErreur: (txt, definitif) => { if (definitif) t.fin = txt; }, onEtat() {}
+    });
+    return t;
+  }
+  /* la page est partie et le réseau est mort : plus rien ne sort, plus rien n’entre, et le relais n’en sait rien */
+  function meurt(t) {
+    const l = t.lien, ws = l.ws;
+    l.ferme = true; l._arreter(); muets.add(ws);
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; ws.on('error', () => {});
+    ws._socket.pause();
+  }
+
+  console.log('--- L’hôte rouvre l’appli, son ancienne connexion morte sans un mot ---');
+  let H = hote();
+  await jusqua(() => H.code, 5000);
+  const code = H.code, cle = H.lien.cle, A = invite('Manon', code), B = invite('Paul', code);
+  check('deux invités entrent, un seul bonjour chacun', await jusqua(() => H.noms.length === 2, 5000) && A.bonjours === 1 && B.bonjours === 1, [H.noms, A.bonjours, B.bonjours]);
+  await pause(300);
+  meurt(H);
+  await pause(2300);
+  check('personne n’a été prévenu : pour le relais, l’hôte est toujours là', !A.lien.hoteAbsent && !B.lien.hoteAbsent, [A.etats, B.etats]);
+  const t0 = Date.now(); H = hote(code, cle);
+  check('l’hôte retrouve ses deux invités tout de suite', await jusqua(() => H.noms.includes('Manon') && H.noms.includes('Paul'), 5000), { noms: H.noms, ms: Date.now() - t0 });
+  await pause(500);
+  check('… une seule fois chacun', H.noms.length === 2 && A.bonjours === 2 && B.bonjours === 2, [H.noms, A.bonjours, B.bonjours]);
+  check('… sans qu’aucun jeu ne voie passer la question', !A.recus.concat(B.recus).some(m => m.t === 'qui'), A.recus);
+  A.pair.send({ t: 'coup', n: 4 });
+  check('… et le coup joué ensuite arrive', await jusqua(() => H.recus.some(m => m.t === 'coup' && m.n === 4), 3000));
+
+  console.log('--- Coupure ordinaire de l’hôte : pas de double bonjour ---');
+  const avant = A.bonjours;
+  H.lien.ws.terminate();
+  await jusqua(() => A.lien.hoteAbsent, 3000);
+  check('l’invité sait que l’hôte s’est absenté, puis qu’il est revenu', await jusqua(() => A.etats.length && !A.lien.hoteAbsent && H.lien.estOuvert(), 6000), A.etats);
+  await pause(700);
+  check('il a redit bonjour une fois, pas deux', A.bonjours - avant === 1, A.bonjours - avant);
+
+  console.log('--- Deux pages du même téléphone, à la même place ---');
+  const n0 = ouvertes, A2 = invite('Manon', code, A.lien.cle);
+  check('la première finit par laisser la place, et le dit', await jusqua(() => A.fin || A2.fin, 9000), { fin: [A.fin, A2.fin], connexions: ouvertes - n0 });
+  const reste = A.fin ? A2 : A, partie = A.fin ? A : A2;
+  check('… en clair', /autre écran/.test(partie.fin), partie.fin);
+  await jusqua(() => reste.lien.estOuvert(), 3000);
+  const n1 = ouvertes; await pause(4000);
+  check('ensuite, plus une seule reconnexion (' + (n1 - n0) + ' en tout)', ouvertes === n1 && n1 - n0 <= 8, [n1 - n0, ouvertes - n1]);
+  const m0 = H.recus.length; reste.pair.send({ t: 'coup', n: 9 });
+  check('celle qui reste joue', await jusqua(() => H.recus.slice(m0).some(m => m.t === 'coup' && m.n === 9), 3000) && !reste.fin, reste.fin);
+
+  console.log('--- Une reprise isolée ne chasse personne ---');
+  const bis = new WebSocket(B.lien._url()); bis.on('error', () => {});      // sa propre première connexion, arrivée en retard
+  await jusqua(() => bis.readyState === 1, 3000); await pause(1500);
+  check('Paul reprend sa place', B.lien.estOuvert() && !B.fin && bis.readyState === 3, [B.lien.estOuvert(), B.fin, bis.readyState]);
+
+  for (const ws of muets) ws.terminate();
+  for (const t of [H, A, A2, B]) t.lien.close();
+  await relais.arreter();
+  console.log(ko ? '\n' + ko + ' ÉCHEC(S)' : '\nJeu en ligne, côté téléphone : tout est bon.');
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error('FATAL', e); process.exit(1); });
