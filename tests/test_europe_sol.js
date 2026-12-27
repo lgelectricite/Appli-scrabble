@@ -194,6 +194,10 @@ async function pannes() {
   check('les coupures d’affilée se comptent, et s’oublient dès qu’un fichier arrive', coupures >= 3 && a.A.stats().coupures === 0, coupures + ' puis ' + a.A.stats().coupures); a.A.detruire();
   a = await vol((cle) => cle[0] < '4' && { code: 'absent' }, 20000); const fines = Object.keys(a.C.demandes).filter((c) => c[0] < '4').map((c) => a.C.demandes[c]);
   check('fichiers absents : demandés une seule fois, la mère reste', maxi(fines) === 1 && a.r.trous === 0 && a.r.doubles === 0, fines.length + ' fichiers'); a.A.detruire();
+  /* rangés, mais illisibles, et rien ne peut les rendre pour l’instant (e.passe : Wi-Fi sans Internet) : ils ne sont pas perdus */
+  let muet = true; a = await vol((cle) => muet && cle[0] < '4' && { code: 'abime', passe: true }, 60000); const tentes = Object.keys(a.C.demandes).filter((c) => c[0] < '4').map((c) => a.C.demandes[c]), grosses = a.A.places.filter((N) => N.n < 3).length;
+  muet = false; for (let t = 0; t < 70000; t += 100) { a.C.avancer(100); a.A.choisir(v); await tour(); while (a.A.envoyer()); a.A.montrer(v, .1); }
+  check('fichiers illisibles pour un moment : redemandés de plus en plus tard, et le paysage se complète dès qu’ils se lisent', maxi(tentes) >= 4 && maxi(tentes) <= 6 && !grosses && a.A.places.filter((N) => N.n < 3).length > 4 && a.r.trous === 0, maxi(tentes) + ' essais, ' + grosses + ' puis ' + a.A.places.filter((N) => N.n < 3).length + ' tuiles fines'); a.A.detruire();
   a = await vol((cle) => cle[0] === '5' && 'vide', 20000);
   check('filles promises et absentes : pas de trou', a.r.trous === 0 && a.r.doubles === 0 && a.C.photos === 0, a.r.points + ' points'); a.A.detruire();
 }

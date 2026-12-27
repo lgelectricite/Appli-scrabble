@@ -170,9 +170,9 @@
    * une vraie lecture, image et son ; on revient donc soi-même au début.
    */
   var VEILLE = 'data:video/mp4;base64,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';
-  function sansVerrou(nav) {
+  function sansVerrou(nav, page) {
     nav = nav || navigator;
-    var m = /OS (\d+)_(\d+)/.exec(nav.userAgent || ''), v = m ? +m[1] + m[2] / 100 : 99;
+    var m = /OS (\d+)_(\d+)/.exec(nav.userAgent || ''), v = m ? +m[1] + m[2] / 100 : 'cookieStore' in (page || root) ? 99 : 0;      /* un iPad se présente comme un Mac et tait sa version : le magasin de cookies est arrivé avec la 18.4 */
     return !nav.wakeLock || !!nav.standalone && v < 18.04;
   }
 
@@ -370,7 +370,7 @@
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
     /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
-    var film = null, demande = false, repos = false;
+    var film = null, demande = false, repos = false, refus = -1e9;
     function veille() {
       if (!ouvert || document.hidden || e.enPause || repos) return;       /* une pause oubliée laisse le téléphone s'éteindre */
       if (iOS() && sansVerrou()) { veilleFilm(); return; }
@@ -382,16 +382,17 @@
           if (!ouvert || e.enPause || repos) { w.release(); return; }
           sommeil = w;
           w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
-        }).catch(function () { demande = false; });
+        }).catch(function () { demande = false; refus = Date.now(); });
       } catch (x) { demande = false; }
     }
     function veilleFilm() {
       if (!film) {
         film = document.createElement('video');
         film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
-        film.disableRemotePlayback = true; film.loop = true; film.src = VEILLE;
+        film.disableRemotePlayback = true; film.src = VEILLE;
         film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
         film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
+        film.addEventListener('ended', veille);                       /* page figée deux secondes au mauvais moment : il est allé au bout, on le relance. Jamais « loop » : Safari ne retient pas l'écran pour un film en boucle */
         cadre.insertBefore(film, canvas);
       }
       if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
@@ -401,9 +402,10 @@
       finVerrou();
       if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x2) {} film = null; }
     }
-    /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton */
-    e.repos = function () { repos = true; if (film) film.pause(); finVerrou(); };
+    /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton. repos(false) : le jeu repart sans que personne ait touché cet écran-ci */
+    e.repos = function (oui) { repos = oui !== false; if (!repos) { veille(); return; } if (film) film.pause(); finVerrou(); };
     ecoute(el, 'click', function (ev) { if (repos && !(ev.target.closest && ev.target.closest('button'))) return; repos = false; veille(); });
+    ['pointerup', 'touchend'].forEach(function (n) { ecoute(el, n, function () { if (Date.now() - refus > 3000) veille(); }); });      /* la scène et les leviers ne font pas de clic : le doigt qui se lève compte aussi. Après un refus (batterie faible), pas à chaque doigt */
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
     var dVie = 0;
     function signeDeVie() { var n = Date.now(); if (n - dVie > 8000) { dVie = n; temoin(document.hidden); } }

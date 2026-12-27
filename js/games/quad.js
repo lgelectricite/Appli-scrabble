@@ -29,9 +29,9 @@
    * 1. Les terrains, les machines, les ciels, les missions
    * ================================================================ */
   var CARTES = {
-    barnabe: { nom: 'Plateau de Saint-Barnabé', court: 'Saint-Barnabé', alt: '870 à 1\u202f210 m', depart: 'hameau', txt: 'Calcaire blanc, terre rouge, herbe rase et silence. Le terrain du franchissement.' },
-    esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '10 à 410 m', depart: 'monges', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
-    esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 730 m', depart: 'iscles', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
+    barnabe: { nom: 'Plateau de Saint-Barnabé', court: 'Saint-Barnabé', alt: '870 à 1\u202f210\u00a0m', depart: 'hameau', txt: 'Calcaire blanc, terre rouge, herbe rase et silence. Le terrain du franchissement.' },
+    esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '10 à 410\u00a0m', depart: 'monges', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
+    esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 730\u00a0m', depart: 'iscles', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
   };
   /* id, nom, x et z en mètres depuis le coin nord-ouest, altitude : les mêmes que meta.departs (docs/JEU-QUAD.md, § 8.2 ; tests/test_quad.js compare).
      D’ouest en est : les deux flèches de la page vont d’un côté ou de l’autre. */
@@ -104,20 +104,20 @@
       'Repartir du premier coup', 'Patiner moins de quinze secondes', 'Touchez 2RM\u00a0: la machine passe en 4RM. Les roues avant se mettent à tirer pendant que l’arrière pousse.'),
     mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Les Crotes', 1548, 1427, 3,
       'L’adrech, c’est le versant au soleil\u00a0; l’ubac, celui d’en face. On descend l’un, on remonte l’autre. En longue, la machine file. En courte, le moteur la retient, puis la hisse, sans frein et sans élan.',
-      'Descendre sans toucher au frein', 'Rester sous 11 km/h dans la descente', 'Passez en L à l’arrêt, puis lâchez tout\u00a0: le moteur freine tout seul. Pour remonter, un filet de gaz suffit.'),
+      'Descendre sans toucher au frein', 'Rester sous 11\u00a0km/h dans la descente', 'Passez en L à l’arrêt, puis lâchez tout\u00a0: le moteur freine tout seul. Pour remonter, un filet de gaz suffit.'),
     mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'tarasque', 15, 'beau', 'Collet de Pary', 421, 1284, 2,
       'Première sortie en buggy. Des bosses en quinconce lèvent une roue à chaque bout\u00a0; la roue en l’air tourne dans le vide, l’autre ne pousse plus, et l’on s’arrête. Bloquez\u00a0: il repart.',
-      'Rester sous 12 km/h dans les bosses', 'Repartir sans reculer', 'BLOC oblige les deux roues d’un même essieu à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
+      'Rester sous 12\u00a0km/h dans les bosses', 'Repartir sans reculer', 'BLOC oblige les deux roues d’un même essieu à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
     mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1883, 1171, 2,
       'Planté dans la vase jusqu’au châssis. Plus on patine, plus on s’enterre. Tirez le câble jusqu’à un arbre et laissez le treuil travailler.',
       'Sortir sans gaz à fond', 'En moins d’une minute', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
 
     mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 747, 1592, 3,
       'Un champ de calcaire fendu par l’eau, tout en lames plus hautes que le châssis. Posez les roues sur leur tranche, jamais entre deux\u00a0: même ainsi, le ventre frotte un peu.',
-      'Au pas\u00a0: jamais plus de 12 km/h', 'Reculer une fois au plus', 'Courte, tout bloqué, et choisissez votre ligne avant d’avancer. Une pierre après l’autre.'),
+      'Au pas\u00a0: jamais plus de 12\u00a0km/h', 'Reculer une fois au plus', 'Courte, tout bloqué, et choisissez votre ligne avant d’avancer. Une pierre après l’autre.'),
     mission('franchir', 'escalier', 'L’escalier de pierre', 'barnabe', 'tarasque', 16, 'beau', 'Point d’Areno', 2176, 374, 4,
       'Sous le Point d’Areno, des bancs de calcaire montent en escalier, par-dessus deux pistes. Le buggy a tout ce qu’il faut pour les gravir, à condition de ne pas se presser.',
-      'Ne jamais dépasser 12 km/h', 'Reculer deux fois au plus', 'Abordez chaque marche bien en face, gardez un filet de gaz, et laissez les pneus s’accrocher.'),
+      'Ne jamais dépasser 12\u00a0km/h', 'Reculer deux fois au plus', 'Abordez chaque marche bien en face, gardez un filet de gaz, et laissez les pneus s’accrocher.'),
     mission('franchir', 'pierrier-rouge', 'Le pierrier rouge', 'esterel', 'sanglier', 17.5, 'beau', 'La Cadière', 1609, 1194, 4,
       'Sous la crête de la Cadière, la pente est faite de cailloux qui roulent. Droit dedans, on glisse\u00a0; en travers, on penche\u00a0: le bon chemin zigzague entre les deux.',
       'Rester dans le couloir', 'Ne pas se retourner', 'Prenez-le en L, tout bloqué\u00a0: le moteur retient. En travers, visez un peu au-dessus\u00a0: la pente vous ramène. Si ça penche trop, braquez vers le bas.'),
@@ -162,7 +162,7 @@
       'Sans perdre une botte', 'Garder l’avant au sol', 'Passez en courte avant la montée, puis des gaz réguliers\u00a0: votre pilote se penche tout seul vers l’avant, mais un à-coup lèverait les roues.'),
     mission('secours', 'citerne', 'La citerne des pompiers', 'esterel', 'tarasque', 13, 'voile', 'La citerne', 1003, 445, 8,
       'La citerne de la piste des crêtes est presque vide. Deux cents litres d’eau dans la benne, et chaque secousse en renverse un peu.',
-      'Arriver avec plus de 180 litres', 'En moins de 5\u00a0min\u00a010', 'L’eau continue quand vous freinez\u00a0: tout en douceur, surtout au démarrage et en descente.'),
+      'Arriver avec plus de 180\u00a0litres', 'En moins de 5\u00a0min\u00a010', 'L’eau continue quand vous freinez\u00a0: tout en douceur, surtout au démarrage et en descente.'),
     mission('secours', 'colis', 'Le colis de Nougueiret', 'barnabe', 'sauterelle', 15, 'beau', 'Nougueiret', 2433, 1154, 6,
       'Un paquet fragile, de Nougueiret au hameau, et huit bosses en travers de la piste. La Sauterelle est la plus rapide, pas la plus douce\u00a0: à vous de les arrondir.',
       'Colis intact', 'En moins de 3\u00a0min\u00a050', 'Votre pilote se lève tout seul\u00a0: ses jambes amortissent. Levez le pied avant la bosse, laissez-la passer, puis remettez les gaz.'),
@@ -970,8 +970,9 @@
     'Votre pilote se penche toujours vers le haut de la pente.',
     'De retour sur la piste, un appui long sur 4RM ramène en 2RM.'
   ];
+  function astucesDe(v) { return v && MACHINES[v].modes.length < 2 ? ASTUCES.filter(function (t) { return !/4RM|quatre roues|Bloquez|courte|treuil/.test(t); }) : ASTUCES; }      // pas de bouton que la machine n’a pas
   var AIDES = [['assiste', 'Assistée', 'Le pilote se penche seul, la machine garde son calme, et l’on vous souffle le bon bouton au bon moment.'],
-    ['normal', 'Normale', 'Le pilote se penche seul. La machine ne retient que le tête-à-queue et la culbute\u00a0: à vous de doser.'],
+    ['normal', 'Normale', 'Le pilote se penche seul. La machine ne retient que le tête-à-queue et la culbute en arrière\u00a0: braquée trop fort, elle se couche.'],
     ['realiste', 'Réaliste', 'Gaz et freins bruts. C’est la vraie machine, avec ses colères.']];
   var MODES = [['2rm', '2RM', 'deux roues motrices'], ['4rm', '4RM', 'quatre roues motrices'], ['bloque', 'BLOC', 'différentiels bloqués']];
   var MOTS = { // ce que dit le schéma de transmission, selon la machine et le mode ; « air » : une roue avant décollée
@@ -1121,7 +1122,7 @@
   function vueFiche() {
     var m = V.mission, q = leChapitre(m.chapitre), l = MISSIONS.filter(function (x) { return x.chapitre === m.chapitre; }), v = cadreSur(m.ici[0], m.ici[1], 300, 190), e = etoilesListe(m.id), x = V.prog.m[m.id], c = MACHINES[m.vehicule], h = [];
     h.push(RETOUR + '<div class="qd-fiche"><div><div class="qd-carte" style="aspect-ratio:300/190">' + morceau(m.carte, v) + punaise(v, m.ici[0], m.ici[1], 'ici') +
-      '<span class="qd-lieu">' + m.lieu + '<small>' + CARTES[m.carte].nom + '</small></span><span class="qd-echelle" style="width:' + (125 / 300 * 100).toFixed(1) + '%">500 m</span></div>');
+      '<span class="qd-lieu">' + m.lieu + '<small>' + CARTES[m.carte].nom + '</small></span><span class="qd-echelle" style="width:' + (125 / 300 * 100).toFixed(1) + '%">500\u00a0m</span></div>');
     h.push('<div class="qd-entete"><small>' + q.nom + ', ' + (l.indexOf(m) + 1) + ' sur ' + l.length + '</small><h2>' + m.nom + '</h2><p>' + m.texte + '</p></div></div><div>');
     h.push('<ul class="qd-obj">' + m.objectifs.map(function (t, i) { return '<li class="' + (e[i] ? 'ok' : '') + '"><i aria-hidden="true">★</i><span>' + t + '</span>' + (e[i] ? '<small>gagnée</small>' : '') + '</li>'; }).join('') + '</ul>' +
       (x && x.t ? '<p class="qd-mieux">Votre meilleur temps\u00a0: <b>' + chrono(x.t) + '</b>' + (x.o ? ', temps d’or battu' : '') + '</p>' : ''));
@@ -1676,7 +1677,7 @@
     var a = V.racine && V.racine.querySelector('.qd-astuce');
     if (!a || !ici()) return;
     if (D.occupe && Date.now() - D.vu > 6000) { D.txt = 'Le réseau se fait attendre\u00a0: on insiste…'; majPrep(); }
-    a.textContent = ASTUCES[iAstuce++ % ASTUCES.length];
+    var l = astucesDe(V.cible && V.cible.vehicule); a.textContent = l[iAstuce++ % l.length];
     minuteurAstuce = setTimeout(astuce, 5000);
   }
 
@@ -1711,7 +1712,7 @@
       if (fini) return;
       if (!x || typeof x.code !== 'string') console.error(x);
       // un fichier entier que le jeu n’a pas su lire : il s’en va, pour revenir neuf au prochain essai. Sans son nom, on ne jette rien : la faute est peut-être au décor commun, que charge.js garde
-      if (x && x.code === 'abime' && x.chemin && !horsLigne()) GG.sim.quadCharge.jeter({ chemin: x.chemin });      // sans Internet, on ne pourrait pas le reprendre
+      if (x && x.code === 'abime' && x.chemin) GG.sim.quadCharge.jeter({ chemin: x.chemin });      // il reste si rien ne peut le rendre
       echec(x && x.code === 'annule' ? '' : messageDe(x));
     }
     GG.sim.charge.scripts(['ecran']).then(function (absents) {
@@ -1720,7 +1721,7 @@
       var peut = GG.sim.ecran.disponible();
       if (!peut.ok) { echec(peut.texte); return null; }
       GG.sim.reglages = d.reglages;
-      e = GG.sim.ecran.preparer({ titre: c.nom, sousTitre: MACHINES[c.vehicule].nom + ' · ' + c.lieu, astuces: melange(ASTUCES), fond: fondVoile(c), surAnnuler: function () { e = null; echec(''); } });
+      e = GG.sim.ecran.preparer({ titre: c.nom, sousTitre: MACHINES[c.vehicule].nom + ' · ' + c.lieu, astuces: melange(astucesDe(c.vehicule)), fond: fondVoile(c), surAnnuler: function () { e = null; echec(''); } });
       return GG.sim.charge.jeu('quad', { signal: s, avant: c.avant, progres: function (p) { if (!fini) e.chargement(p * 0.4, 'L’horizon et le ciel…'); } });
     }).then(function (donnees) {
       if (fini || !donnees) return null;

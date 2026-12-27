@@ -224,11 +224,13 @@ node tests/safari/avion_europe.js mac  # Ciel d’Azur, de Nice à Marseille par
 ```
 
 `iphone` au lieu de `mac` : Mobile Safari, dans le simulateur (l’écran d’un Pro Max). `GG_URL` : le même essai sur une autre adresse, le site en
-ligne par exemple. Deux choses à savoir avant d’accuser le jeu :
+ligne par exemple. Trois choses à savoir avant d’accuser le jeu :
 - les Mac virtuels de GitHub ne savent ni relire ni coller une toile 2D ordinaire, et une image réduite ou coupée par `createImageBitmap` y est
   vide. `pilote.js` leur donne des toiles tenues par le processeur (`toilesDeLecture`) ; sans elles, le sol y est noir, version en ligne comprise.
   Ni un vrai Mac ni un iPhone n’ont ce défaut : comparer toujours avec le site en ligne (`enligne`) sur la même machine ;
-- une image dépliée par un ouvrier peut ne jamais arriver jusqu’à la page : garder ses octets, pour l’y relire.
+- une image dépliée par un ouvrier peut ne jamais arriver jusqu’à la page : garder ses octets, pour l’y relire ;
+- sur l’iPhone simulé, la photo d’écran d’un jeu en marche est parfois coupée de haut en bas, avec deux images de suite de part et d’autre : l’écran a changé pendant la photo.
+  Dans l’image relue dans la carte graphique (les `.jpg` de `crampons.js`), rien de tel.
 
 « Crampons » s'y joue en entier : `tests/safari/crampons.js`, avec
 `[safari: crampons]`. Quatre missions y sont conduites en temps réel, puis l'on

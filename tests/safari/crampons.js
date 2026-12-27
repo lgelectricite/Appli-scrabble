@@ -56,6 +56,11 @@ const TOILES = () => {
 };
 /* le long message d’un programme refusé, le pas de chaque image, et, pour une partie en haute finesse, ses fichiers tout de suite, sans attendre que le fond les apporte */
 const PREPARE = fine => {
+  if (!window.__erreurs) {      // le vrai site n’a pas le script que serveur.js glisse dans la page : ses erreurs sont gardées d’ici, à partir du menu
+    const E = window.__erreurs = [], tait = /three\.min\.js" are deprecated|Photo lointaine remise à plus tard/, f = console.error; console.error = function () { const m = [].slice.call(arguments).map(String).join(' '); if (E.length < 200 && !tait.test(m)) E.push('console.error : ' + m.slice(0, 400)); return f.apply(console, arguments); };
+    addEventListener('error', e => { E.push('erreur : ' + (e.message || e.target && (e.target.src || e.target.href) || '?') + ' ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '')); }, true);
+    addEventListener('unhandledrejection', e => { E.push('promesse : ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+  }
   window.__longues = []; const dit = console.error; console.error = function () { if (window.__longues.length < 20) window.__longues.push([].slice.call(arguments).map(String).join(' ').slice(0, 9000)); return dit.apply(console, arguments); };
   if (!window.__coupures) {      // chaque image coupée : quand, et ce que la barre disait ; chaque attente de plus d’une demi-seconde après la carte graphique : au-delà d’un certain temps, Safari la croit perdue
     window.__coupures = []; window.__vues = 0; window.__lents = []; const G = HTMLCanvasElement.prototype.getContext, R = WebGL2RenderingContext.prototype;
@@ -236,6 +241,7 @@ async function joue(p) {
    du dépôt, qui tourne ici, avec « ws » ; jamais celui de l’appli, qui sert à toute une famille : une page qui en chercherait un autre serait arrêtée net */
 async function ensemble(p) {
   console.log('--- rouler ensemble, qualité ' + p.qualite + ' ---');
+  if (/^https:/.test(U)) { console.log('    le vrai site est en https, le relais d’ici ne l’est pas : « Rouler ensemble » ne se joue que sur le serveur d’ici'); return; }
   const A = require('../outils/amis-quad.js'), relais = await A.relais(), lit = (m, s, d) => W.attends((m, s) => { const e = document.querySelector(s); return !!e && new RegExp(m).test(e.innerText.replace(/\s+/g, ' ')); }, d || 120000, m, s), texte = s => W.ev(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; }, s);
   /* le courrier : chaque état de machine qui part ou qui arrive, et quand ; la page et l’ami vivent sur le même ordinateur, à la même heure */
   const facteur = (l, sens, d) => { if (l.length < 6000 && String(d).indexOf('"t":"e"') > 0) { const e = JSON.parse(d).d.e; l.push([sens, Date.now(), Array.isArray(e) ? e[e.length - 1] : e]); } };
@@ -251,7 +257,8 @@ async function ensemble(p) {
   };
   const AMI = n => { const P = GG.sim.test.jeu(), a = P && P.ens && P.ens.etat().amis.find(q => q.nom === n), v = P && P.moi.v; return a ? { visible: a.visible, present: +a.present.toFixed(2), distance: +a.distance.toFixed(1), x: a.x, z: a.z, nom: +a.nom_vu.toFixed(2), modele: a.modele, moi: [v.x, v.z] } : null; };
   const ouverte = () => W.attends(() => { const P = window.GG.sim && GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!P && P.phase === 'route' && !P.fige && !!P.ens; }, 280000), pret = async () => { if (await W.ev(() => !!document.querySelector('[data-a="s-pret"]'))) await clique('[data-a="s-pret"]'); };
-  /* l’ami part douze mètres devant moi et suit la piste ; je le suis ; de chaque côté, où l’on voit l’autre et où il est : à 6 m/s, une image de retard et le trajet des nouvelles.
+  /* l’ami part douze mètres devant moi et suit la piste ; je le suis ; de chaque côté, où l’on voit l’autre et où il est : à 6 m/s, une image de retard et le trajet des nouvelles,
+     mesuré (sur un Mac débordé, elles mettent une seconde).
      La page répond à un moment que l’on ignore, entre la demande et la réponse (un iPhone simulé met jusqu’à une demi-seconde) : on compare donc au chemin fait entre les deux */
   const ecart = (x, z, a, b) => { const u = b[0] - a[0], v = b[1] - a[1], l = u * u + v * v, k = l ? Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / l)) : 0; return Math.hypot(x - a[0] - k * u, z - a[1] - k * v); };
   const roulent = async (ami, nom) => {

@@ -28,11 +28,12 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
 async function menu(browser) {
   console.log('--- Le menu, téléphone tenu droit ---');
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage();
-  let meteo = 0, fines = 0;
+  let meteo = 0, fines = 0, lache; const tenues = new Promise(ok => { lache = ok; });
   p.setDefaultTimeout(60000);
   /* comme Safari : le téléphone ne dit rien de sa connexion */
   await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => undefined, configurable: true }));
-  await p.route(/\/sol\/hd\//, async r => { fines++; await attends(120); return r.continue().catch(() => 0); });
+  /* les photos fines s’arrêtent en chemin tant qu’on ne les lâche pas : sur une machine lente, elles arrivaient toutes entre deux regards */
+  await p.route(/\/sol\/hd\//, async r => { const n = ++fines; await attends(120); if (n > 13) await tenues; return r.continue().catch(() => 0); });
   p.on('pageerror', e => { failures++; console.log('  FAIL JS (menu): ' + e.message); });
   await p.route(/open-meteo\.com/, r => { meteo++; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current: { time: '2026-06-22T18:45', temperature_2m: 24.3, relative_humidity_2m: 58, precipitation: 0, weather_code: 2, cloud_cover: 40, wind_speed_10m: 6, wind_direction_10m: 110, wind_gusts_10m: 9 }, hourly: { visibility: [30000], cloud_cover_low: [30], cloud_cover_mid: [10], cloud_cover_high: [0], freezing_level_height: [3600] } }) }); });
   const lis = () => p.evaluate(() => JSON.parse(localStorage.getItem('gg-avion') || '{}'));
@@ -123,10 +124,10 @@ async function menu(browser) {
   await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
   await onglet('missions'); await p.waitForSelector('button.az-fines');
   check('photos fines : proposées avec leur poids, aucune prise sans demander', /Ajouter les photos fines \(16\s*Mo\)/.test(await texte('.az-fines')) && fines === 0, [fines, await texte('.az-fines')]);
-  await p.click('button.az-fines'); await p.waitForFunction(() => /[1-9]\d?\s*sur|[1-9],\d\s*Mo sur/.test((document.querySelector('.az-fines b') || {}).textContent || ''));
+  await p.click('button.az-fines'); await p.waitForFunction(() => { const b = ((document.querySelector('.az-fines b') || {}).textContent || '').split(' sur '); return b.length === 2 && /[1-9]/.test(b[0]); });
   check('… touchées, elles arrivent et l’accueil dit où elles en sont', /Mo sur 16\s*Mo/.test(await texte('.az-fines')) && fines > 0, await texte('.az-fines'));
   o = await vole('.az-hero [data-a="partir"]'); await onglet('missions'); await attends(300);
-  check('… un vol peut partir au milieu, sans message d’erreur, et le oui est retenu', !!o.m.id && (await lis()).reglages.fines === true && await p.locator('.az-erreur, .az-fines').count() === 0 && fines < 27, [fines, await p.locator('.az-erreur, .az-fines').count()]);
+  check('… un vol peut partir au milieu, sans message d’erreur, et le oui est retenu', !!o.m.id && (await lis()).reglages.fines === true && await p.locator('.az-erreur, .az-fines').count() === 0 && fines < 27, [fines, await p.locator('.az-erreur, .az-fines').count()]); lache();
 
   /* les urgences */
   await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
@@ -192,7 +193,9 @@ async function menu(browser) {
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
   /* un verrou de veille à nous, qui répond avec un peu de retard, comme un vrai : combien de fois l’écran est tenu allumé */
-  await p.addInitScript(() => { window.__allume = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => new Promise(f => setTimeout(() => { let tenu = true; window.__allume++; f({ addEventListener() {}, release() { if (tenu) { tenu = false; window.__allume--; } return Promise.resolve(); } }); }, 60)) } }); });
+  await p.addInitScript(() => { const tenus = []; window.__allume = window.__demandes = 0; window.__refuse = false; window.__lache = () => tenus.splice(0).forEach(w => w.release());
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { window.__demandes++; return new Promise((f, non) => setTimeout(() => { if (window.__refuse) { non(new Error('refusé')); return; }
+      let tenu = true, dit = null; const w = { addEventListener(n, g) { dit = g; }, release() { if (tenu) { tenu = false; window.__allume--; if (dit) dit(); } return Promise.resolve(); } }; window.__allume++; tenus.push(w); f(w); }, 60)); } } }); });
   p.setDefaultTimeout(60000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
@@ -267,6 +270,11 @@ async function menu(browser) {
   /* derrière la fiche de fin, l’avion roule encore : le film, lui, s’arrête, sinon il oublie peu à peu le début du vol */
   const film = await p.evaluate(() => { const j = GG.sim.test.jeu(), F = j.film, note = F.noter, v = j.P.pas, avant = j.etat.panneau; let n = 0; F.noter = () => { n++; }; j.P.pas = () => j.P; const r = [null, { fermer() {} }].map(carte => { j.etat.panneau = carte; n = 0; j.pas(0.1, j.cmd.lire(0.1)); return n; }); F.noter = note; j.P.pas = v; j.etat.panneau = avant; return r; });
   check('… et le film du vol s’arrête dès qu’une carte s’ouvre', film.join() === '5,0', film.join(' puis ') + ' images notées');
+  /* le téléphone refuse de rester allumé (batterie faible) : on ne lui redemande pas à chaque doigt qui se lève ; un bouton, lui, redemande aussitôt */
+  const leve = q => p.evaluate(q => { document.getElementById('sim-plein').dispatchEvent(new Event(q)); return window.__demandes; }, q || 'pointerup'), eclaire = () => p.waitForFunction(() => window.__allume === 1, null, { timeout: 9000 }).then(() => true, () => false);
+  const tenait = await eclaire(); await p.evaluate(() => { window.__refuse = true; window.__lache(); }); const d0 = await p.evaluate(() => window.__demandes);
+  for (let i = 0; i < 6; i++) { await leve(); await attends(120); } const d1 = await p.evaluate(() => window.__demandes); await attends(3100); const d2 = await leve(); await attends(200); await p.evaluate(() => { window.__refuse = false; }); const d3 = await leve('click');
+  check('écran allumé refusé par le téléphone : une demande pour six doigts levés, une autre trois secondes après, et un bouton redemande aussitôt', tenait && d1 - d0 === 1 && d2 - d1 === 1 && d3 - d2 === 1 && await eclaire(), [tenait, d0, d1, d2, d3, await p.evaluate(() => window.__allume)]);
 
   const gaz = await milieu('.sim-gaz'), manche = await milieu('.sim-manche'), main = await milieu('.sim-gaz-main');
   await doigts('touchStart', [main]);
@@ -436,13 +444,26 @@ async function menu(browser) {
   await montre(); await touche('.av-film-j');
   const arret = (await etat()).film.temps; await attends(500);
   check('pause sur image', Math.abs((await etat()).film.temps - arret) < 0.35 && !(await etat()).film.marche, { arret, apres: (await etat()).film });
+  /* arrêté et laissé là : au bout de vingt secondes, l’écran n’est plus tenu ; il repart, il l’est de nouveau */
+  const tenu = v => p.waitForFunction(v => window.__allume === v, v, { timeout: 20000 }).then(() => true, () => false), film20 = () => p.evaluate(() => { GG.sim.test.jeu().etat.filmFige = 19.9; });
+  check('film arrêté depuis un instant : l’écran reste allumé', await tenu(1)); await film20(); check('… laissé là vingt secondes : le téléphone peut s’éteindre', await tenu(0), await p.evaluate(() => window.__allume));
+  await montre(); await touche('.av-film-j'); check('… il repart : l’écran reste allumé', await tenu(1) && (await etat()).film.marche);
+  await p.evaluate(() => { const l = GG.sim.test.jeu().film.r.lecteur; l.part(1); l.pause(); }); await film20(); check('… arrivé au bout et laissé là : de nouveau', await tenu(0));
+  await p.evaluate(() => { const l = GG.sim.test.jeu().film.r.lecteur; l.part(0.5); l.jouer(); }); check('… relancé sans toucher de bouton : allumé', await tenu(1)); await p.evaluate(() => GG.sim.test.jeu().film.r.lecteur.pause());
   const frise = await p.locator('.av-film-c').boundingBox();
   await doigts('touchStart', [{ x: frise.x + frise.width * 0.25, y: frise.y + frise.height / 2 }]); await attends(60); await doigts('touchEnd', []);
   s = await etat();
   check('la frise mène où l’on veut', Math.abs(await p.evaluate(() => GG.sim.test.jeu().film.r.lecteur.part()) - 0.25) < 0.06, s.film);
+  /* les commandes du film se sont effacées, l’appli passe derrière, puis revient : un doigt sur l’image les ramène. Tout restait figé, sans rien à l’écran pour en sortir */
+  { const cache = async v => { await p.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, v); await attends(300); };
+    const calme = v => p.waitForFunction(v => { const f = document.querySelector('.av-film'); return !!f && f.classList.contains('calme') === v; }, v, { timeout: 30000 }).then(() => true, () => false);
+    await p.evaluate(() => { const l = GG.sim.test.jeu().film.r.lecteur; l.part(0.1); l.jouer(); }); const efface = await calme(true); await cache(true); await cache(false);
+    const fige = await p.evaluate(() => GG.sim.test.jeu().e.enPause); await p.touchscreen.tap(422, 150);
+    check('film aux commandes effacées, appli quittée puis rouverte : un doigt sur l’image les ramène', efface && fige && await calme(false) && !(await p.evaluate(() => GG.sim.test.jeu().e.enPause)), { efface, fige }); await montre(); }
   await touche('.av-film-x');
   await p.waitForSelector('.av-film', { state: 'detached' });
   check('« Quitter » ramène au bilan', await p.locator('.av-fin').isVisible());
+  await attends(250); check('… et le téléphone peut de nouveau s’éteindre : le verrou pris par « Revoir » est rendu', await p.evaluate(() => window.__allume) === 0, await p.evaluate(() => window.__allume));
   await touche('.av-fin [data-a="quitter"]');
   await ferme();
   check('la partie rend sa note au menu', await p.evaluate(() => !!window.FIN && window.FIN.issue === 'gagne' && window.FIN.atterrissage.total > 40));

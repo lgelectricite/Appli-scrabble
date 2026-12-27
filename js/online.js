@@ -37,6 +37,7 @@
   var SILENCE_MAX = 30000;      // 30 s sans rien : la connexion est morte
   var PATIENCE_EN_JEU = 240000; // en partie, on insiste 4 minutes
   var ATTENTE_HOTE = 90000;     // relais ancien : on attend l'hôte 90 s
+  var SILENCE_BONJOUR = 1200;   // l'hôte revenu laisse ce temps à ses invités pour se présenter d'eux-mêmes
 
   var MOTIFS = {
     pris: 'Ce code est déjà pris. On en tire un autre…',
@@ -94,6 +95,7 @@
     this.lien = lien;
     this.id = id;          // 'h' chez l'invité ; 'g1', 'g2'… chez l'hôte
     this.vivant = true;
+    this.parle = false;    // a dit bonjour, à cette page-ci
     this.onMessage = null;
     this.onOpen = null;
     this.onClose = null;
@@ -116,6 +118,7 @@
   };
 
   Pair.prototype._recevoir = function (d) {
+    if (d && d.t === 'hello') this.parle = true;   // un coup joué ne dit pas de qui il vient
     if (this.vivant && this.onMessage) this.onMessage(d);
   };
 
@@ -153,6 +156,7 @@
     this.debutPanne = 0;
     this.hoteAbsent = false;    // (invité) l'hôte a décroché, on l'attend
     this.adieu = false;         // (invité) l'hôte a annoncé la fin
+    this.cede = false;          // une autre page de cet appareil tient la partie
     this.attenteHote = null;
     this.relance = null;
     var self = this;
@@ -181,11 +185,14 @@
     this.ws = null;
     if (!ws) return;
     ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    if (ws.readyState === 0) this.abandon = Date.now();   // sa demande est partie : elle peut arriver au relais après la suivante
     try { ws.close(); } catch (e) {}
   };
 
   Lien.prototype._ouvrir = function () {
     if (this.ferme) return;
+    // l'hôte a repris cette partie dans une autre page : ici, elle a vieilli
+    if (this.o.ailleurs && this.o.ailleurs()) { this._cede(); return; }
     clearTimeout(this.relance);
     this.relance = null;
     this._lacher();
@@ -263,6 +270,16 @@
       ids.forEach(function (id) {
         if (!self.pairs[id]) self._nouveauPair(id);
       });
+      // Prévenus de notre retour, ils redisent bonjour d'eux-mêmes. Mais si
+      // notre ancienne connexion est morte sans un mot, le relais ne leur a
+      // rien dit : à ceux qui se taisent, on demande qui ils sont.
+      clearTimeout(this.appel);
+      this.appel = setTimeout(function () {
+        ids.forEach(function (id) {
+          var muet = self.pairs[id];
+          if (muet && !muet.parle) self._envoyer(id, { t: 'qui' });
+        });
+      }, SILENCE_BONJOUR);
       return;
     }
 
@@ -310,6 +327,12 @@
       if (m.de === 'h') {
         if (this.hoteAbsent) this._hoteRevenu();
         if (m.d && m.d.t === 'adieu') this.adieu = true;
+        // l'hôte est sur une page neuve et ne nous connaît pas : on redit bonjour
+        if (m.d && m.d.t === 'qui') {
+          var hote = this.pairs.h;
+          if (hote && hote.vivant && hote.onOpen) hote.onOpen();
+          return;
+        }
       }
       var q2 = this.pairs[m.de];
       // (hôte) un invité que l'on ne connaît pas encore (relais d'ancienne
@@ -353,14 +376,32 @@
 
   Lien.prototype._fin = function (txt) {
     this.ferme = true;
+    this._lacher(); // un mot de l'hôte revenu trop tard effacerait l'avis et « Reconnecter », sans rendre la place
     this._arreter();
     this._tousPerdus();
     if (this.o.onErreur) this.o.onErreur(txt, true);
   };
 
+  /* Une autre page de cet appareil tient la partie : celle-ci s'arrête là. */
+  Lien.prototype._cede = function () {
+    this.cede = true;
+    this._fin('Cette partie continue sur un autre écran.');
+  };
+
   Lien.prototype._ferme = function (code) {
     if (this.ferme) return;
     var self = this;
+
+    // Notre place vient d'être reprise. Une fois : c'est peut-être notre
+    // propre première connexion, arrivée en retard, et on la reprend. Trois
+    // fois en une minute : une autre page de cet appareil y est, on la lui
+    // laisse (sinon les deux se la prennent sans fin, deux fois par seconde).
+    // Une demande abandonnée depuis peu (réseau haché) n'est pas une autre page.
+    if (code === 4005 && !(Date.now() - this.abandon < 10000)) {
+      var t0 = Date.now();
+      this.prises = (this.prises || []).filter(function (t) { return t0 - t < 60000; }).concat(t0);
+      if (this.prises.length > 2) { this._cede(); return; }
+    }
 
     // refus explicite du relais : inutile d'insister… sauf en pleine partie
     var pourquoi = this.refus ||
@@ -443,6 +484,7 @@
     clearInterval(this.redire);
     clearTimeout(this.relance);
     clearTimeout(this.attenteHote);
+    clearTimeout(this.appel);
     var at = liensActifs.indexOf(this);
     if (at !== -1) liensActifs.splice(at, 1);
   };
@@ -500,7 +542,10 @@
     root.addEventListener('online', reveillerTout);
     if (root.document) {
       root.document.addEventListener('visibilitychange', function () {
-        if (root.document.visibilityState === 'visible') reveillerTout();
+        if (root.document.visibilityState !== 'visible') return;
+        // c'est cette page-ci que l'on regarde : les places reprises avant ne comptent plus
+        liensActifs.forEach(function (l) { l.prises = []; });
+        reveillerTout();
       });
     }
   }
@@ -524,7 +569,7 @@
         role: 'h', url: url, code: opts.code || tirerCode(), cle: opts.cle,
         autoCode: !opts.code, reprise: !!opts.code,
         onPret: opts.onPret, onRetour: opts.onRetour, onPair: opts.onPair,
-        onErreur: opts.onErreur, onEtat: opts.onEtat
+        onErreur: opts.onErreur, onEtat: opts.onEtat, ailleurs: opts.ailleurs
       });
     },
 

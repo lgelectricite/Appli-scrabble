@@ -163,6 +163,7 @@ e.capture() → dataURL ; e.fermer(enchaine)      enchaine : on rouvre dans la f
    aussi dans ouvrir({…}) : peutReprendre() → '' | 'vol' | 'debut', surReprendre()      image perdue en route : le bouton « Reprendre le vol »
                             surPanne(cause)      image perdue ou jeu planté, la carte est là : au jeu de faire taire ses sons
 e.repos()      la partie est finie, sa carte est à l’écran : le téléphone a le droit de s’éteindre jusqu’au prochain bouton touché
+e.repos(false) le jeu repart sans que cet écran ait été touché (un autre joueur a repris) : l’écran est de nouveau tenu allumé
 GG.sim.retour() → true si le bouton retour d’Android a été traité (pause au lieu de quitter)
 ```
 Toujours en paysage : plein écran + `screen.orientation.lock` si possible, sinon le conteneur est tourné de 90° en CSS.

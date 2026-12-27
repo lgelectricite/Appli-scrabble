@@ -894,6 +894,7 @@
       var n = versOctets(s, OCT), h, d, i;
       if (!n || !H.n && !hote) return;
       h = heure(); if (!lireOctets(OCT, n, h, REC) || REC[T] > h + 400 || REC[T] < h - 10000) return;
+      if (REC[VX] * REC[VX] + REC[VZ] * REC[VZ] > 2025 || REC[WX] * REC[WX] + REC[WY] * REC[WY] + REC[WZ] * REC[WZ] > 1600) return;      /* 162 km/h, 40 rad/s : aucune machine n’y va, même dans une falaise (140 et 24 au pire) */
       if (relais) {
         if (j.p.ou !== 'sortie') return;
         d = j.h && REC[T] > j.h; if (!d && j.h) { if (REC[T] < j.h - 2000) return; } else j.h = REC[T];

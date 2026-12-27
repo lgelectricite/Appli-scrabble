@@ -25,7 +25,7 @@ const attends = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /* on attend que ce soit vrai, au plus s secondes ; rend vrai ou faux */
 async function jusque(f, s) { const t = Date.now(); while (!f()) { if (Date.now() - t > s * 1000) return false; await attends(25); } return true; }
 async function relais(opts) { return R = await demarrer(0, opts || { grace: 60000 }); }
-class Prise extends (globalThis.WebSocket || require('ws')) { constructor(url, coupee) { if (!R || String(url).indexOf(R.url + '/') !== 0) { interdites.push(String(url)); throw new Error('relais interdit pendant les essais : ' + url); } super(coupee ? 'ws://127.0.0.1:1/' : url); } }      /* sans réseau : une porte où personne ne répond */
+class Prise extends require('ws') { constructor(url, coupee) { if (!R || String(url).indexOf(R.url + '/') !== 0) { interdites.push(String(url)); throw new Error('relais interdit pendant les essais : ' + url); } super(coupee ? 'ws://127.0.0.1:1/' : url); } }      /* sans réseau : une porte où personne ne répond */
 
 class Ami {
   constructor(o) {

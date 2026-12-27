@@ -154,7 +154,7 @@
       });
     }
     var p = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) {
-      if (r) return r.blob();
+      if (r) return r.blob().catch(function () { return new Blob([]); });      /* son contenu ne vient plus : vide, donc abîmé, et traité comme tel */
       if (horsLigne()) return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); });
       return ch()._telecharge({ url: url, octets: octets }, o.signal, o.surOctets || rien, o.douce).then(function (b) {
         // le site vient d’être mis à jour pendant que l’on jouait : ce fichier n’est plus de la même version que les autres
@@ -240,7 +240,11 @@
     function tente() {
       return contenu(idx, chemin, o).then(function (b) {
         return comme(b).catch(function () {
-          return jette(idx, chemin).then(function () {
+          return (ch()._repond ? ch()._repond() : Promise.resolve(!horsLigne())).then(function (oui) {      /* on ne le jette que si le réseau peut le rendre : illisible une fois n’est pas perdu */
+            verifieArret(o && o.signal);
+            if (!oui) throw erreur('abime', 'Un fichier de la route n’a pas pu être lu. Réessayez\u00a0; si cela recommence, reconnectez-vous un instant\u00a0: il sera repris.');
+            return jette(idx, chemin);
+          }).then(function () {
             if (essai++) throw erreur('abime', 'Un fichier de la route est abîmé. Réessayez\u00a0: il sera retéléchargé.');
             return tente();
           });

@@ -203,7 +203,7 @@ async function place([textes, penche, gaucher]) {
     console.log('--- Trop vite pour bloquer ---');
     await p.evaluate(() => { const P = GG.sim.test.jeu(); GG.sim.test.camera('poursuite'); P.C.passer('4rm'); const f = GG.sim.quadPhysique.replacer, v = P.moi.v; f(v, { x: v.x, z: v.z, cap: v.cap, vitesse: 10.5 }); GG.sim.test.commander(() => ({ direction: 0, gaz: 0.9, freins: 0 })); });
     await remet(); await tape(bouton('mode'), 5, 45); g = await guet(); q = await p.evaluate(() => [GG.sim.test.jeu().C.joueur.mode, GG.sim.test.etat().vitesse]);
-    check('BLOC au-dessus de 30 km/h : refusé, dit une fois, le bouton secoue la tête', q[1] > 8.33 && q[0] === '4rm' && g.vus.filter(t => /30 km/.test(t)).length === 1 && g.tremble >= 4, { q, g });
+    check('BLOC au-dessus de 30 km/h : refusé, dit une fois, le bouton secoue la tête', q[1] > 8.33 && q[0] === '4rm' && g.vus.filter(t => /30\skm/.test(t)).length === 1 && g.tremble >= 4, { q, g });
     await roule(0); await p.waitForFunction(() => Math.abs(GG.sim.test.etat().vitesse) < 0.6); await remet(); await tape(bouton('mode'), 1, 200); g = await guet();
     check('à l’arrêt, il obéit : « Différentiels bloqués », et le refus ne revient pas', g.vus.join() === 'Différentiels bloqués' && await p.evaluate(() => GG.sim.test.jeu().C.joueur.mode) === 'bloque', g);
     await remet(); const m = await p.locator(bouton('mode')).boundingBox(); await doigt('touchStart', [{ x: m.x + m.width / 2, y: m.y + m.height / 2 }]); await attends(1300); await doigt('touchEnd', []); await attends(250); g = await guet();

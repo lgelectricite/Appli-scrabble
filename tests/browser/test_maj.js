@@ -9,16 +9,17 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const RACINE = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
-let failures = 0, version = 1, demandes = 0, vieux = false, coupe = '', lente = 0, coupees = 0, decor = 0, avant = false, muet = false;
+let failures = 0, version = 1, demandes = 0, vieux = false, coupe = '', lente = 0, coupees = 0, decor = 0, avant = false, muet = false, suivante = 0, sansGarde = false, retient = null;
 const muettes = [];
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n);
   else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e) : '')); }
 }
-const serveur = http.createServer((q, r) => {
+const servir = (q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(RACINE, u === '/' ? 'index.html' : u);
   if (!f.startsWith(RACINE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   if (coupe === '*') { coupees++; q.socket.destroy(); return; }
+  if (retient && retient[u] && !q.retenu) { q.retenu = true; const ms = retient[u]; if (suivante && u === '/js/games/quiz.js') { version = suivante; suivante = 0; } setTimeout(() => servir(q, r), ms); return; }      // une autre version est publiée pendant l’installation de celle-ci
   if (muet && u !== '/index.html') { muettes.push(q.socket); return; }                       // connecté, mais rien ne vient jamais
   if (coupe && u === coupe) { r.writeHead(503); r.end(); return; }
   if (decor && q.headers['x-gg-charge'] && /\.(webp|bin)$/.test(u)) { const ms = decor; setTimeout(() => fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': 'application/octet-stream' }); r.end(d); }), ms); return; }
@@ -31,10 +32,11 @@ const serveur = http.createServer((q, r) => {
   if (avant && u === '/css/style.css') d = Buffer.from(String(d).replace(/^.*--crampons.*$/m, ''));
   if (avant && u === '/js/sim/charge.js') d = Buffer.from(String(d).replace("quad: ['outils'", "plusTard: ['outils'"));
   if (avant && u === '/sw.js') d = Buffer.from(String(d).replace(/^ *'(css\/games\/quad\.css|js\/sim\/quad-charge\.js|js\/games\/quad\.js)',$/gm, ''));
+  if (sansGarde && u === '/sw.js' && version % 2 === 0) { const s = String(d).replace(/^.*la version suivante s'installe déjà.*$/m, ''); if (s === String(d)) throw new Error('la garde de la réserve suivante a changé de nom'); d = Buffer.from(s); }
   if (u === '/sw.js') { demandes++; d = Buffer.from(String(d).replace(/var CACHE = 'gggames-v\d+'/, "var CACHE = 'gggames-v9000" + version + "'")); }
   r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': avant ? 'no-cache' : 'max-age=600' });               // la page d'avant est gardée depuis bien plus de dix minutes
   r.end(d);
-});
+}, serveur = http.createServer(servir);
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
 
 (async () => {
@@ -182,6 +184,21 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
     check('la page neuve servie avec les fichiers d’avant, réseau muet : l’appli s’ouvre quand même, sans Crampons', la.join() === 'false,false,true' && ouverte && neuve === '12' && await q.evaluate(() => !GG.byId.quad), [la, ouverte, neuve, Date.now() - t]);
     muet = false; await q.close(); muettes.forEach(s => s.destroy()); q = await c2.newPage(); await q.goto(url); check('… le réseau revenu, la version neuve s’installe, et Crampons est là', await quand(() => !!GG.byId.quad && !!document.querySelector('#screen-home.active .game-tile[data-g="quad"]') && document.querySelectorAll('link[href*="games/quad.css"]').length === 1, 60));
     await c2.close(); }
+
+  /* deux versions publiées coup sur coup : la seconde s’installe pendant que la première prend la main. La réserve de la seconde ne doit jamais rester trouée (sans réseau, des jeux entiers manqueraient) ;
+     d’abord avec une première version d’avant cette garde (78 et moins), qui efface tout ce qui n’est pas à elle, puis avec deux versions qui la connaissent */
+  { const c3 = await browser.newContext({ viewport: { width: 390, height: 844 } }), q = await c3.newPage();
+    const vue = () => q.evaluate(async () => { const o = {}; for (const k of await caches.keys()) { const m = /^gggames-v(\d+)$/.exec(k); if (m) o[m[1] % 100] = (await (await caches.open(k)).keys()).length; } const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify([o, !!(r && r.active && r.active.state === 'activated' && !r.installing && !r.waiting)]); }).catch(() => '');
+    const calme = async () => { let a = '', t = Date.now(); for (const fin = Date.now() + 60000; Date.now() < fin && Date.now() - t < 5000; await attends(200)) { const v = await vue(); if (v !== a || !/true\]$/.test(v)) { a = v; t = Date.now(); } } return JSON.parse(a || '[{}]')[0]; };
+    version = 13; await q.goto(url); const plein = (await calme())[13];
+    for (const [une, deux, garde] of [[14, 15, false], [16, 17, true]]) {
+      sansGarde = !garde; version = une; suivante = deux; retient = { '/js/games/quiz.js': 2500 }; await q.goto(url); for (let i = 0; i < 200 && suivante; i++) await attends(50);
+      /* la page redemande la version pendant que la première s’installe : celle-ci prend la main en pleine installation de la seconde */
+      await q.evaluate(() => { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => 0); }); let r = await calme(); retient = null; const k = Object.keys(r);
+      check('deux versions coup sur coup' + (garde ? '' : ', la première sans la garde') + ' : celle qui tient l’appli a toute sa réserve', plein > 80 && !suivante && k.length === 1 && (+k[0] === une || +k[0] === deux) && r[k[0]] >= plein, [plein, r]);
+      await q.goto(url); r = await calme(); check('… et la seconde est là, entière, à l’ouverture suivante', Object.keys(r).join() === String(deux) && r[deux] >= plein, [plein, r]);
+    }
+    await c3.close(); }
 
   await browser.close(); serveur.closeAllConnections(); serveur.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTest de la mise à jour automatique OK.');
