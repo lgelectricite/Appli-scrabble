@@ -53,6 +53,7 @@
 }
 
 :root {
+  --crampons: 1; /* index.html : ces fichiers-ci connaissent Crampons */
   /* ---- la nuit ---- */
   --bg-0: #0a0b1c;
   --bg-1: #121433;

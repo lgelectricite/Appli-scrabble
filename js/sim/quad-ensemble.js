@@ -599,7 +599,8 @@
   /* ==== 8. le salon */
 
   var PHRASES = {
-    ailleurs: 'Ce code ouvre une sortie de Crampons\u00a0: ouvrez Crampons, «\u00a0À plusieurs\u00a0», puis «\u00a0Rejoindre avec un code\u00a0».',
+    /* lue par une appli d’avant Crampons ; js/app.js y cherche ce mot */
+    ailleurs: 'Crampons est un nouveau jeu\u00a0: fermez votre appli, rouvrez-la et laissez-lui une minute pour le recevoir. Puis touchez de nouveau le lien, ou retapez le code.',
     autre: 'Ce code est celui d’un autre jeu\u00a0: tapez-le depuis l’accueil, «\u00a0Rejoindre avec un code\u00a0».',
     plein: 'Cette sortie est complète\u00a0: six machines au plus.',
     version: 'Les deux téléphones n’ont pas la même version de l’appli\u00a0: fermez-la, puis rouvrez-la, d’un côté comme de l’autre.',

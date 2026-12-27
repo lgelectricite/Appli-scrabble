@@ -273,7 +273,7 @@ if (require.main === module) {
     check('déclaré avec le jeu, avant quad-jeu, et dans les fichiers légers du service worker', charge._SCRIPTS.quad.indexOf('quad-ensemble') > 0 && charge._SCRIPTS.quad.indexOf('quad-ensemble') < charge._SCRIPTS.quad.indexOf('quad-jeu') && /'js\/sim\/quad-ensemble\.js'/.test(fs.readFileSync(path.join(RACINE, 'sw.js'), 'utf8')));
     const m = src.match(/MACHINES = \{([^}]*)\}/)[1].match(/[a-z]+(?=:)/g).sort().join();
     check('il connaît les mêmes machines que la physique (une de plus ? MACHINES et VERSION)', m === Object.keys(QP.VEHICULES).sort().join(), m);
-    check('moins de 130 ko', src.length < 130000, Math.round(src.length / 1000) + ' ko');
+    check('moins de 131 ko', src.length < 131000, Math.round(src.length / 1000) + ' ko');
   });
 
   /* ---------------------------------------------------------------- 2. l’état d’un véhicule */

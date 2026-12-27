@@ -220,7 +220,8 @@ function installe(source) {
   await phase('essai'); await attends(900); await image('essai');
   await dessine(false); await droit();
   const pas = () => p.locator('.vj-essai-pas .ok').count();
-  const suit = async (R, n) => { await main(R); try { await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 30000, polling: 100 }); } catch (e) { /* le contrôle le dira */ } return pas(); };
+  /* que la machine se fige plus de 2,5 s pendant que la main bouge, et le jeu, comme après une pause, reprend le « tout droit » là où elle est : comme un joueur, on se remet droit et l’on recommence */
+  const suit = async (R, n) => { for (let i = 0; i < 3; i++) { if (i) await droit(); await main(R); if (await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 10000, polling: 100 }).then(() => true, () => false)) break; } return pas(); };
   check('pencher à droite touche le premier cône', await suit(32, 1) === 1);
   check('à gauche, le deuxième', await suit(-34, 2) === 2);
   check('à droite, plus loin, le troisième', await suit(46, 3) === 3);
@@ -310,7 +311,8 @@ function installe(source) {
     b = await p.evaluate(() => BRUITS.filter(x => x[0] === 'demarrer')); check('elle a démarré avec son vrai démarreur : plus d’une seconde avant que le moteur prenne', b.length === 1 && b[0][1] > 1 && b[0][1] < 5, b);
     await p.evaluate(() => { GG.sim.test.jeu().marque = 1; GG.sim.test.jeu().e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
     await p.waitForSelector('.sim-panneau'); await attends(1500); b = await son(); check('l’image se coupe : plus un bruit', /L’image s’est coupée/.test(await p.locator('.sim-panneau').textContent()) && b.niveau < 0.0003, b);
-    await p.locator('.sim-panneau button').first().click(); await p.waitForFunction(() => { const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!j && !j.marque && GG.sim.test.etat().phase === 'route'; });
+    /* la partie se rouvre en entier : près de trois minutes sur une machine chargée */
+    await p.locator('.sim-panneau button').first().click(); await p.waitForFunction(() => { const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!j && !j.marque && GG.sim.test.etat().phase === 'route'; }, null, { timeout: 480000 });
     await dessine(false); await attends(3000); b = await son(); check('elle revient, et son vrai moteur avec elle', b.vrai && b.niveau > 0.004, b); await dessine(true); }
   check('la mission repart sans rien demander au réseau (' + n + ' teintes)', s.mission === 'cles' && n > 60 && net.n === 0, [s.mission, n, net.n]);
   /* un habitacle qui n’est jamais arrivé sur ce téléphone : on regarde du capot, pas depuis une caisse vide */

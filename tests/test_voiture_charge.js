@@ -298,6 +298,16 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   /* l’avion et la voiture se partagent le décor, sur le téléphone comme en mémoire */
   neuf(); await charge.garder('avion'); x = await C.poids({ mission: CLES }); verifie(x.socle.manquants === 0 && x.manquants < 6 * MO, 'qui a déjà volé ne reprend que Corniche', mo(x.manquants));
   x = await charge.jeu('voiture'); verifie(await charge.jeu('voiture') === x, 'une seconde partie ne redéplie rien'); await charge.jeu('avion'); verifie(await charge.jeu('voiture') !== x, 'l’autre jeu a pris la place : un seul décor déplié en mémoire');
+  /* une photo du décor commun, illisible (la mémoire manquait) : jetée si le réseau peut la rendre ; sans réseau elle reste, sinon l’avion et la voiture ne partiraient plus */
+  var gardee = function () { return Array.from(magasin['gggames-3d-1'].keys()).some(function (u) { return u.indexOf('/cote-azur/sol/2_2.webp?') > 0; }); }, rateImage = function () { pose('createImageBitmap', function () { return Promise.reject(new Error('mémoire')); }); };
+  d = await charge.jeu('voiture'); avant = gardee(); rateImage(); net.enLigne = false; e = await erreurDe(d.image('sol/2_2.webp')); verifie(avant && e && e.code === 'abime' && gardee(), 'une photo du décor illisible, sans réseau : elle reste sur le téléphone', e && e.message);
+  pose('createImageBitmap', lit); charge.oublier(); d = await charge.jeu('voiture'); x = await d.image('sol/2_2.webp'); verifie(x && x.width, '… on repart, et elle se lit');
+  net.enLigne = true; rateImage(); e = await erreurDe(d.image('sol/2_2.webp')); avant = gardee(); pose('createImageBitmap', lit); net.demandes = []; x = await d.image('sol/2_2.webp'); verifie(e && !avant && x && x.width && photosDici().length === 1 && gardee(), '… avec du réseau : jetée, et reprise à la demande suivante');
+  /* le menu pèse encore quand on touche « Partir » : deux demandes de la table se croisent, et la première répond après la seconde, en plein téléchargement */
+  neuf(); var direct = globalThis.fetch, premiere = null; n = 0;
+  globalThis.fetch = function (u, o) { var r = direct(u, o); return /cote-azur\/monde\.json/.test(String(u && u.url || u)) && !n++ ? new Promise(function (oui) { premiere = function () { premiere = null; oui(r); }; }) : r; };
+  p = charge.poids('voiture'); await pause(20); await charge.jeu('voiture', { progres: function (part) { if (part > 0.3 && premiere) premiere(); } }); await p; globalThis.fetch = direct; await pause(100);
+  relance(); net.enLigne = false; x = await charge.jeu('voiture').catch(function (y) { return y; }); verifie(n === 2 && !premiere && x && x.monde, 'deux demandes de la table qui se croisent : le décor se garde quand même, et l’on repart sans réseau', x && x.message);
 
   console.log('--- L’avion en Europe, loin de la Côte d’Azur : sans ses photos ---');
   function photosDici() { return net.demandes.map(function (q) { return q.nom; }).filter(function (c) { return /cote-azur\/(aero|sol|loin\.webp)/.test(c); }); }

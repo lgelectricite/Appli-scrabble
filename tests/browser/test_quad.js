@@ -954,6 +954,26 @@ async function ensemble(browser) {
     check('une version neuve attend à la porte : la page se recharge avant d’ouvrir le salon, et l’invitation n’est pas perdue', await q.waitForFunction(() => !window.ICI && !!document.querySelector('.o-rejoindre .qd-main'), null, { timeout: 60000 }).then(() => true, () => false) && /Rejoindre Léa Sortie/.test(await P.texte('.qd-bas')), await P.texte());
     P.bruit = true; await P.ctx.close(); amis.splice(amis.indexOf(P), 1); }
 
+  /* un téléphone resté à la version d’avant Crampons (la page est la neuve, js/app.js l’ancien, qui ne connaît pas nos salons) : l’invitation s’y montre comme pour les autres jeux, puis, la version neuve arrivée, se rouvre d’elle-même dans la bonne sortie */
+  { const P = await ami('Zoé'), q = P.p, src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'js', 'app.js'), 'utf8'), vieux = src.replace('if (hote && hote.invite) {', 'if (false) {'); check('(l’appli d’avant se fabrique toujours ainsi)', vieux !== src); P.bruit = false; await q.route(/js\/app\.js/, r => r.fulfill({ contentType: 'application/javascript', body: vieux })); await q.goto(lien);
+    const la = await q.waitForSelector('#screen-online.active #online-invit[data-jeu="quad"]', { state: 'visible', timeout: 20000 }).then(() => true, () => false);
+    await q.unroute(/js\/app\.js/); await q.evaluate(() => { navigator.serviceWorker.dispatchEvent(new Event('controllerchange')); }).catch(() => 0);
+    check('un téléphone d’avant Crampons : l’invitation l’attend, puis se rouvre d’elle-même dans la bonne sortie dès que la version neuve est là', la && await q.waitForSelector('.o-rejoindre .qd-main', { state: 'visible', timeout: 30000 }).then(() => true, () => false) && /Rejoindre Léa Sortie/.test(await P.texte('.qd-bas')), [la, await P.texte('.screen.active')]);
+    P.bruit = true; await P.ctx.close(); amis.splice(amis.indexOf(P), 1); }
+  /* sa propre sortie encore ouverte, elle touche l’invitation d’un autre jeu */
+  { const P = await ami('Nina'), q = P.p; await P.ouvre(); await P.entre(); await P.touche('[data-a="s-creer"]'); await q.waitForSelector('.o-salon .qd-code'); await q.goto(SITE + '?jeu=mots&de=Mamie#c=ABCDEF'); await q.waitForSelector('#online-invit', { state: 'visible', timeout: 20000 }).catch(() => 0); await attends(800);
+    check('une invitation à un autre jeu passe devant sa propre sortie', await q.evaluate(() => document.querySelector('.screen.active').id === 'screen-online' && /Mamie/.test(document.getElementById('online-invit').textContent)), await P.texte('.screen.active'));
+    await q.goto(SITE); check('… et la sortie se retrouve à l’ouverture suivante', await q.waitForSelector('.o-salon .qd-code', { timeout: 20000 }).then(() => true, () => false), await P.texte('.screen.active'));
+    await P.ctx.close(); amis.splice(amis.indexOf(P), 1); }
+
+  /* la sortie qu’elle a quittée, et une partie d’un autre jeu : la carte de l’accueil est celle de la plus récente des deux ; oubliée, elle laisse la place à l’autre */
+  { const P = await ami('Lou'), q = P.p, carte = async () => { await q.reload(); await q.waitForSelector('#btn-reprise'); return net(await q.innerText('#home-reprise')); }, quitte = min => q.evaluate(min => localStorage.setItem('gg-quad-salon', JSON.stringify({ t: Date.now() - min * 6e4, r: 'g', c: 'ABCDEF', d: 'Papi' })), min);
+    await q.goto(SITE); await q.waitForSelector('#catalog', { state: 'visible' }); await quitte(5); check('une sortie quittée il y a cinq minutes : l’accueil propose d’y revenir', /Reprendre la sortie Crampons · code ABCDEF/.test(x = await carte()), x);
+    await q.click('.game-tile[data-g="p4"]'); await q.click('#btn-mini-solo'); await q.click('#btn-msolo-start'); await q.waitForSelector('.p4-cell'); await attends(700); await q.locator('.p4-cell[data-col="3"]').first().click(); await attends(600); y = await carte();
+    check('… mais une partie commencée depuis passe devant', /Reprendre : Puissance 4/.test(y), y); await quitte(0); check('… et si c’est la sortie la plus récente, c’est elle', /Reprendre la sortie/.test(x = await carte()), x);
+    await q.click('#btn-reprise-x'); check('… oubliée, elle rend la place à la partie', /Reprendre : Puissance 4/.test(x = net(await q.innerText('#home-reprise'))), x); await q.click('#btn-reprise'); await q.waitForSelector('#screen-mini.active'); check('… qui reprend', await q.evaluate(() => document.body.getAttribute('data-jeu')) === 'p4');
+    await P.ctx.close(); amis.splice(amis.indexOf(P), 1); }
+
   /* le deuxième téléphone : l’appli n’était pas ouverte, le lien mène droit au bon écran */
   const B = await ami('Tom', { libre: { vehicule: 'sauterelle' } }), b = B.p; await b.goto(lien); await b.waitForSelector('.o-rejoindre .qd-main');
   check('le lien reçu ouvre directement la bonne page : « Léa vous invite »', /Une place vous attend Léa vous invite/.test(await B.texte()) && /Rejoindre Léa Sortie/.test(await B.texte('.qd-bas')) && await b.inputValue('[data-s="nom"]') === 'Tom', await B.texte());
