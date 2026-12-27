@@ -892,7 +892,7 @@ if (require.main === module) {
     {
       /* figé dans un virage, puis en plein demi-tour : son image l’attend sur son arc, sans pivoter à l’envers */
       for (const [vit, guidon, ms, titre] of [[8, 0.25, 900, 'dans un virage'], [3.5, 1, 900, 'en plein demi-tour']]) {
-        const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: vit }, b: { id: 'sauterelle', x: 25, z: -16 }, oa: (v, s) => ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0, direction: s > 2 ? guidon : 0, mode: '4rm' }), ob: () => ordres({ freins: 1 }), sol: plat, duree: 17 }, m = { envers: 0, la: 1, tour: 0 };
+        const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: vit }, b: { id: 'sauterelle', x: 25, z: -16 }, oa: (v, s) => ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.15 + 0.25 * (vit - v.vitesse)) : 0, direction: s > 2 ? guidon : 0, mode: '4rm' }), ob: () => ordres({ freins: 1 }), sol: plat, duree: 17 }, m = { envers: 0, la: 1, tour: 0 };
         o.chaque = (i, t, u, s, dt) => { if (s < 4.5) return; if (!i) { const n = Math.floor((s - 4.5) / 3.1); if (n !== t.gels && n < 4) { t.gels = n; m.tour = Math.max(m.tour, Math.abs(t.v.w.y) * 57.3); t.figer(ms); } return; } const w = t.w; m.la = Math.min(m.la, w.present); if (t.cap0 !== undefined && ((w.cap - t.cap0 + 540) % 360 - 180) / dt < -10) m.envers += dt; t.cap0 = w.cap; };
         await sortie(equipage(o), null, async (T) => { await duo(o, T); check('figé quatre fois ' + titre + ', où il tourne de ' + Math.round(m.tour) + '° par seconde : son image l’attend sur son arc, sans pivoter à l’envers', m.envers < 0.6 && m.la > 0.7, 'à l’envers pendant ' + f2(m.envers) + ' s en tout ; présent à ' + f2(m.la) + ' au moins'); });
       }
@@ -1010,19 +1010,19 @@ if (require.main === module) {
   });
 
   partie('treuil', 'Le treuil entre amis', async () => {
-    const boue = () => QS.essai({ nature: (x, z) => z > -3 ? NAT.boue : NAT.terre, hauteur: () => 0, detail: false }), m = { fa: [], fb: [], va: 0, vb: 0, dits: [], seul: 0 }; let etat = 0, za = 0, zb = 0, lache = 0;
-    const o = { a: { id: 'tarasque', x: 0, z: -9 }, b: { id: 'grillon', x: 0.3, z: -2.35 }, sol: boue, duree: 16, oa: () => ordres({ freins: 1, treuil: etat === 1 ? 1 : 0 }), ob: (v, s) => ordres({ gaz: s < 1.6 ? 1 : etat === 1 ? 0.2 : 0, freins: etat === 2 ? 1 : 0 }) };
+    const boue = () => QS.essai({ nature: (x, z) => z > -3 ? NAT.boue : NAT.terre, hauteur: () => 0, detail: false, vase: 0.6 }), m = { fa: [], fb: [], va: 0, vb: 0, dits: [], seul: 0 }; let etat = 0, za = 0, zb = 0, lache = 0;
+    const o = { a: { id: 'tarasque', x: 0, z: -9 }, b: { id: 'sanglier', x: 0.3, z: -2 }, sol: boue, duree: 16, oa: () => ordres({ freins: 1, parking: true, treuil: etat === 1 ? 1 : 0 }), ob: (v, s) => ordres({ gaz: s < 1.6 ? 1 : etat === 1 ? 0.2 : 0, freins: etat === 2 ? 1 : 0 }) };
     o.chaque = (i, t, u, s) => {
       if (i === 0) {
-        if (!etat && s > 2.2) { za = t.v.z; zb = u.v.z; m.seul = -2.35 - zb; m.accroche = t.E.accrocher(t.v, u.E.moi); etat = 1; m.t = temps; }
+        if (!etat && s > 2.2) { za = t.v.z; zb = u.v.z; m.seul = -2 - zb; m.accroche = t.E.accrocher(t.v, u.E.moi); etat = 1; m.t = temps; }
         if (etat === 1) { if (t.v.treuil) m.fa.push(t.v.treuil.force); else m.perdu = (m.perdu || 0) + 1; m.va = Math.max(m.va, allure(t.v)); if (u.v.z < -3.75 || s > 15.4) { etat = 2; m.duree = temps - m.t; m.sorti = zb - u.v.z; m.tire = Math.abs(t.v.z - za); t.E.decrocher(t.v); lache = temps; } }
       } else { if (etat && t.v._s.tr) { if (!m.tenu) m.tenu = temps - m.t; m.fb.push(t.v._s.tr.F); m.vb = Math.max(m.vb, allure(t.v)); } if (etat === 2 && !t.v._s.tr && !m.libre) m.libre = temps - lache; }
     };
     await sortie(equipage(o), null, async (T) => {
       await monter(o, T); await attendre(() => etat === 2, 18000); await passer(700); T.forEach((t) => { t.images = null; }); const [a, b] = T, moy = (l) => l.reduce((x, y) => x + y, 0) / l.length;
-      check('le câble s’accroche, l’autre bout tient en moins de trois dixièmes de seconde', m.accroche === true && m.tenu > 0 && m.tenu < 300, m.tenu && Math.round(m.tenu) + ' ms'); check('l’enlisé sort de sa boue, tiré par l’autre', m.sorti > 1.2 && m.seul < 0.25 && b.v.z < -3.7, 'seul, il n’avait fait que ' + f2(m.seul) + ' m ; tiré de ' + f1(m.sorti) + ' m en ' + f1(m.duree / 1000) + ' s'); check('personne n’est catapulté, le tireur ne bouge pas', m.va < 0.4 && m.vb < 0.8 && m.tire < 0.1 && a.max.roulis < 5 && b.max.roulis < 8 && !m.perdu, f1(m.vb * 3.6) + ' km/h au plus');
-      /* un câble est raide : que les deux téléphones diffèrent d’un centimètre, et leurs efforts diffèrent de 300 N */
-      check('les deux bouts tirent à peu près autant', Math.abs(moy(m.fa) - moy(m.fb)) < 700 && moy(m.fa) > 200 && moy(m.fb) > 200 && pire(m.fa) < 6000 && pire(m.fb) < 6000, f2(moy(m.fa) / 1000) + ' et ' + f2(moy(m.fb) / 1000) + ' kN, au plus ' + f1(pire(m.fa) / 1000)); check('lâché d’un côté, il l’est de l’autre', m.libre > 0 && m.libre < 400 && !a.v.treuil && !b.v._s.tr, m.libre && Math.round(m.libre) + ' ms');
+      check('le câble s’accroche, l’autre bout tient en moins de trois dixièmes de seconde', m.accroche === true && m.tenu > 0 && m.tenu < 300, m.tenu && Math.round(m.tenu) + ' ms'); check('l’enlisé sort de sa boue, tiré par l’autre', m.sorti > 1.2 && m.seul < 0.25 && b.v.z < -3.7, 'seul, il n’avait fait que ' + f2(m.seul) + ' m ; tiré de ' + f1(m.sorti) + ' m en ' + f1(m.duree / 1000) + ' s'); check('personne n’est catapulté, le tireur ne bouge pas', m.va < 0.4 && m.vb < 1.1 && m.tire < 0.1 && a.max.roulis < 5 && b.max.roulis < 8 && !m.perdu, f1(m.vb * 3.6) + ' km/h au plus ; le tireur bouge de ' + f1(100 * m.tire) + ' cm, à ' + f2(m.va) + ' m/s au plus ; penchés de ' + f1(a.max.roulis) + ' et ' + f1(b.max.roulis) + '°');
+      /* un câble est raide : que les deux téléphones diffèrent d’un centimètre, et leurs efforts diffèrent de 300 N ; le treuil avale jusqu’à 30 cm par seconde */
+      check('les deux bouts tirent à peu près autant', Math.abs(moy(m.fa) - moy(m.fb)) < 0.4 * moy(m.fa) && moy(m.fa) > 200 && moy(m.fb) > 200 && pire(m.fa) < 8000 && pire(m.fb) < 8000, f2(moy(m.fa) / 1000) + ' et ' + f2(moy(m.fb) / 1000) + ' kN, au plus ' + f1(pire(m.fa) / 1000)); check('lâché d’un côté, il l’est de l’autre', m.libre > 0 && m.libre < 400 && !a.v.treuil && !b.v._s.tr, m.libre && Math.round(m.libre) + ' ms');
       const creux = (S) => { let h = 0; for (let x = -0.6; x < 1.2; x += 0.1) for (let z = -2.9; z < -1; z += 0.1) h = Math.max(h, S.profondeur(x, z)); return h; }; check('ses roues creusent la boue chez l’autre aussi', creux(b.S) > 0.02 && creux(a.S) > 0.02 && creux(a.S) < 1.5 * creux(b.S) + 0.02, f1(100 * creux(b.S)) + ' cm chez lui, ' + f1(100 * creux(a.S)) + ' chez l’autre');
       check('l’écran sait qui tire qui', b.entendu('cable', 'h').length === 2 && b.entendu('cable', 'h')[0][2].a === 'j1' && b.entendu('cable', 'h')[1][2].a === null);
     });

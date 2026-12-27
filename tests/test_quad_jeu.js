@@ -158,7 +158,7 @@ function pente() {
       }
       check(q[0], bon, dits.join(' ; '));
       if (q[6]) {
-        const lent = passe(S, n, x, z, r, q[4], ['2rm', 'H', 1.5]); check('… au pas et en deux roues, on s’y plante', !/ s$/.test(lent), lent);
+        const lent = passe(S, n, x, z, r, q[4], ['2rm', 'H', 1.5]); check('… au pas et en deux roues, on en sort aussi, sans treuil', / s$/.test(lent), lent);      /* demandé par le propriétaire, 27 décembre : une mare rend toujours la machine */
         const s = Math.sin(q[4] * D), u = -Math.cos(q[4] * D), k = S.troncs(x, z, 13.5, T); let devant = 0, derriere = 0;
         for (let i = 0; i < k; i++) { const a = (T[i].x - x) * s + (T[i].z - z) * u; if (T[i].r < 0.05) continue; if (a > 4) devant++; if (a < -4) derriere++; }
         check('… avec un arbre pour le treuil des deux côtés', devant > 0 && derriere > 0, devant + ' et ' + derriere);

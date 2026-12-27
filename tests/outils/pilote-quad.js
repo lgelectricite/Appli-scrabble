@@ -212,7 +212,7 @@
   function jouer(id, o) {
     o = o || {};
     return mondeDe(id, o.ciel).then(function (S) {
-      var M = QM.creer(id, S, { vehicule: o.vehicule, ms: 1e9, aide: o.aide }), dt = 1 / 60, ordres = {}, reg = { niveau: o.aide || 'assiste', boite: 'auto' }, t = 0, tr = 0, v, P, m, r, i, e, B = { id: id, etat: '', pire: 0, vmax: 0, ouVmax: '', penche: 0, ouPenche: '', messages: [], sauts: [], fin: null }, vol = null, cpu = process.cpuUsage();
+      var M = QM.creer(id, S, { vehicule: o.vehicule, ms: 1e9, aide: o.aide }), dt = 1 / 60, ordres = {}, reg = { niveau: o.aide || 'assiste', boite: 'auto', seul: !!M.def.seul }, t = 0, tr = 0, v, P, m, r, i, e, B = { id: id, etat: '', pire: 0, vmax: 0, ouVmax: '', penche: 0, ouPenche: '', messages: [], sauts: [], fin: null }, vol = null, cpu = process.cpuUsage();
       S.fenetre.suivre(M.depart.x, M.depart.z, 1e9, 0, 0);
       v = QP.creer(M.vehicule, S, { x: M.depart.x, z: M.depart.z, cap: M.depart.cap, charge: M.charge ? M.charge.kg : 0 }); M.placer();
       P = new PiloteQuad(M, S, v, o); if (o.pilote) o.pilote(P);

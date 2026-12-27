@@ -46,16 +46,16 @@
 
   /* chiffres : docs/JEU-QUAD.md § 5.2, la source unique. deb : débattement de roue (cm), garde (cm), v (km/h), kw */
   var MACHINES = {
-    sanglier: { nom: 'Sanglier 700', court: 'Sanglier', genre: 'Quad utilitaire 4×4', couleur: '#d8662c', kg: 350, kw: 35, v: 105, courte: 45, deb: 25, garde: 29, long: 212, haut: 122,
+    sanglier: { nom: 'Sanglier 700', court: 'Sanglier', genre: 'Quad utilitaire 4×4', couleur: '#d8662c', kg: 350, kw: 60, v: 120, courte: 45, deb: 25, garde: 29, long: 212, haut: 122,
       txt: 'Lourd, fort, jamais pressé. Quatre roues motrices, une gamme courte et un treuil\u00a0: quand ça ne passe pas, c’est lui qu’il faut.',
       roues: 'Deux à l’arrière, ou les quatre', gammes: 'Longue, et courte pour le franchissement', blocage: 'L’avant, d’une touche. L’arrière l’est d’origine.', treuil: 'Oui, à l’avant', modes: ['2rm', '4rm', 'bloque'] },
-    grillon: { nom: 'Grillon 300', court: 'Grillon', genre: 'Petit quad facile', couleur: '#2f7f93', kg: 200, kw: 16, v: 65, courte: 0, deb: 16, garde: 21, long: 178, haut: 110,
+    grillon: { nom: 'Grillon 300', court: 'Grillon', genre: 'Petit quad facile', couleur: '#2f7f93', kg: 200, kw: 27, v: 80, courte: 0, deb: 16, garde: 21, long: 178, haut: 110,
       txt: 'Petit, léger, docile. Parfait pour apprendre et pour se faufiler entre les pins. Devant une grande marche, il préfère faire le tour.',
       roues: 'Deux, à l’arrière', gammes: 'Une seule, automatique', blocage: 'L’arrière, d’origine', treuil: 'Non', modes: ['2rm'] },
-    sauterelle: { nom: 'Sauterelle 450', court: 'Sauterelle', genre: 'Quad sport', couleur: '#a93a2a', kg: 178, kw: 32, v: 115, courte: 0, deb: 27, garde: 25, long: 185, haut: 110,
+    sauterelle: { nom: 'Sauterelle 450', court: 'Sauterelle', genre: 'Quad sport', couleur: '#a93a2a', kg: 178, kw: 48, v: 130, courte: 0, deb: 27, garde: 25, long: 185, haut: 110,
       txt: 'La plus légère et la plus vive\u00a0: cinq rapports, de longs amortisseurs, le goût des sauts. Sur les cailloux, elle demande des mains sûres.',
       roues: 'Deux, à l’arrière', gammes: 'Cinq rapports, comme une moto', blocage: 'L’arrière, d’origine', treuil: 'Non', modes: ['2rm'] },
-    tarasque: { nom: 'Tarasque 1000', court: 'Tarasque', genre: 'Buggy 4×4, deux places', couleur: '#7f9468', kg: 690, kw: 80, v: 122, courte: 48, deb: 46, garde: 36, long: 310, haut: 183,
+    tarasque: { nom: 'Tarasque 1000', court: 'Tarasque', genre: 'Buggy 4×4, deux places', couleur: '#7f9468', kg: 690, kw: 135, v: 140, courte: 48, deb: 46, garde: 36, long: 310, haut: 183,
       txt: 'Un arceau, deux sièges, un volant. Ses roues montent et descendent de presque un demi-mètre\u00a0: il grimpe à peu près partout, s’il passe en largeur.',
       roues: 'Deux à l’arrière, ou les quatre', gammes: 'Longue, et courte pour le franchissement', blocage: 'L’avant et l’arrière, d’une touche', treuil: 'Oui, à l’avant', modes: ['2rm', '4rm', 'bloque'] }
   };
@@ -961,7 +961,7 @@
   var ASTUCES = [
     'Engagez les quatre roues avant l’obstacle, pas dedans.',
     'Une roue tourne dans le vide\u00a0? Bloquez, sa voisine se remet à pousser.',
-    'Dans la vase, plus on patine, plus on creuse. Levez le pied.',
+    'Dans la boue, gardez les gaz\u00a0: une fois lancée, la machine en sort toujours.',
     'En descente raide, la gamme courte freine mieux que les freins.',
     'Posez les roues sur le haut des pierres, jamais entre.',
     'Dans un gué, une allure régulière garde l’eau devant la machine.',
@@ -1295,7 +1295,7 @@
     return '<div class="qd-page"><div class="qd-tete"><h2>Garage</h2></div>' + choixMachine(id, QUATRE, 'garage') + '<div class="qd-deux"><div>' +
       '<div class="qd-fosse">' + imageOu(id, '', 'large') + fosse(id, teinteDe(id)) + '</div>' + choixCouleur(id) +
       '<div class="qd-entete"><small>' + q.genre + '</small><h2>' + q.nom + '</h2><p>' + q.txt + '</p></div>' +
-      '<ul class="qd-barres">' + barre('Poids', q.kg, 690, q.kg + '\u00a0kg') + barre('Puissance', q.kw, 80, Math.round(q.kw * 1.3596) + '\u00a0ch') + barre('Débattement', q.deb, 46, q.deb + '\u00a0cm') + barre('Garde au sol', q.garde, 36, q.garde + '\u00a0cm') + barre('Vitesse', q.v, 122, q.v + '\u00a0km/h') + '</ul>' +
+      '<ul class="qd-barres">' + barre('Poids', q.kg, 690, q.kg + '\u00a0kg') + barre('Puissance', q.kw, 135, Math.round(q.kw * 1.3596) + '\u00a0ch') + barre('Débattement', q.deb, 46, q.deb + '\u00a0cm') + barre('Garde au sol', q.garde, 36, q.garde + '\u00a0cm') + barre('Vitesse', q.v, 140, q.v + '\u00a0km/h') + '</ul>' +
       '<p class="qd-note">Débattement\u00a0: de combien une roue monte et descend pour suivre le terrain. Garde au sol\u00a0: la place libre sous le ventre.</p></div><div>' +
       '<h3>Qui pousse, et quand</h3><div class="qd-transmission">' + transmission(id, mode, leve) + '<div>' + (quatre ? segments('mode', MODES, mode, 'mode') + bascule('leve', 'Une roue avant en l’air', '', leve, 'leve') : '') +
       '<p aria-live="polite">' + MOTS[quatre ? mode + (leve ? '-air' : '') : 'seul'] + '</p></div></div>' +

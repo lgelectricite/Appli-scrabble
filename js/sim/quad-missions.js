@@ -90,6 +90,7 @@
    *   pont      true : la ligne passe sur les ponts (portes et objets se posent sur leur tablier) ; sinon, dessous
    *   genre     'ecole' | 'franchir' | 'randonnee' | 'chrono' | 'course' | 'secours' | 'trial' ; en trial, un arrêt, un recul, un piquet, une reprise coûtent chacun « faute » secondes
    *   ciel, mode, gamme     le ciel du jour (celui du menu ; 'beau' si rien n’est dit), et les réglages au départ
+   *   seul      true : en assisté, la machine n’engage pas ses ponts d’elle-même (la leçon les apprend)
    *   faute     secondes par faute         couloir   on ne s’écarte pas de la ligne de plus de tant de mètres
    *   manque    une porte manquée coûte deux fautes, trois dans une chicane, et l’on continue          saute     elle est seulement comptée ; sans l’un ni l’autre, on revient la prendre
    *   pierres   true : une roue montée sur un objet de la fiche compte comme un choc          ancres    [{s, e, dy}] : des points d’ancrage le long de la ligne
@@ -133,7 +134,7 @@
   /* planté dans les pierres : d’abord le réglage qui manque, puis le geste */
   var COINCE = [
     { t: 'Arrêtez-vous, et passez en courte\u00a0: touchez H', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && v.boite.gamme === 'H'; } },
-    { t: 'Bloquez tout\u00a0: les quatre roues tireront ensemble', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && j.mode !== 'bloque'; } }, MOINS
+    { t: 'Bloquez tout\u00a0: les quatre roues tireront ensemble', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && j.mode !== 'bloque' && v.transmission.mode !== 'bloque'; } }, MOINS
   ];
 
   /* à moins de « loin » mètres du bord d’un bourbier que l’on a devant soi (0 : dedans) */
@@ -144,7 +145,8 @@
   }
   var VASE = [
     { t: 'Trop lent\u00a0: reculez, et reprenez de l’élan', d: 0.3, si: function (M, v, j, S) { var d = vase(M, v, S); return d > 1 && d < 6 && v.vitesse > 0.5 && v.vitesse < 4; } },
-    { t: 'Planté\u00a0: touchez Treuil, le câble ira au bloc devant vous', d: 2, si: function (M, v, j, S) { return vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } }
+    { t: 'Gardez tous les gaz\u00a0: les crampons travaillent', d: 0.8, si: function (M, v, j, S) { return M.n.vase < 6 && vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } },
+    { t: 'Planté\u00a0: touchez Treuil, le câble ira au bloc devant vous', d: 0.2, si: function (M, v, j, S) { var y = vase(M, v, S) < 0.1 && planteEnCote(M, v, j); M.n.vase = y ? (M.n.vase || 0) + M.dt : 0; return M.n.vase > 6; } }
   ];
 
   /* ---------------------------------------------------------------- l’école */
@@ -166,7 +168,7 @@
 
   /* arrêté au milieu d’une côte de 16° sur l’herbe mouillée : les roues arrière seules n’y repartent jamais, les quatre toujours */
   def('quatre-roues', {
-    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', allure: 5,
+    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', seul: true, allure: 5,
     ligne: ['1698,1861.6 1702,1861.4 1706,1861 1712,1860.5 1720,1860.2 1728,1860 1736,1859.5 1744,1858 1752,1860 1760,1866'],
     etapes: [
       { t: 'Montez, puis arrêtez-vous entre les fanions jaunes', pts: [{ s: 19.5, g: 'arret', r: 3.5, d: 0.5 }], conseils: [{ t: MOINS.t, d: 1.5, si: function (M, v, j) { return j.gaz > 0.4 && patine(v) > 0.4 && v.vitesse < 1.2; } }, { t: 'Reculez jusqu’en bas, et reprenez avec de l’élan', d: 2, si: planteEnCote }] },
@@ -178,9 +180,9 @@
     buts: [{ t: 'Repartir du premier coup', max: ['reculs', 0], des: 3, jusqu: 4 }, { t: 'Patiner moins de quinze secondes', max: ['patine', 15] }]
   });
 
-  /* on descend l’adrech, de dix à vingt degrés avec deux ressauts à trente, on remonte l’ubac, en face, à dix-huit : sans rien toucher, la longue arrive en bas à 18 ou 20 km/h, la courte à 9 ; et, d’un filet de gaz, la longue ne repart pas */
+  /* on descend l’adrech, de dix à vingt degrés avec deux ressauts à trente, on remonte l’ubac, en face, à dix-huit : sans rien toucher, la longue arrive en bas à 20 km/h, la courte à 9 ; et, d’un filet de gaz (un quart), la courte grimpe, la longue ne repart pas */
   def('gamme-courte', {
-    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', allure: 4,
+    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', seul: true, allure: 4,
     ligne: ['1548,1427 1546.6,1433 1545.2,1439 1544.3,1445 1543.8,1451 1543.2,1457 1542.5,1463 1541.8,1469 1541.2,1475 1540.2,1480.5 1538.4,1485.5 1537.9,1490.5 1538.2,1495.5 1539.4,1500.5 1541.6,1505.5 1544.6,1510 1548.4,1513.6'],
     etapes: [
       { t: 'En longue, descendez, et arrêtez-vous aux fanions jaunes', pts: [{ p: [1544.6, 1442.5], g: 'arret', r: 4, d: 0.3 }] },
@@ -200,7 +202,7 @@
    * ses étoiles) : la seconde série est là pour comparer.
    */
   def('ponts-croises', {
-    carte: 'barnabe', vehicule: 'tarasque', genre: 'ecole', gamme: 'L', allure: 3,
+    carte: 'barnabe', vehicule: 'tarasque', genre: 'ecole', gamme: 'L', seul: true, allure: 3,
     ligne: ['421,1284 418.5,1272 415.5,1260 413.5,1248 413,1236 412.5,1224'],
     objets: (function () { var l = [], i; for (i = 0; i < 11; i++) l.push({ genre: 'table', s: 13 + 2.1 * i + (i > 6 ? 4.6 : 0), e: i & 1 ? 0.75 : -0.75, a: 1.3, b: 0.48, c: 1.35, plat: 0, nature: 6 }); return l; })(),
     etapes: [
@@ -295,8 +297,8 @@
   });
 
   /*
-   * Ce qui passe la vase, c’est l’élan : sous quatre mètres par seconde on y reste, dans tous les modes ; au-delà de six, on traverse, même en deux roues motrices ; entre les deux, bloquer
-   * fait la différence. Planté, il reste le câble : après chaque bourbier, un bloc au bord de la piste, à portée.
+   * Ce qui passe la vase, ce sont des gaz francs : lancé, on traverse ; arrêté au milieu, gaz à fond, les crampons brassent et ressortent la machine en quelques secondes ; d’un filet de gaz, on s’y
+   * plante, dans tous les modes, et l’étoile de l’arrêt est perdue. Il reste alors le câble : après chaque bourbier, un bloc au bord de la piste, à portée.
    */
   def('bourbier', {
     carte: 'esteron', vehicule: 'tarasque', genre: 'franchir', ciel: 'pluie', mode: '4rm', allure: 5,

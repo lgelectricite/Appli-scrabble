@@ -336,10 +336,10 @@
   var CONSEILS = {
     '4rm': ['mode', 'Ça patine\u00a0: passez en 4RM'], bloque: ['mode', 'Une roue tourne à vide\u00a0: bloquez (BLOC)'], L: ['gamme', 'Ça force\u00a0: gamme courte (L)'], H: ['gamme', 'Terrain roulant\u00a0: gamme longue (H)'],
     '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['', 'Reculez un peu, puis reprenez avec de l’élan'],
-    pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'],
+    pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'], contourne: ['', 'Trop raide ici\u00a0: passez ailleurs'],
     /* et deux de la partie : quand rien de tout cela ne peut servir */
     rien: ['redresser', 'Rien où accrocher le câble\u00a0: «\u00a0Repartir\u00a0»'], vain: ['redresser', 'Trop profond\u00a0: touchez «\u00a0Repartir\u00a0»']
-  };
+  }, PLANTE = /^(?:treuil|pousser|recule|contourne|balancer|rien|vain)$/;      /* bloqué : la phrase reste à l’écran tant que c’est vrai, et chaque fois que ça l’est */
 
   /*
    * C = creerMains(e, {F (fiche), R (réglages), H, treuil: {appui(), tient(oui), peut(), pris()}, redresser(), vue(), actif()})
@@ -492,6 +492,7 @@
       if (code === 'L') return a > 1.2 ? 'Arrêtez-vous, puis gamme courte (L)' : v && v.tangage < -8 ? 'Descente raide\u00a0: gamme courte (L)' : CONSEILS.L[1];
       if (code === 'H') return a > 1.2 ? 'Arrêtez-vous, puis gamme longue (H)' : CONSEILS.H[1];
       if (code === '4rm' && j.mode === 'bloque') return 'Terrain roulant\u00a0: 4RM suffit';
+      if (code === 'pousser' && v && v.tangage > 12) return 'Ça patine\u00a0: descendez, et poussez';
       return code === 'recule' && v && BUTE[v.bute] || CONSEILS[code][1];
     }
     /* le bouton obéirait-il, là, maintenant ? Les mêmes seuils que ses refus */
@@ -506,16 +507,18 @@
     C.conseille = function (code, v) {
       var q = code ? CONSEILS[code] : null, id = q && B[q[0]] && touchable(q[0], code, v) ? q[0] : '', vieux = dit;
       if (bat !== id) { if (bat) B[bat].classList.remove('bat'); bat = id; if (bat) B[bat].classList.add('bat'); }
-      if ((code || null) === avis) return; avis = code || null;
+      if ((code || null) === avis) { if (dit && PLANTE.test(avis) && (!H.dit() || H.dit() === dit)) H.toast(dit, ''); return; }      /* un autre message passe devant ; elle revient ensuite */
+      avis = code || null;
       if (dit) { dit = null; H.tait({ test: function (x) { return x === vieux; } }); }
-      if (q && !redit(code, v)) { dit = raison(code, v); H.toast(dit, 'aide', 30); }
+      if (q && (PLANTE.test(code) || !redit(code, v))) { dit = raison(code, v); if (PLANTE.test(code)) H.toast(dit, ''); else H.toast(dit, 'aide', 30); }
     };
     C.oublie = function () { DITS.length = iDit = 0; };
     C.montrer = function (v, choix) {
-      var manuel = rapports && R.boite === 'manuelle' && R.aide !== 'assiste', t = o.treuil.pris(), ar;
+      var manuel = rapports && R.boite === 'manuelle' && R.aide !== 'assiste', t = o.treuil.pris(), ar, k;
       montre('mode', quatre); montre('gamme', courte); montre('rapport+', manuel); montre('rapport-', manuel);
       montre('treuil', choix.tenu || !!F.treuil && (t || o.treuil.peut())); montre('pousser', aPied && !choix.tenu && (j.pousser || choix.plante || v.conseil === 'pousser'));      /* au bout du câble d’un ami, « Lâcher » a cette place */ montre('redresser', choix.secours);
-      if (vu.m !== j.mode) { vu.m = j.mode; B.mode.setAttribute('data-m', j.mode); c.etat('mode', j.mode === '2rm' ? '2RM' : j.mode === '4rm' ? '4RM' : 'BLOC'); c.etat('mode', j.mode !== '2rm'); }
+      ar = v.transmission.auto && j.mode !== 'bloque' && v.transmission.mode !== j.mode ? v.transmission.mode : ''; k = ar || j.mode;      /* la machine les a engagées d’elle-même : la touche le montre */
+      if (vu.m !== k + !!ar) { vu.m = k + !!ar; B.mode.setAttribute('data-m', k); c.etat('mode', ar ? 'Auto' : k === '2rm' ? '2RM' : k === '4rm' ? '4RM' : 'BLOC'); c.etat('mode', k !== '2rm'); }
       if (vu.g !== j.gamme) { vu.g = j.gamme; B.gamme.firstChild.firstChild.textContent = j.gamme; c.etat('gamme', j.gamme === 'L' ? 'Courte' : 'Longue'); c.etat('gamme', j.gamme === 'L'); }
       ar = t ? choix.decroche ? 'Décrocher' : 'Tenir' : choix.tenu ? 'Lâcher' : 'Treuil'; if (vu.t !== ar) { vu.t = ar; c.etat('treuil', ar); c.etat('treuil', t); }
       if (vu.tire !== j.treuil) { vu.tire = j.treuil; B.treuil.classList.toggle('tire', j.treuil > 0); }
@@ -1603,6 +1606,7 @@
     }
     function nouvelleMission() {
       M = P.M = sim.quadMissions ? sim.quadMissions.creer(qui, S, { vehicule: idVeh, couleur: couleur, ms: 0.6, aide: P.regl.niveau }) : null;      /* ses rivaux roulent avec la même aide que lui */
+      P.regl.seul = !!(M && M.def && M.def.seul);                                                          /* les leçons qui apprennent ces touches : la machine n’engage rien d’elle-même */
       P.etoilesTemps = o.tour && o.tour.meilleur ? 'À battre\u00a0: ' + duree(o.tour.meilleur.t, true) + ', par ' + o.tour.meilleur.nom : M && M.or ? 'Temps d’or\u00a0: ' + duree(M.or, false) : '';
     }
     function depart() {
@@ -1790,7 +1794,7 @@
       else if ((tCarton += dt) > (X && P.phase === 'podium' ? 600 : 60)) { tCarton = 0; if (!X) e.pause(true, 'carton'); else if (!porteLesAutres()) { oubli = true; e.repos(); } }
     }
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
-    var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|treuil)$/;
+    var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|treuil|contourne|pousser)$/;
     function consigne() { var q = M && !P.libre && M.etapes[M.etape]; return q ? q.texte : ''; }
     /* commandes, conduite, sol, règles */
     function avance(dt, ms) {
@@ -1884,7 +1888,7 @@
     /* ---------- l’affichage lit la machine ; les boutons, dix fois par seconde ---------- */
     function montrer(dt) {
       var v = ici(), E = H.etat, t = v.transmission, i, r, k, c, x, y, z;
-      E.oeil = K.casque === true; E.vitesse = v.vitesse; E.rapport = v.boite.rapport; E.mode = t.mode; E.ordre = C.joueur.mode; E.engage = t.engage; E.avant = t.avant; E.arriere = t.arriere; E.braquage = (v.roues[0].braquage + v.roues[1].braquage) / 2; E.roulis = v.roulis; E.tangage = v.tangage;
+      E.oeil = K.casque === true; E.vitesse = v.vitesse; E.rapport = v.boite.rapport; E.mode = t.mode; E.ordre = t.auto ? t.mode : C.joueur.mode; E.engage = t.engage; E.avant = t.avant; E.arriere = t.arriere; E.braquage = (v.roues[0].braquage + v.roues[1].braquage) / 2; E.roulis = v.roulis; E.tangage = v.tangage;
       /* une roue n’est dite en l’air, ou en train de patiner, que si cela dure un peu : sinon tout clignote dans les cailloux */
       for (i = 0; i < 4; i++) { r = v.roues[i]; wAir[i] = r.contact ? 0 : wAir[i] + dt; wPat[i] = r.patine > 0.35 && r.contact ? min(0.3, wPat[i] + dt) : max(0, wPat[i] - dt * 0.8); k = wAir[i] > 0.12 ? 2 : wPat[i] > 0.09 ? 1 : 0; if (i === 0) E.w0 = k; else if (i === 1) E.w1 = k; else if (i === 2) E.w2 = k; else E.w3 = k; }
       /* où aller : la mission, sinon l’endroit choisi sur la carte, sinon le franchissement voisin */
@@ -2001,7 +2005,8 @@
       if (C.joueur.pousser) return P.secours && tPied > 10 ? 'vain' : null;
       /* la boîte et les ponts : c’est au pilote de choisir en trial, à la consigne quand elle en parle déjà ; et l’on ne touche à rien avec une machine au bout du câble */
       if (BOITE.test(c) && (M && M.genre === 'trial' || K.remorque || DEJA.test(consigne())) || essaie && GESTE.test(c)) return null;
-      return c === 'treuil' && !T.ancre ? P.secours ? 'rien' : null : c;
+      if (c === 'treuil' && !T.ancre) c = v.tangage > 14 ? 'contourne' : P.secours ? 'rien' : null;
+      return c === 'contourne' && M && !P.libre ? 'recule' : c;                                                         /* en mission, le chemin passe par là */
     }
     function surveiller(dt, j) {
       var v = moi.v, a = abs(v.vitesse), k, dx, dz;

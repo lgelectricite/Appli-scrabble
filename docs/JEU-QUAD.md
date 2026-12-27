@@ -51,7 +51,7 @@ Trois carrés de 2 560 m, choisis pour leurs pistes et leur roche. Zone et photo
 | 5 | `sable` | non | 12 | `bois` rondin, planche | oui |
 | 6 | `terre` piste sèche tassée | non | 13 | `labour` terre rouge meuble | non |
 
-Chaque nature porte : `id`, `nom`, `dur`, `mu` et `muG` (pneu qui tient, pneu qui glisse, au sec), `mouille` (facteur sous la pluie), `c` (kPa), `phi` (degrés), `K` (m), `kz` (raideur
+Chaque nature porte : `id`, `nom`, `dur`, `mu` et `muG` (pneu qui tient, pneu qui glisse, au sec), `pousse` (ce que les crampons y gagnent quand la roue pousse, § 5.1), `mouille` (facteur sous la pluie), `c` (kPa), `phi` (degrés), `K` (m), `kz` (raideur
 d’enfoncement), `n`, `fond` (m, où cela redevient ferme), `roule` (résistance), `creuse` 0..1 (facilité à creuser une ornière), `couleur`, `poussiere` 0..1, `eclat` 0..1 (boue, eau projetées), `son`.
 
 ### 3.2 Données (`data/quad/`, produites par `outils/quad/`)
@@ -175,6 +175,7 @@ S.hauteur(x, z, y) → m                  le même h, seul
 S.normale(x, z, pas, n, y) → n          normale lissée sur « pas » mètres
 S.eau(x, z) → altitude de l’eau ou −1e9 ; S.courant(x, z, v) → v {x, z} m/s
 S.creuser(x, z, rayon, profondeur) → m  creuse une ornière (abaisse, tasse, pousse un bourrelet) ; rend ce qui a vraiment été creusé
+S.vase(x, z) → m                        épaisseur de la vase, du dessus d’origine au fond ferme (0 ailleurs) ; S.bourbiers : les mares voulues par la partie
 S.plantesDe(ci, cj) → P                 plantes du carreau de 32 m n° (ci, cj) compté depuis (x0, z0) : P = {n, x, y, z, h, r, cap, teinte, essence} en tableaux
                                         typés ; toujours les mêmes pour un même carreau, gardées en réserve (256 carreaux)
 S.rochesDe(ci, cj) → liste d’objets     roches semées par le terrain dans ce carreau (mêmes champs que S.objets), de 0,2 à 4 m
@@ -192,8 +193,8 @@ S.surPiste(piste, s, sortie) → sortie   l’axe à l’abscisse s, mêmes cham
 S.objet(id) → objet posé ou roche       S.profondeur(x, z) → profondeur d’ornière (m)       S.neuf() : efface toutes les ornières
 ```
 
-`creer` accepte aussi `degage:[{x, z, r}]` (ni roche ni plante à cet endroit), `ornieres` (blocs d’ornières gardés, 256 par défaut) et `bourbiers:[{x, z, r, L, cap}]` :
-une mare de boue de 2 r de large sur L de long, dans le sens du cap, creuse de 14 à 18 cm, sans roche ni plante ; la vase y a 42 cm au large et finit en mince, 15 au bord. **Un chemin humide reste portant** :
+`creer` accepte aussi `degage:[{x, z, r}]` (ni roche ni plante à cet endroit), `ornieres` (blocs d’ornières gardés, 256 par défaut) et `bourbiers:[{x, z, r, L, cap, fond}]` :
+une mare de boue de 2 r de large sur L de long, dans le sens du cap, creuse de 14 à 18 cm, sans roche ni plante ; la vase y a 24 cm au large (ou `fond` : 60 cm pour la fosse des missions) et finit en mince, 15 au plus au bord. **Un chemin humide reste portant** :
 de lui-même, le sol ne met de boue dans les traces que là où la carte en met sur l’axe. Une partie qui veut un passage boueux le demande. La graine se donne à `decoder` ; en donner une autre
 à `creer` refait toute la préparation d’un bloc (près d’une seconde) : jamais en jeu.
 
@@ -251,7 +252,7 @@ quadPhysique.toucher(v, w, retard) → bool                           avant pas,
 penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre, pousser:bool (en quad : il descend et pousse)}` ; `ordres` a la même forme, après les aides, plus
 `parking`, `neutre` (bool), `boite` et `dosage` (part gardée du frein arrière, 0..1 ; −1 : selon ce que l’arrière porte).
 `pas(v, null, dt)` : personne aux commandes, le véhicule freine et se tient. Les objets rendus et publiés sont toujours les mêmes : les lire, ne pas les garder.
-`reglages` = `{niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle'}`.
+`tient` (m/s : le choc qui désarçonne) et `rattrape` (0..1, § 5.4). `reglages` = `{niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle', seul:bool}` (`seul` : § 5.4).
 
 État lisible (unités SI, angles en degrés pour `cap`, `tangage`, `roulis`) :
 
@@ -261,7 +262,7 @@ v.cap v.tangage v.roulis v.vitesse (m/s, vers l’avant) v.auSol (nombre de roue
 v.roues[i] = {x,y,z centre (monde), course (m, + = comprimée, 0 = repos), braquage (rad), angle (rad), omega, charge (N), glisse −1..1+, derive (rad),
               enfonce (m, vraie profondeur sous le sol d’origine), contact:bool (dans la vase, où une roue lancée flotte d’un appui à l’autre : vrai si elle y a touché depuis moins de 0,1 s), nature, moteur (N·m), patine 0..1, nx,ny,nz normale, px,py,pz point de contact, eau 0..1}
 v.moteur = {tours, regime 0..1, charge 0..1, marche, noye 0..1}   v.boite = {rapport:'P'|'R'|'N'|'L'|'H'|1..5, gamme, ratio}
-v.transmission = {mode, avant:bool bloqué, arriere:bool bloqué, engage 0..1}
+v.transmission = {mode, avant:bool bloqué, arriere:bool bloqué, engage 0..1, auto:bool : la machine a engagé ses ponts d’elle-même (§ 5.4)}
 v.pilote = {avant, cote, debout, appui (m, < 0 : ses jambes fléchissent), ejecte:bool, apied 0..1 (descendu, il pousse)}
 v.treuil = null | {x,y,z, longueur (à vol d’oiseau), cable (déroulé ; plus long : il pend), force (N), sens, tendu:bool}   v.freins 0..1 (après les aides : les feux)
 v.eau = {profondeur, flotte 0..1}   v.evenements = [{t:'choc'|'saut'|'reception'|'touche'|'cale'|'noye'|'ejecte'|'retourne'|'plante', force, x,y,z, roue, duree}]
@@ -285,6 +286,11 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 4. **Adhérence** sur sol dur : déformation du pneu mémorisée (à l’arrêt, elle retient le véhicule en pente), pic puis glissement, cercle d’adhérence.
    Sur sol meuble : cisaillement `F = (A·c + N·tan φ)·(1 − e^(−j/K))`, enfoncement de Bekker `p = kz·z^n`, résistance au compactage, et **une roue qui
    patine creuse** : elle s’enterre (`S.creuser`), jusqu’à poser le châssis.
+   **Les crampons poussent** (demandé par le propriétaire le 27 décembre 2026 : « tous les véhicules ne sont pas assez puissants ») : taillés pour la motricité, ils multiplient la
+   poussée par `pousse` (1,5 à 1,6 dans la terre, l’herbe, les cailloux ; 1,1 sur la roche et le goudron ; moins sur un sol trempé), jamais le freinage ni la tenue de côté.
+   **La boue** est une couche molle sur un fond ferme. Le fond porte et tient ; au-dessus, une roue qui tourne plus vite qu’elle n’avance brasse la vase et la jette : elle s’y porte et s’y pousse, au mieux
+   entre 10 et 13 m/s. Une mare ordinaire (24 cm) rend donc toujours la machine, gaz ouverts, même depuis l’arrêt ; dans la fosse des missions (60 cm), les deux lourdes s’enterrent
+   si elles s’arrêtent, et le treuil les sort. À l’arrêt, rien ne tremble : pas de pompage entre la vase et les ressorts.
 5. **Transmission vraie.** Moteur (courbe de couple, inertie, frein moteur), variateur à courroie et embrayage centrifuge (quads utilitaires et buggy) ou
    boîte à cinq rapports (quad sport), gamme courte et longue, marche arrière ; pont arrière bloqué d’origine sur les quads, blocage commandé sur le buggy ;
    quatre roues motrices par arbre rigide sans différentiel central ; **différentiel avant ouvert ou bloqué**. Ouvert : la roue en l’air prend tout le
@@ -292,7 +298,7 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
    changent que presque à l’arrêt (moins de 5 km/h) et les blocages ne s’engagent qu’au-dessous de 30 : l’affichage montre l’état vrai (`v.boite`,
    `v.transmission`), le bouton l’ordre donné.
 6. **Eau** : poussée d’Archimède (les gros pneus flottent), traînée, courant ; prise d’air sous l’eau plus de deux secondes : le moteur cale.
-7. **Treuil** : câble de 15 m qui ne pousse pas, 11 kN (quad) ou 16 kN (buggy), 12 cm/s à vide, 8 à mi-charge, 4 à pleine charge ; ancré à un tronc, un
+7. **Treuil** : câble de 15 m qui ne pousse pas, 11 kN (quad) ou 16 kN (buggy), 30 cm/s à vide, 15 à pleine charge (deux fois un vrai, pour ne pas attendre) ; ancré à un tronc, un
    rocher ou un autre véhicule.
 
 ### 5.2 Véhicules (source unique des cotes, pour la physique **et** les modèles ; mètres, kilogrammes)
@@ -313,10 +319,10 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 | Débattement av (compr. + détente) | 0,14 + 0,10 | 0,09 + 0,06 | 0,16 + 0,09 | 0,26 + 0,18 |
 | Débattement ar | 0,15 + 0,10 | 0,10 + 0,06 | 0,17 + 0,10 | 0,28 + 0,18 |
 | Suspension av / ar | triangles / triangles | triangles / bras, pont rigide | triangles / bras, pont rigide | triangles / bras tiré |
-| Moteur | monocylindre 695 cm³, 35 kW | mono 270 cm³, 16 kW | mono 449 cm³, 32 kW | bicylindre 999 cm³, 80 kW |
+| Moteur | monocylindre 695 cm³ préparé, 60 kW | mono 270 cm³ préparé, 27 kW | mono 449 cm³ préparé, 48 kW | bicylindre 999 cm³ à turbo, 135 kW |
 | Transmission | variateur, H L R N P | variateur, avant, R | 5 rapports, R | variateur, H L R N P |
 | Roues motrices | 2 ou 4, blocage avant | 2 | 2 | 2 ou 4, blocages avant et arrière |
-| Vitesse maximale | 105 (L : 45) km/h | 65 | 115 | 122 (L : 48) |
+| Vitesse maximale | 120 (L : 45) km/h | 80 | 130 | 140 (L : 48) |
 | Centre de gravité à vide (y, z) | 0,50 ; +0,02 | 0,43 ; +0,02 | 0,42 ; +0,03 | 0,60 ; +0,15 |
 | Selle ou assise (y, z) | 0,90 ; +0,20 | 0,80 ; +0,18 | 0,81 ; +0,20 | 0,62 ; +0,22 (x ±0,34) |
 | Poignées ou volant | ±0,36 ; 1,16 ; −0,22 | ±0,34 ; 1,03 ; −0,20 | ±0,37 ; 1,05 ; −0,24 | volant −0,34 ; 0,95 ; −0,24 |
@@ -326,14 +332,18 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 ### 5.3 Ce que les essais exigent (`tests/test_quad_physique.js`)
 
 - Posé au repos sur le plat, ou frein serré à 30° : moins de 1 cm de dérive en 10 s, aucune vibration. Sans moteur, l’énergie ne monte jamais.
-- Vitesses maximales de la fiche à 6 % près ; Sanglier 0 à 50 km/h en 4 à 5,5 s (en 2RM sur terre, sans patiner ; 3 s environ en 4RM) ; arrêt depuis 50 km/h sur terre
-  en 14 à 21 m.
-- Pente sur terre sèche, départ arrêté : Sanglier en 2RM entre 17 et 25°, en 4RM entre 28 et 36° ; sur roche sèche, 4RM bloqué et pilote penché : 38° au moins,
-  et il se retourne en arrière quelque part avant 50°.
+- Vitesses maximales de la fiche à 6 % près ; Sanglier 0 à 50 km/h en 2 à 3,2 s sur la terre (en 2RM comme en 4RM) ; à plat, les quatre sont à 30 km/h en moins de 2,2 s ; arrêt depuis
+  50 km/h sur terre en 14 à 21 m.
+- **De la force, sans un réglage** : arrêtées dans une côte de 30° d’herbe ou de terre, de 24° de cailloux, gaz à fond, les quatre machines montent.
+- Limites : le Sanglier sur la terre sèche, entre 32 et 40° ; sur l’herbe détrempée, 20° en 4RM, jamais en 2RM ; sur roche sèche, 4RM bloqué et pilote penché, 38° au moins,
+  et il se retourne en arrière quelque part avant 50° ; la Tarasque, 35° en 4RM, pas en 2RM ; Grillon et Sauterelle, 28° sur la terre.
 - Table basculante : le Sanglier bascule sur le côté entre 33 et 42°, plus tard si le pilote se penche vers l’amont.
 - **Croisement de ponts** (bosses alternées de 35 cm sur une montée de 8°, herbe, au pas) : bloqué en 2RM, bloqué en 4RM ouvert, **passe** avec le blocage avant.
-- **Marche** de 25 cm au pas (pierre posée sur la terre) : 2RM échoue, 4RM passe ; à 60 cm, personne au pas (la Tarasque, tout bloqué et en courte, y monte en insistant).
-- **Bourbier** de 10 m : 2RM s’y plante, gaz à fond en 4RM on s’enterre, en courte et en douceur on passe ; planté, le treuil sort de là.
+- **Marche** au pas (pierre posée sur la terre) : 25 cm, le Sanglier passe en 4RM ; 35 cm, la Tarasque échoue en 2RM et passe en 4RM ; à 60 cm, personne.
+- **Mare de boue** (24 cm) : arrêté au milieu, gaz à fond et rien d’autre, on en sort toujours, en moins de 11 s ; lancé, on la traverse sans jamais tomber sous 15 km/h ; arrêté, rien ne tremble.
+- **Fosse** de 10 m (60 cm) : 2RM au pas s’y plante ; en 4RM, gaz ouverts, on traverse ; en courte aussi, plus lentement. Arrêté dedans, on s’enterre : le treuil sort de là en une demi-minute.
+- **Bloqué, le pouce enfoncé, on n’est jamais laissé sans phrase** : au bout de trois secondes, un conseil dit quoi faire, et il aide.
+- Rattrapage : assistée, la machine sur deux roues, à 46° et basculant encore, retombe sur ses quatre roues. Le pilote ne fait pas se dandiner la machine au pas.
 - Gué de 60 cm : passe ; 1,1 m : le moteur se noie. Tonneau à 40 km/h dans un dévers : le véhicule finit immobile et le dit (`v.retourne`).
 - Face de rocher, mur ou tronc plus haut que les roues : on s’arrête net, jamais catapulté (moins de 40 cm à 60 km/h) ; c’est la violence du choc qui éjecte, pas la nature de l’obstacle.
 - À plat et au sec, gaz à fond, personne ne s’enterre. Arrêté dans les pierres ou garé en pente, rien ne bouge. Deux quads de face à 20 km/h se repoussent, pilotes en selle.
@@ -352,10 +362,18 @@ seulement avant le tête-à-queue, le trou ou la culbute ; guidon lâché, il fi
 40 km/h quatre degrés suffisent à se coucher, un téléphone incliné n’a pas cette finesse.
 Marche arrière, partout : à l’arrêt, frein relâché puis tenu 0,4 s (aussitôt si l’on est planté à plat) ; le frein devient les gaz, les gaz arrêtent puis repartent ; 22 km/h au plus.
 Demander l’autre sens en roulant (`arriere`), c’est d’abord freiner.
-Le mode de transmission et la gamme restent **toujours** au joueur ; en assisté, une phrase et un bouton qui bat les conseillent au bon moment : `v.conseil` vaut `null`, `'4rm'`,
-`'bloque'`, `'L'`, `'H'`, `'2rm'`, `'treuil'`, `'balancer'` (gaz une seconde en avant, une seconde en arrière), `'recule'` (prendre de l’élan) ou `'pousser'` (planté sans treuil :
-bouton qui tient `pousser`, avec un filet de gaz) ; il dure trois secondes au moins, sauf s’il est suivi. La partie tait ceux de la boîte et des ponts en trial, avec une machine au bout du câble,
-et quand la consigne du moment en parle déjà ; à l’école, quand la consigne nomme la touche, `balancer`, `recule` et `treuil` se taisent aussi, et « Repartir » attend douze secondes.
+**Les ponts, en assisté** : au pied d’une côte (14° et plus, moins sur un sol trempé), ou dès qu’une roue s’emballe sans que l’on avance, les quatre roues s’engagent, puis les différentiels se bloquent, d’eux-mêmes ;
+ils se libèrent une fois lancé, et le blocage s’ouvre quand on braque. `v.transmission.auto` le dit : l’affichage montre l’état vrai, la touche porte « Auto ». `reglages.seul` rend tout au joueur :
+les trois leçons qui apprennent ces touches (`seul: true` dans leur fiche). En normal et en réaliste, la transmission reste toujours au joueur ; la gamme, à tous les niveaux.
+**On tient mieux en selle, et la machine se rattrape** : `ordres.tient` (le choc qui désarçonne : 8 m/s en assisté, 6,6 en normal, 5,4 en réaliste) et `ordres.rattrape` (1, 0,45, 0) : sur deux roues ou en l’air,
+la machine revient vers ses quatre roues, comme si le pilote se jetait de l’autre côté ; pas de quoi tenir couchée dans un dévers. En reculant dans une pente, le frein arrière se relâche : il la retournait.
+Au pas, le pilote déplace son poids lentement (plus d’une seconde et demie) : plus vite, il pousse la machine à contretemps et la fait se dandiner.
+Une phrase, et un bouton qui bat quand il y en a un, conseillent au bon moment : `v.conseil` vaut `null`, `'4rm'`,
+`'bloque'`, `'L'`, `'H'`, `'2rm'` (jamais ceux que la machine engage d’elle-même), `'treuil'`, `'balancer'` (gaz une seconde en avant, une seconde en arrière), `'recule'` (prendre de l’élan), `'pousser'` (sans treuil,
+planté, ou qui patine dans une pente glissante de moins de 26° : le pilote descend et pousse, 800 N ; le bouton tient `pousser`, avec un filet de gaz) ou `'contourne'` (trop raide : passez ailleurs ; dit tout de suite au-delà de 34°, où l’élan ne sert plus à rien) ; il dure trois secondes au moins, sauf s’il est suivi. Bloqué, la phrase reste à l’écran
+tant que c’est vrai ; un message plus pressé passe devant, et elle revient. La partie tait ceux de la boîte et des ponts en trial, avec une machine au bout du câble,
+et quand la consigne du moment en parle déjà ; à l’école, quand la consigne nomme la touche, `balancer`, `recule`, `treuil`, `pousser` et `contourne` se taisent aussi, et « Repartir » attend douze secondes.
+En mission ou sur un chrono, `'contourne'` devient « reculez » : le chemin passe par là ; en balade, il reste « Trop raide ici : passez ailleurs ».
 
 `pas` avance par sous-pas fixes et garde le reste ; les champs publiés (`v.x`, `v.q`, roues) sont interpolés entre les deux derniers sous-pas : l’image ne tremble pas,
 quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`, ses objets sont réutilisés.
@@ -730,7 +748,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 - En balade, neuf endroits à franchir par terrain (`GG.byId.quad.FRANCHIS`, dans `js/games/quad.js` : une seule table pour le menu et pour le jeu ; `quadJeu.defis(carte)` : combien). La flèche va
   au plus proche, ou à celui que l’on a touché sur la carte (`balade.choisir`) jusqu’à ce qu’il soit franchi ; ailleurs sur la carte, le toucher pose un repère. Quatre fanions, le long d’une
   ligne roulée pour de bon (`cap` ; un seul sens si le drapeau est à 1) ; traversé de part en part, il est coché pour toujours (`franchis`, § 8.1). La mare de chaque terrain est
-  creusée par le jeu (`bourbiers` de `creer`, § 3) : lancé à 8 m/s on passe, au pas on s’y plante et le treuil en sort. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
+  creusée par le jeu (`bourbiers` de `creer`, § 4) : elle rend toujours la machine, gaz ouverts, même en deux roues et au pas (demandé par le propriétaire) ; seule la fosse de la mission du treuil retient. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
 - La caméra laisse toujours les roues au-dessus du bloc des chiffres (`K.bas`, mesuré par `H.placer`), quelle que soit la pente.
 - Un conseil (§ 5.4) fait battre son bouton. Rien où accrocher le câble, ou dix secondes à pousser pour rien : c’est « Repartir » qui bat.
 - Tout message passe par `H.toast(texte, genre)`, genres `geste, etat, refus, aide, or, long, mal, compte` ; `H.obei(quoi)`, `H.tait(quoi)` retirent un texte qui n’est plus vrai.
@@ -757,6 +775,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 - Une leçon fait sentir l’échec avant la solution : `attend(M, v, joueur)` clôt une étape sans porte ; `conseils:[{t, d, si}]` se disent à qui reste planté `d` secondes, sans jamais remplacer
   la consigne ; `sinon:{t, si}` donne l’autre phrase quand la machine a passé en force ; `notes:[{s, t}]` parlent en route (jamais plus d’une minute de silence). Tout ce qui est écrit doit se dire :
   l’essai le vérifie. Une phrase ne demande jamais un geste que l’écran n’offre pas (le pilote se penche et se lève tout seul).
+  Dans un bourbier, on dit d’abord « Gardez tous les gaz » ; le treuil n’est proposé qu’après six secondes sans avancer.
 - `{g:'chicane', s, n, pas, e, l, v}` dans `pts` : `n` portes décalées de `e` m, à droite puis à gauche (`e` négatif : l’inverse). C’est ce qui oblige à lever le pied : pouce collé aux gaz, on n’a pas trois étoiles. `verifier` refuse celle qui envoie dans un talus, se prend tout droit ou finit devant un ressaut de plus de 30 cm.
   Seize à dix-huit mètres d’une porte à l’autre : plus serrées, le Grillon et le Sanglier s’y couchent dès que l’aide baisse. Elle se pose là où le bas-côté est plat jusqu’au-delà des piquets :
   sur une voie de deux mètres taillée à flanc, elle envoie dans le talus (`verifier` refuse plus de 10 % de pente entre la ligne et le piquet du dehors, et des portes si peu décalées qu’on les

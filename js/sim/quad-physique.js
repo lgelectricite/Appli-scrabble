@@ -20,8 +20,9 @@
  *
  *   joueur = {direction −1..1 (+ = droite), gaz 0..1, freins 0..1, arriere:bool, mode:'2rm'|'4rm'|'bloque', blocageAr:bool, gamme:'H'|'L', treuil −1|0|1,
  *             penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre (rapports du quad sport), pousser:bool (en quad : descendre et pousser)}
- *   ordres = la même forme, après les aides ; et parking:bool, neutre:bool, boite:'auto'|'manuelle', dosage 0..1 : part du frein qui va à l'arrière (−1 : tout seul)
- *   reglages = {niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle'}
+ *   ordres = la même forme, après les aides ; et parking:bool, neutre:bool, boite:'auto'|'manuelle', dosage 0..1 : part du frein qui va à l'arrière (−1 : tout seul),
+ *             tient (m/s) : le choc qui le désarçonne, rattrape 0..1 : voir rattraper()
+ *   reglages = {niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle', seul:bool (en assisté, les ponts restent l'affaire du joueur)}
  *
  * L'état lisible (v.x, v.q, v.roues[i], v.moteur…) est décrit au § 5 du cahier, événements compris. Angles en degrés pour cap, tangage et roulis, en
  * radians ailleurs. S'y ajoutent :
@@ -2358,7 +2359,7 @@
     else if (quatre && A.mains && mode === '2rm' && pousse && (A.coince > 0.5 || A.pointe > 1.3 + 0.35 * av && av < 7 || pente > 17 && av < 4 || mou > 0.5 && enf > 0.08 && av < 5)) c = '4rm';
     else if (courte && O.gamme === 'H' && pousse && pente > 15 && faible && (av < 1.5 || A.coince > 0.4)) { c = 'L'; delai = 1.2; }      /* la courte ne s'engage qu'au pas : tant qu'il monte, on le laisse monter */
     else if (pente > 14 && pousse && S.vav * sens < -0.6) { c = 'contourne'; delai = 0.8; }      /* gaz ouverts, il redescend */
-    else if (pente > 14 && A.coince > 1.8 && A.echecs < 2 && A.fixe < 9 && libre(S, K, sens)) c = 'recule';
+    else if (pente > 14 && pente < 34 && A.coince > 1.8 && A.echecs < 2 && A.fixe < 9 && libre(S, K, sens)) c = 'recule';
     else if (quatre && A.mains && mode === '4rm' && pousse && av < 2.2 && (A.ecart > 0.7 || A.coince > 1.6 && A.ecart > 0.3)) c = 'bloque';      /* une roue tourne vraiment plus vite que l'autre */
     else if (A.coince > 2.2 || (y && pente < 14 || A.fixe > 14) && A.coince > 0.6) c = pente > 14 ? (K.F.treuil ? 'treuil' : pente < 26 ? 'pousser' : 'contourne') : A.coince > 9 || A.fixe > 14 || y || enf > 0.12 ? (K.F.treuil ? 'treuil' : pente > -8 ? 'pousser' : 'balancer') : 'balancer';
     else if (courte && O.gamme === 'H' && (pente < -15 && av < 7 && av > 0.5 || pousse && A.coince > 0.9 && faible || mode === 'bloque' && A.mains && av < 1.2 && pousse)) c = 'L';

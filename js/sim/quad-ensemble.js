@@ -274,7 +274,7 @@
     this.t = this.h = 0; this.vu = false; this.part = false; this.fond = 0; this.ch = 0;  /* instant montré ; déjà vu ; il s’efface pour reparaître ailleurs ; présence 0..1 ; où l’on en est de ses sauts */
     this.P = f64(13); this.C = f64(13); this.G = f64(NB); this.A = null;  /* ce qui est montré ; ce que dit la courbe ; le reste de l’état ; l’état d’avant */
     this.e = f64(6); this.f = f64(6); this.Te = 0;  /* ce qui reste à rattraper : écart (place, puis attitude) et sa vitesse ; en combien de temps l’image change d’allure (s), 0 : rien */
-    this.gel = 0; this.net = false;  /* l’heure de sa première nouvelle après un gel (gele) ; arrêté net, une ombre (lire) */
+    this.gel = this.calme = 0; this.net = false;  /* l’heure de sa première nouvelle après un gel (gele) ; arrêté net, une ombre (lire) */
     this.V = this.P; this.W = f64(13); this.o = f64(10); this.pr = 0; this.at = f64(3); this.av = f64(3);  /* ce qui se dessine : P, ou, tout près de nous, P avancé jusqu’à maintenant (W) ; de combien, et à quelle vitesse ; tout près : 0..1 */
     this.c = f64(7); this.k = f64(4); this.a = f64(4); this.m = f64(4); this.air = this.couche = 0; this.chute = 0; this.cable = -1;  /* la caisse recalée sur notre sol ; roues : appui, angle, chemin depuis le dernier coup de pelle */
   }
@@ -976,12 +976,12 @@
       la = p.ou === 'sortie' && age < OUBLI && !F.part && !(fini && age > PROLONGE + ARRET); i = env.a === id || env.par === id;
       A = F.l[F.n - 1]; if (A[PLA] === 2) F.net = true; else if (p.distance > 8) F.net = false;
       but = !la ? 0 : F.net && p.distance < 12 ? PALE : (h - A[T]) / 1000 <= PROLONGE + F.tard + 0.3 ? 1 : !i && p.distance < (F.fond < 0.1 ? 12 : 10) ? 0 : PALE;
-      /* sans nouvelles, on ne bute plus contre lui (present) : il pâlit (trois dixièmes plus tard : un hoquet ne se voit pas) ; tout près, il s’efface. Arrêté net : une ombre, que l’on traverse ; à son retour, une machine, une fois sortis l’un de l’autre, ou à l’arrêt l’un contre l’autre ; sans mes freins, on s’écarte doucement (dans) */
+      /* sans nouvelles, on ne bute plus contre lui (present) : il pâlit (trois dixièmes plus tard : un hoquet ne se voit pas) ; tout près, il s’efface. Arrêté net : une ombre, que l’on traverse ; à son retour, une machine, une fois sortis l’un de l’autre, ou à l’arrêt l’un contre l’autre (une demi-seconde : poussé dehors, il hésite) ; sans mes freins, on s’écarte doucement (dans) */
       F.fond = F.fond < but ? min(but, F.fond + 6 * dr) : max(but, F.fond - (F.part ? 6 : 1.7) * dr); w.present = F.fond;
       if (!la && !F.fond && !F.part) F.vu = false;  /* parti : à son retour, on le reposera */
       k = 0; u = null;  /* tout près, ou au bout du même câble : c’est maintenant qu’il faut le voir */
       if (monV && monV._s && monV._s.K && (i || p.distance < PRES + 4 || !dt)) { u = present(j, h, 0, true); if (u) { u.x += x = j.C.ox + j.C.rx; u.z += z = j.C.oz + j.C.rz; if (attendu(F, u) && (F.V[0] - monV.x) * (u.x - monV.x) + (F.V[2] - monV.z) * (u.z - monV.z) < 0) F.part = true;  /* il nous passerait au travers */ u.x -= x; u.z -= z;
-        approche(monV, monV._s.K, u, j.K); x = monV.x - u.x; z = monV.z - u.z; if (F.net && A[PLA] !== 2 && ecartee(F, u) < 0.5 && (AP[0] > 0.1 || AP[5] < 0.1 && x * x + z * z > 0.81 && abs(A[VX]) + abs(A[VZ]) + abs(monV.v.x) + abs(monV.v.z) < 0.3)) { F.net = false; j.C.dans = !(monV.freins > 0.4 || monV._s.parc); } k = i ? 1 : borne((PRES - AP[0]) / (PRES - 1), 0, 1); u = j.C; } }
+        approche(monV, monV._s.K, u, j.K); x = monV.x - u.x; z = monV.z - u.z; if (F.net && A[PLA] !== 2 && ecartee(F, u) < 0.5 && (AP[0] > 0.1 || AP[5] < 0.1 && x * x + z * z > 0.81 && (F.calme = abs(A[VX]) + abs(A[VZ]) + abs(monV.v.x) + abs(monV.v.z) < 0.3 ? F.calme + dr : 0) > 0.5)) { F.net = false; j.C.dans = !(monV.freins > 0.4 || monV._s.parc); } k = i ? 1 : borne((PRES - AP[0]) / (PRES - 1), 0, 1); u = j.C; } }
       rapprocher(F, u, k, sol, dr);
       p.retard = round((h - F.t) * (1 - F.pr)); k = borne(p.retard, 0, 1000) / 1000;  /* la distance, elle, est celle de maintenant : l’image a du retard, et à 50 km/h il vaut six mètres */
       if (monV) { x = F.V[0] + F.P[3] * k - monV.x; y = F.V[1] + F.P[4] * k - monV.y; z = F.V[2] + F.P[5] * k - monV.z; p.distance = sqrt(x * x + y * y + z * z); } else p.distance = 0;
