@@ -190,7 +190,7 @@
       { t: 'Au fond, arrêtez-vous entre les pins', pts: [{ p: [1538.2, 1487], g: 'arret', r: 3.6, d: 0.4 }] },
       { t: 'L’ubac, en face\u00a0: un filet de gaz, et sans élan', pts: [{ p: [1538.7, 1498], l: 4, v: 1.5 }, { s: -2, l: 4 }], conseils: [{ t: 'En longue, il faudrait tous les gaz\u00a0: passez en courte', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && v.boite.gamme === 'H'; } }, PLUS('Un peu plus de gaz\u00a0: elle va mordre'), MOINS] }
     ],
-    buts: [{ t: 'Descendre sans toucher au frein', max: ['frein', 1], des: 2, jusqu: 4 }, { t: 'Rester sous 11 km/h dans la descente', max: ['vmax', 11], des: 2, jusqu: 4 }]
+    buts: [{ t: 'Descendre sans toucher au frein', max: ['frein', 1], des: 2, jusqu: 4 }, { t: 'Rester sous 11\u00a0km/h dans la descente', max: ['vmax', 11], des: 2, jusqu: 4 }]
   });
 
   /*
@@ -210,7 +210,7 @@
       { t: 'Un filet de gaz, et elle passe', pts: [{ s: 43, l: 4 }], conseils: [PLUS('Un peu plus de gaz\u00a0: les quatre roues poussent'), MOINS] },
       { t: 'Débloquez\u00a0: la direction redevient légère', attend: function (M, v, j) { return j.mode !== 'bloque'; }, pts: [{ s: -2, l: 4 }] }
     ],
-    buts: [{ t: 'Rester sous 12 km/h dans les bosses', max: ['vmax', 12], des: 1, jusqu: 4 }, { t: 'Repartir sans reculer', max: ['reculs', 0], des: 3, jusqu: 4 }]
+    buts: [{ t: 'Rester sous 12\u00a0km/h dans les bosses', max: ['vmax', 12], des: 1, jusqu: 4 }, { t: 'Repartir sans reculer', max: ['reculs', 0], des: 3, jusqu: 4 }]
   });
 
   /* on commence planté au milieu de la vase, et rien n’en sort sans câble : ni les gaz, dans aucun mode, ni la marche arrière, ni le balancement */
@@ -251,7 +251,7 @@
       { t: 'Les lames\u00a0: roues sur leur tranche, jamais entre deux', pts: [{ s: 67.7, l: 3.6 }, { s: 77.7, l: 3 }, { s: 85.7, l: 3 }, { s: 95.2, l: 3.6 }], conseils: COINCE },
       { t: 'Arrêtez-vous au bout des dalles', pts: [{ s: -1.5, g: 'arret', r: 4, d: 0.8 }] }
     ],
-    buts: [{ t: 'Au pas\u00a0: jamais plus de 12 km/h', max: ['vmax', 12] }, { t: 'Reculer une fois au plus', max: ['reculs', 1] }]
+    buts: [{ t: 'Au pas\u00a0: jamais plus de 12\u00a0km/h', max: ['vmax', 12] }, { t: 'Reculer une fois au plus', max: ['reculs', 1] }]
   });
 
   /* trente-cinq mètres de dénivelé en ligne droite, par-dessus deux pistes. Au-dessus de la seconde, un mètre de talus : il s’abaisse huit mètres à gauche, et c’est là qu’il faut lire le terrain */
@@ -265,7 +265,7 @@
       { t: 'Le talus est trop haut ici\u00a0: le passage est à gauche', pts: [{ p: [2147.5, 272], l: 4.5 }], conseils: COINCE },
       { t: 'Encore quelques bancs, et arrêtez-vous là-haut', pts: [{ p: [2153.8, 251.5], l: 5 }, { s: -2, g: 'arret', r: 4, d: 0.8 }], conseils: COINCE }
     ],
-    buts: [{ t: 'Ne jamais dépasser 12 km/h', max: ['vmax', 12] }, { t: 'Reculer deux fois au plus', max: ['reculs', 2] }]
+    buts: [{ t: 'Ne jamais dépasser 12\u00a0km/h', max: ['vmax', 12] }, { t: 'Reculer deux fois au plus', max: ['reculs', 2] }]
   });
 
   def('pierrier-rouge', {
@@ -493,7 +493,7 @@
       { t: 'Encore trois cents mètres jusqu’à la citerne', pts: [{ g: 'semis', pas: 90 }, { s: -4, g: 'arret', r: 5, d: 1 }] }
     ],
     notes: [{ s: 165, t: 'L’eau continue quand vous freinez\u00a0: levez le pied tôt' }, { s: 415, t: 'Ça grimpe\u00a0: un filet de gaz, sans à-coup' }, { s: 610, t: 'Vous passez au-dessus du vallon de la Rague' }, { s: 728, t: 'Virage serré à gauche\u00a0: au pas' }, { s: 935, t: 'La citerne est au bout de la montée' }],
-    buts: [{ t: 'Arriver avec plus de 180 litres', test: function (M, fin) { return M.charge.n < 180 ? false : fin ? true : null; } }, { temps: true }]
+    buts: [{ t: 'Arriver avec plus de 180\u00a0litres', test: function (M, fin) { return M.charge.n < 180 ? false : fin ? true : null; } }, { temps: true }]
   });
 
   /* huit renvois d’eau en travers de la piste, comme en ont les vraies pistes en pente : à quinze à l’heure on les arrondit, à trente on décolle, et le colis avec */
@@ -1083,8 +1083,8 @@
   /* là où le temps compte : une étoile de temps, une spéciale, une zone. Ailleurs, pas de chrono à l’écran, et pas de temps d’or */
   function chronometre(D) { return D.genre === 'chrono' || D.genre === 'trial' || D.buts.some(function (b) { return b.temps; }); }
   function texteBut(id, b) {
-    var s = argent(id), m = floor(s / 60); s -= m * 60; s = m ? m + (s ? '\u00a0min\u00a0' + s : m > 1 ? ' minutes' : ' minute') : s + ' secondes';
-    return (b.t ? b.t.replace('%', s) : 'En moins de ' + s).replace('de 1 minute', 'd’une minute');
+    var s = argent(id), m = floor(s / 60); s -= m * 60; s = m ? m + (s ? '\u00a0min\u00a0' + s : m > 1 ? '\u00a0minutes' : '\u00a0minute') : s + '\u00a0secondes';
+    return (b.t ? b.t.replace('%', s) : 'En moins de ' + s).replace('de 1\u00a0minute', 'd’une minute');
   }
   function creer(qui, S, o) {
     o = o || {};

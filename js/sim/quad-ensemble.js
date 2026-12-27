@@ -598,7 +598,8 @@
   /* ==== 8. le salon */
 
   var PHRASES = {
-    ailleurs: 'Ce code ouvre une sortie de Crampons\u00a0: ouvrez Crampons, «\u00a0À plusieurs\u00a0», puis «\u00a0Rejoindre avec un code\u00a0».',
+    /* envoyée à une appli d’avant, qui n’a pas Crampons (js/app.js y cherche le mot « Crampons ») : une appli à jour, elle, change de salon toute seule */
+    ailleurs: 'Crampons est un nouveau jeu\u00a0: fermez votre appli, rouvrez-la et laissez-lui une minute pour le recevoir. Puis touchez de nouveau le lien, ou retapez le code.',
     autre: 'Ce code est celui d’un autre jeu\u00a0: tapez-le depuis l’accueil, «\u00a0Rejoindre avec un code\u00a0».',
     plein: 'Cette sortie est complète\u00a0: six machines au plus.',
     version: 'Les deux téléphones n’ont pas la même version de l’appli\u00a0: fermez-la, puis rouvrez-la, d’un côté comme de l’autre.',
@@ -892,6 +893,7 @@
       var n = versOctets(s, OCT), h, d, i;
       if (!n || !H.n && !hote) return;
       h = heure(); if (!lireOctets(OCT, n, h, REC) || REC[T] > h + 400 || REC[T] < h - 10000) return;
+      if (REC[VX] * REC[VX] + REC[VZ] * REC[VZ] > 2025 || REC[WX] * REC[WX] + REC[WY] * REC[WY] + REC[WZ] * REC[WZ] > 1600) return;      /* plus de 162 km/h, plus de six tours par seconde : aucune de nos machines n’y va, même dans une falaise (140 km/h et 24 rad/s au pire) */
       if (relais) {
         if (j.p.ou !== 'sortie') return;
         d = j.h && REC[T] > j.h; if (!d && j.h) { if (REC[T] < j.h - 2000) return; } else j.h = REC[T];

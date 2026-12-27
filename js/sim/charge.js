@@ -471,6 +471,7 @@
     return contenu({ chemin: chemin, url: url, octets: monde.fichiers[chemin] }, null, null, estHd(chemin)).then(function (b) {
       return bitmap(b).catch(function (e) { // illisible : on ne la garde pas, la prochaine demande ira la reprendre au réseau
         function relance() { throw e; }
+        if (horsLigne() || memoire.sourd) throw e; // sans réseau, on garde : illisible une fois n'est pas perdu, et rien ne viendrait la remplacer
         return ouvreCache().then(function (c) { return c ? c.delete(url) : null; }).then(relance, relance);
       });
     }, function (e) { throw e && e.code ? e : erreurReseau(0); });

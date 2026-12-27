@@ -721,7 +721,7 @@
         rond(p, x - u, y - v, 5, '#fff'); rond(p, x - u, y - v, 3.4, coul); rond(p, x + u, y + v, 5, '#fff'); rond(p, x + u, y + v, 3.4, coul);
       }
       rond(p, x, y, r + 2, '#fff'); rond(p, x, y, r, coul); p.fillStyle = '#fff';
-      if (e === 'passee') { p.beginPath(); p.moveTo(x - 4.4, y + 0.2); p.lineTo(x - 1.2, y + 3.6); p.lineTo(x + 4.8, y - 3.6); p.strokeStyle = '#fff'; p.lineWidth = 2.6; p.stroke(); } else { p.font = '700 14px ' + TEXTE; p.textAlign = 'center'; p.fillText(String(g.n > 0 ? g.n : i + 1), x, y + 0.8); }
+      if (e === 'passee') { p.beginPath(); p.moveTo(x - 4.4, y + 0.2); p.lineTo(x - 1.2, y + 3.6); p.lineTo(x + 4.8, y - 3.6); p.strokeStyle = '#fff'; p.lineWidth = 2.6; p.stroke(); } else { p.font = '700 14px ' + TEXTE; p.textAlign = 'center'; p.fillText(String(i + 1), x, y + 0.8); }
     }
 
     /* l'échelle, en noir et blanc, et le nord */

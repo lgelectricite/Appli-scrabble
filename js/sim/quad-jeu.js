@@ -434,7 +434,7 @@
     var MODES = ['2rm', '4rm', 'bloque'], NOMS = { '2rm': 'Deux roues motrices', '4rm': 'Quatre roues motrices', bloque: 'Différentiels bloqués' }, tMode = -1, tTreuil = -1, tire = false, vit = 0;
     function passe(m) {
       if (!quatre) return;
-      if (m === 'bloque' && abs(vit) > 8.2) { c.refuse('mode'); H.toast('BLOC\u00a0: seulement sous 30 km/h', 'refus'); vibre('warning'); return; }
+      if (m === 'bloque' && abs(vit) > 8.2) { c.refuse('mode'); H.toast('BLOC\u00a0: seulement sous 30\u00a0km/h', 'refus'); vibre('warning'); return; }
       if (j.mode === m) return;
       j.mode = m; H.obei(/BLOC/); H.toast(NOMS[m], 'etat'); vibre('medium'); if (o.fait) o.fait('mode', m);
     }
@@ -1493,6 +1493,8 @@
       ecoute(document, 'visibilitychange', function () { if (!document.hidden) setTimeout(versHalte, 0); });
     }
     function versHalte() { if (!vivant || !X || !e.enPause || document.hidden || coupee() || P.essai || P.phase === 'charge' || P.phase === 'pret') return; if (P.cache) QP.immobiliser(moi.v); P.cache = false; P.halte = !P.panneau; pauseEcran.call(e, false, 'halte'); C.cmd.visible(false); }
+    /* l’hôte, tant qu’un autre est en piste : c’est par son téléphone que tout passe, il ne s’éteint pas */
+    function porteLesAutres() { return ENS.role === 'h' && ENS.joueurs.some(function (j) { return !j.moi && j.la && j.ou === 'sortie'; }); }
     function halte(oui, cause) {
       if (P.halte === oui || !C) return;
       if (oui && (P.panneau || P.phase === 'podium')) { if (cause === 'retour') setTimeout(quitter, 0); return; }
@@ -1783,7 +1785,9 @@
       if (vivant) dessiner(dt);
       if (!vivant || !(dt > 0)) return;
       peine(dt);
-      tCarton = (P.panneau || P.essai) && !X ? tCarton + dt : 0; if (tCarton > 60) { tCarton = 0; e.pause(true, 'carton'); }
+      /* une carte oubliée une minute : seul, l’écran s’arrête ; à plusieurs l’image continue, mais le téléphone peut s’éteindre. On roule de nouveau, par un bouton, une manette ou parce que l’hôte repart : il reste allumé */
+      if (!P.panneau && !P.essai && !P.halte) { tCarton = 0; if (oubli) { oubli = false; e.repos(false); } }
+      else if ((tCarton += dt) > 60) { tCarton = 0; if (!X) e.pause(true, 'carton'); else if (!porteLesAutres()) { oubli = true; e.repos(); } }
     }
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
     var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|treuil)$/;
@@ -2023,7 +2027,7 @@
       T[k] = v.x; T[k + 1] = v.z; P.nTrace = k + 2;
     }
     /* la dernière bonne place, à « loin » mètres au moins ; null s’il n’y en a pas */
-    function miette(loin) { var i, k, dx, dz; for (i = 1; i <= nMi; i++) { k = (iMi + 24 - i) % 24 * 4; dx = MI[k] - moi.v.x; dz = MI[k + 1] - moi.v.z; if (dx * dx + dz * dz >= loin * loin) return { x: MI[k], z: MI[k + 1], y: MI[k + 3], cap: MI[k + 2], vitesse: 0 }; } return null; }
+    function miette(loin) { var i, k, dx, dz; for (i = 1; i <= nMi; i++) { k = (iMi + 24 - i) % 24 * 4; dx = MI[k] - moi.v.x; dz = MI[k + 1] - moi.v.z; if (dx * dx + dz * dz >= loin * loin) return { x: MI[k], z: MI[k + 1], y: MI[k + 3], cap: MI[k + 2], vitesse: 0, i: i }; } return null; }
     function redresser() { if (P.phase !== 'route' || P.fige) return; if (!P.secours) { C.cmd.refuse('redresser'); return; } degager(); }
     /* planté sans avoir roulé : le chemin le plus proche, dans le sens où l’on regardait ; si l’on y est déjà, huit mètres plus loin */
     function voisine() {
@@ -2032,11 +2036,13 @@
       return { x: q.x, z: q.z, cap: (q.cap + (k > 0 ? 0 : 180)) % 360, vitesse: 0 };
     }
     /* couché, là où le sol le permet : sur ses roues, sur place ; sinon, et planté : au dernier endroit où elle roulait bien ; en mission, faute de mieux, au dernier passage. La mission le voit
-       sous le voile : si elle repose la machine ailleurs (deux chutes au même endroit), cela ne se remarque pas */
+       sous le voile : si elle repose la machine ailleurs (deux chutes au même endroit), cela ne se remarque pas. Au même endroit une deuxième fois : douze mètres plus tôt ; une troisième : au dernier passage, ou, en sortie libre, sur le chemin le plus proche (le « dernier passage » y est le départ, à des kilomètres peut-être) */
+    var dega = { x: 0, z: 0, t: -99, n: 0 };                                                              /* où l’on a dégagé la dernière fois ; n : combien de fois de suite au même endroit (quinze mètres, une minute) */
     function degager() {
-      var v = moi.v, ici, q;
-      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : miette(4) || miette(2) || (M ? M.reprise : voisine());
-      sauter(function () { if (X) X.lacher(v); else if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, q); else QP.redresser(v); if (M) M.maj(v, C.joueur, 0); });
+      var v = moi.v, ici, q, n = dega.n = abs(tRoute - dega.t) < 60 && (v.x - dega.x) * (v.x - dega.x) + (v.z - dega.z) * (v.z - dega.z) < 225 ? dega.n + 1 : 0; dega.x = v.x; dega.z = v.z; dega.t = tRoute;
+      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : n && (n < 2 && miette(12) || (P.libre ? voisine() : M && M.reprise)) || miette(4) || miette(2) || (M ? M.reprise : voisine());
+      if (q && q.i) { iMi = (iMi + 25 - q.i) % 24; nMi -= q.i - 1; } else if (q) nMi = iMi = 0;             /* les miettes plus fraîches que l’endroit où l’on repart mènent au piège : on les oublie */
+      sauter(function () { if (X) X.lacher(v); else if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, X && M && q === M.reprise && X.decale(q) || q); else QP.redresser(v); if (M) M.maj(v, C.joueur, 0); });
     }
     /* à plusieurs : ma machine ailleurs, le câble lâché des deux bouts, le chemin neuf */
     function poserLa(q) { X.lacher(moi.v); QP.replacer(moi.v, q); nMi = iMi = 0; pres = false; }
@@ -2072,7 +2078,7 @@
     function reprendre() {
       if (P.phase !== 'route') return;
       if (P.libre) { degager(); return; }
-      sauter(function () { if (X) X.lacher(moi.v); var q = M.reprendre(moi.v) || M.reprise, w = X && X.decale(q); if (w) QP.replacer(moi.v, w); C.neuf(q.mode, q.gamme); H.neuf(); });
+      sauter(function () { if (X) X.lacher(moi.v); var q = M.reprendre(moi.v) || M.reprise, w = X && X.decale(q); if (w) QP.replacer(moi.v, w); C.neuf(q.mode, q.gamme); H.neuf(); nMi = iMi = 0; });
     }
     function recommencer() {
       if (X) { reveille(); if (P.libre && P.phase === 'route') sauter(function () { poserLa(X.depart(null, depart())); }, function () { P.neutre = P.arret = true; }); return; }      /* « Au départ » : le terrain, ses ornières et les amis restent tels quels */
@@ -2150,7 +2156,7 @@
         case 'carte': ouvrirCarte(); break;
         case 'carte-fermer': fermerCarte(); break;
         case 'carte-moi': if (P.volet) P.volet.moi(); break;
-        case 'aide': garder('aide', val); P.regl.niveau = val; R.realiste = val === 'realiste'; C.cmd.regler({ realiste: R.realiste }); ouvrirPause(''); noter(val === 'assiste' ? 'La machine retient vos excès, le pilote se penche tout seul.' : val === 'normal' ? 'Le pilote se penche seul. La machine ne retient que le tête-à-queue et la culbute.' : 'Gaz et freins bruts\u00a0: c’est la vraie machine, avec ses colères.'); break;
+        case 'aide': garder('aide', val); P.regl.niveau = val; R.realiste = val === 'realiste'; C.cmd.regler({ realiste: R.realiste }); ouvrirPause(''); noter(val === 'assiste' ? 'La machine retient vos excès, le pilote se penche tout seul.' : val === 'normal' ? 'Le pilote se penche seul. La machine ne retient que le tête-à-queue et la culbute en arrière\u00a0: braquée trop fort, elle se couche.' : 'Gaz et freins bruts\u00a0: c’est la vraie machine, avec ses colères.'); break;
         case 'boite': garder('boite', val); P.regl.boite = val; choisi(b, val); noter(val !== 'manuelle' ? '' : P.regl.niveau === 'assiste' ? 'En conduite assistée, elle reste automatique.' : 'Deux boutons de plus\u00a0: monter, descendre un rapport.'); break;
         case 'vue': noter(''); K.choisir(val); garder('vue', val); choisi(b, val); break;
         case 'sensibilite': noter(''); garder('sensibilite', +val); C.cmd.regler({ sensibilite: +val }); choisi(b, val); break;
@@ -2240,7 +2246,7 @@
       P.allege++;
       if (n && n.alleger) n.alleger(P.allege); if (D && D.alleger) D.alleger(P.allege);
     }
-    var tPeine = 0, nPeine = 0, tCarton = 0;
+    var tPeine = 0, nPeine = 0, tCarton = 0, oubli = false;
     function peine(dt) { if (P.allege !== 1) return; tPeine += dt; nPeine++; if (tPeine > 18) { if (tPeine / nPeine > 0.036) alleger(); tPeine = nPeine = 0; } }
     P.avance = avance; P.anime = anime; P.sauter = sauter; P.redresser = redresser; P.recommencer = recommencer; P.reprendre = reprendre; P.quitter = quitter; P.partir = partir; P.exposer = exposer;
     var tour = encours ? Promise.race([encours, attends(12000)]).then(charger) : charger(), rendu = tour.then(rendre, rendre);

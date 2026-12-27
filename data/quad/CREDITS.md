@@ -29,6 +29,8 @@ Fichiers fabriqués par `outils/quad/`. Une ligne par source : fichiers, donnée
 | `matieres/*` (pierre maçonnée) | Matière photographiée « Stone Wall » | Dario Barresi, Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/stone_wall |
 | `matieres/*` (bois) | Matière photographiée « Rough Wood » | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/rough_wood |
 | `matieres/*` (labour) | Matière photographiée « Farm Soil » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/farm_soil |
+| `matieres/matieres-hd.bin` (paroi rouge) | Matière photographiée « Marble Cliff 06 » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/marble_cliff_06 |
+| `matieres/matieres-hd.bin` (paroi claire) | Matière photographiée « Marble Cliff 01 » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/marble_cliff_01 |
 | `matieres/maisons-hd.bin` (enduit, reprises de l’enduit ancien) | Matière photographiée « Painted Plaster 017 » | ambientCG | CC0 1.0 | https://ambientcg.com/a/PaintedPlaster017 |
 | `matieres/maisons-hd.bin` (enduit, reprises de l’enduit ancien) | Matière photographiée « Clay Plaster » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/clay_plaster |
 | `matieres/maisons-hd.bin` (enduit ancien) | Matière photographiée « Medieval Wall 01 » | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/medieval_wall_01 |
@@ -65,6 +67,7 @@ Fichiers fabriqués par `outils/quad/`. Une ligne par source : fichiers, donnée
 | `vehicules/sanglier*`, `vehicules/grain.webp` | Formes, matières, grain, lettrage et étiquettes : dessin original, calculé par `outils/quad/sanglier.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
 | `vehicules/sauterelle*` | Formes, matières, lettrage, écran et étiquettes : dessin original, calculé par `outils/quad/sauterelle.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
 | `vehicules/tarasque*` | Formes, matières, lettrage, écrans et étiquettes : dessin original, calculé par `outils/quad/tarasque.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
+| `vehicules/grillon*` | Formes, matières, lettrage et étiquettes : dessin original, calculé par `outils/quad/grillon.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
 | `vehicules/pilote.*` | Mannequin sous les vêtements : corps masculin des « Human Base Meshes » v1.4.1 (casque, tenue, gants, bottes, sac : dessin original, calculé par `outils/quad/pilote.py`) | Fondation Blender | CC0 1.0 | https://download.blender.org/demo/asset-bundles/human-base-meshes/ |
 | aucun fichier livré (images de contrôle des véhicules) | Ciel photographié « Kloofendal 48d Partly Cloudy » | Greg Zaal | CC0 1.0 | https://polyhaven.com/a/kloofendal_48d_partly_cloudy |
 | aucun fichier livré (images de contrôle des véhicules) | Sol photographié « Rocky Trail » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/rocky_trail |

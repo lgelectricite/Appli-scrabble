@@ -65,6 +65,11 @@
     d = document.getElementById('qd-seuil');
     d.querySelector('h2').textContent = (qui || 'On') + ' vous invite';
     document.addEventListener('DOMContentLoaded', function () { d.parentNode.removeChild(d); });
+    /* un téléphone resté à la version d'avant n'a pas encore Crampons : la neuve installée, on rouvre l'invitation, si elle est toujours à l'écran */
+    var lien = location.href, sw = navigator.serviceWorker;
+    if (sw) sw.addEventListener('controllerchange', function () {
+      if (document.querySelector('#screen-online.active #online-invit[data-jeu="quad"]:not(.hidden)')) location.replace(lien);
+    });
   })();
   </script>
 

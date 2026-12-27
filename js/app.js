@@ -5169,7 +5169,7 @@
     if (reprise && window.GG.byId[reprise] && !gameStarted()) {
       ouvreJeu(reprise);
       toast('Nouvelle version installée\u00a0: vous pouvez reprendre');
-    } else if (!gameStarted() && window.GG.byId.quad && window.GG.byId.quad.sortieGardee && window.GG.byId.quad.sortieGardee()) {
+    } else if (!gameStarted() && $('screen-home').classList.contains('active') && window.GG.byId.quad && window.GG.byId.quad.sortieGardee && window.GG.byId.quad.sortieGardee()) {
       ouvreJeu('quad'); // la page s'est rechargée au milieu d'une sortie de Crampons : son salon y reprend sa place
     }
 
