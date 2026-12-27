@@ -56,6 +56,11 @@ const TOILES = () => {
 };
 /* le long message d’un programme refusé, le pas de chaque image, et, pour une partie en haute finesse, ses fichiers tout de suite, sans attendre que le fond les apporte */
 const PREPARE = fine => {
+  if (!window.__erreurs) {      // le vrai site n’a pas le script que serveur.js glisse dans la page : ses erreurs sont gardées d’ici, à partir du menu
+    const E = window.__erreurs = [], tait = /three\.min\.js" are deprecated|Photo lointaine remise à plus tard/, f = console.error; console.error = function () { const m = [].slice.call(arguments).map(String).join(' '); if (E.length < 200 && !tait.test(m)) E.push('console.error : ' + m.slice(0, 400)); return f.apply(console, arguments); };
+    addEventListener('error', e => { E.push('erreur : ' + (e.message || e.target && (e.target.src || e.target.href) || '?') + ' ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '')); }, true);
+    addEventListener('unhandledrejection', e => { E.push('promesse : ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+  }
   window.__longues = []; const dit = console.error; console.error = function () { if (window.__longues.length < 20) window.__longues.push([].slice.call(arguments).map(String).join(' ').slice(0, 9000)); return dit.apply(console, arguments); };
   if (!window.__coupures) {      // chaque image coupée : quand, et ce que la barre disait ; chaque attente de plus d’une demi-seconde après la carte graphique : au-delà d’un certain temps, Safari la croit perdue
     window.__coupures = []; window.__vues = 0; window.__lents = []; const G = HTMLCanvasElement.prototype.getContext, R = WebGL2RenderingContext.prototype;
