@@ -3,9 +3,10 @@
 La longue liste d’atelier du 24 décembre est finie ; elle est dans l’histoire du dépôt (`git log -- docs/quad-suite/RESTES.md`). Ici, seulement ce qui est encore vrai.
 Endroits : repère du jeu, « x ; z », cap en degrés (0 : nord, 90 : est), heure du réglage « Sortie libre ».
 
-## 1. À essayer sur un vrai iPhone (jamais fait)
+## 1. À essayer sur un vrai iPhone (commencé le 27 décembre 2026 par le propriétaire : `REPRISE.md`, § 3)
 Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le sol n’est ni noir ni en damier, l’image reste fluide, le téléphone ne brûle pas, la page ne se recharge pas.
-- **Dix minutes de suite, d’abord** : « Trois devant vous » (Estérel, −22535 ; 17666, 16 h).
+- **Dix minutes de suite, d’abord** : « Trois devant vous » (Estérel, −22535 ; 17666, 16 h). Batterie en jaune (économie d’énergie) ou téléphone chaud, Safari n’affiche que 30 images par seconde : le compteur le dit, et l’image doit rester nette.
+- La mare de boue de chaque sortie libre, avec chaque machine : elle se voit de loin, elle ralentit, elle rend la machine gaz ouverts ; en repartant, les roues marquent la route. Puis « treuil » : on y reste pris, et le câble sort la machine.
 - Les lieux les plus chargés : Estéron −2875 ; −19089, cap 20, 17 h (premier gué) ; Estérel −21363 ; 18436, cap 48, 13 h ; Barnabé −14572 ; −10721, cap 240, 8 h 30 (pierres, vue du pilote).
 - L’ombre au pied des buissons, cinq couches l’une sur l’autre : « Sentier de la Californie » (Estérel, −20901 ; 17600, cap 185), au départ et en roulant. Si l’image peine là et pas ailleurs : `ETAGES`, 5 → 3, dans `js/sim/quad-nature.js`.
 - iPhone SE : trois parties de suite sur trois terrains, puis l’avion.

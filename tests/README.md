@@ -206,6 +206,7 @@ node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale
 node tests/browser/test_quad_pistes.js [barnabe] [esterel] [esteron]      # le même compte, haute finesse comprise, le long des 132 km de pistes ; long : à demander aux machines de GitHub ([navigateur: quad_pistes quad_pistes_haute])
 node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      # la même chose en « haute »
 node tests/outils/tour-quad.js <dossier> [mission …]      # pas un essai, l’œil : les missions jouées à l’image par le conducteur simulé, quatre photos de chacune, à regarder ; deux à dix minutes par mission
+node tests/outils/banc-quad.js <dossier> [port]            # pas un essai non plus : une partie ouverte, où l’on joue de petits scripts (rouler, photographier, filmer, compter ce qui clignote) ; mode d’emploi en tête du fichier
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui
