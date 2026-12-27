@@ -511,9 +511,11 @@
         function pese(l) { return { octets: total(l), manquants: du(l, deja) }; }
         function part(q) {                                     /* ce qui ne sert qu’à une carte, ou à une machine. Hors ligne, la version d’avant vaut la neuve si elle est entière */
           function a(f) { return famille(f.chemin) === q; }
-          var p = pese(liste(t, null, null, hd).filter(a)), l = v && p.manquants ? liste(v, null, null, hd).filter(a) : [];
+          var p = pese(liste(t, null, null, hd).filter(a)), l = v ? liste(v, null, null, hd).filter(a) : [], la = l.length > 0 && !manque(l, deja).length;
           p.entame = p.manquants > 0 && p.manquants < p.octets;
-          p.avant = l.length > 0 && !manque(l, deja).length;
+          p.du = p.manquants;                                  /* ce que la version neuve demanderait encore */
+          p.avant = p.manquants > 0 && la;                     /* entière dans la version d’avant seulement… */
+          p.neuve = !!v && p.octets > 0 && !p.manquants && !la;       /* … ou dans la neuve seulement : un terrain de l’une et une machine de l’autre ne font pas un départ */
           if (seul && p.avant) p.manquants = 0;
           return p;
         }

@@ -1042,10 +1042,12 @@
 
   /* ce qu’il reste à télécharger pour un départ : n en octets (-1 : pas encore pesé) ; avant : ce n’est qu’une mise à jour, la version d’avant est entière */
   function reste(carte, machines) {
-    var w = D.w, n = 0, avant = true;
+    var w = D.w, n, avant, l;
     if (!w || !w.cartes[carte]) return { n: -1, avant: false };
-    [{ manquants: w.base, avant: w.baseAvant }, w.communs, w.cartes[carte]].concat((machines || []).map(function (v) { return w.machines[v]; })).forEach(function (x) { if (x && x.manquants) { n += x.manquants; avant = avant && !!x.avant; } });
-    return { n: n, avant: n > 0 && avant };
+    l = [w.communs, w.cartes[carte]].concat((machines || []).map(function (v) { return w.machines[v]; })).filter(Boolean); n = w.base || 0;
+    avant = l.every(function (x) { return x.avant || !x.manquants && !x.neuve; });      // la version d’avant a tout ce départ, pas un morceau
+    l.forEach(function (x) { n += !avant && x.du || x.manquants; });
+    return { n: n, avant: n > 0 && avant && (!w.base || !!w.baseAvant) };
   }
   function manquePour(carte, machines) { return reste(carte, machines).n; }
   function horsLigne() { return root.navigator.onLine === false; }
@@ -1749,8 +1751,8 @@
   /* hors ligne : ce qui manque pour ce départ, et ce qui se joue en attendant */
   function messageHorsLigne(c) {
     function garcon(v) { return v === 'sanglier' || v === 'grillon'; }
-    var terrains = Object.keys(CARTES).filter(function (q) { return manquePour(q) === 0; }), machines = QUATRE.filter(function (v) { var x = D.w && D.w.machines[v]; return x && x.octets && !x.manquants; }),
-      la = !!c && terrains.indexOf(c.carte) !== -1, h = 'Vous êtes hors ligne, et ' + (la ? 'cette machine' : 'ce terrain') + ' n’est pas encore sur ce téléphone. ',
+    var terrains = Object.keys(CARTES).filter(function (q) { return manquePour(q) === 0; }), la = !!c && terrains.indexOf(c.carte) !== -1,
+      machines = QUATRE.filter(function (v) { var x = D.w && D.w.machines[v]; return x && x.octets && (la ? [c.carte] : terrains).some(function (q) { return !manquePour(q, [v]); }); }), h = 'Vous êtes hors ligne, et ' + (la ? 'cette machine' : 'ce terrain') + ' n’est pas encore sur ce téléphone. ',
       noms = enumere(machines.map(function (v) { return (garcon(v) ? 'le ' : 'la ') + MACHINES[v].court; }));
     if (!terrains.length || !machines.length) return h + (sansPlace() ? 'Reconnectez-vous un instant.' : 'Tout se télécharge une seule fois\u00a0: reconnectez-vous un instant.');
     if (la) return h + 'En attendant, ' + noms + (machines.length < 2 ? ' est là.' : machines.some(garcon) ? ' sont prêts.' : ' sont prêtes.');

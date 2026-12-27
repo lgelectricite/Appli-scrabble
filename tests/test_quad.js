@@ -711,6 +711,15 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   reseau(false); po = await QC.poids('barnabe', ['grillon']); pq = await part('barnabe');                                                // … puis le train entre dans le tunnel
   check('… et hors ligne, il ne manque rien', po.manquants === 0 && po.avant && po.cartes.barnabe.manquants === 0 && (await pq.tampon('cartes/barnabe-relief.bin')).byteLength === 9200 && !demandes().length && (await QC.poids('esterel', ['grillon'])).manquants > 0, po);
 
+  /* une mise à jour à moitié venue : ce terrain n'est entier que dans la version d'avant, cette machine que dans la neuve. À elles deux, elles ne font pas un départ */
+  publie(); await neuf(); await part('barnabe'); await rouvre(); publie({ 'cartes/barnabe-relief.bin': 9300 }); S.fichiers['vehicules/sauterelle.bin'] = octets('vehicules/sauterelle.bin', 2950); { const t = JSON.parse(new TextDecoder().decode(S.fichiers['quad.json'])); t.fichiers['vehicules/sauterelle.bin'] = 2950; S.fichiers['quad.json'] = new TextEncoder().encode(JSON.stringify(t)); }
+  await part('esteron', { vehicules: ['sauterelle'] }); reseau(false);
+  { const w0 = mod._D.w, x = await QC.poids(), menu = v => { const p = mod._assainit({}); p.sorties = 2; p.libre.carte = 'barnabe'; p.libre.vehicule = v; const h = mod._html(p, 'libre', { w: mod._D.w }); return ((/class="qd-poids-go">([^<]*)</.exec(h) || [])[1] || '').replace(/[\u00a0\s]+/g, ' '); };
+    mod._D.w = { base: 0, baseAvant: false, communs: x.communs, cartes: x.cartes, machines: x.machines, reste: 0 };
+    const exact = async v => [(await QC.poids('barnabe', [v])).manquants, (await rate(part('barnabe', { vehicules: [v] }))).code || ''], l = [await exact('grillon'), await exact('sauterelle')], dit = [menu('grillon'), menu('sauterelle')], phrase = mod._horsLigne({ carte: 'barnabe', vehicule: 'sauterelle' }).replace(/\u00a0/g, ' ');
+    check('mise à jour à moitié venue, hors ligne : la touche et la phrase disent ce que le départ fera', l[0][0] === 0 && l[0][1] === 'aucune erreur' && l[1][0] === 9300 && l[1][1] === 'hors-ligne' && dit[0] === '' && /^Hors ligne : il manque/.test(dit[1]) && /cette machine n’est pas encore/.test(phrase) && /le Grillon/.test(phrase) && !/Sauterelle/.test(phrase), [l, dit, phrase, x.cartes.barnabe, x.machines]);
+    mod._D.w = w0; reseau(true); }
+
   console.log('--- Chargeur : la suite, la place, les fichiers abîmés ---');
   publie(); await neuf(); await part('barnabe', { suite: true }); await attends(150);
   check('un téléphone qui ne dit rien de sa connexion (Safari) : rien ne part sans un oui', demandes().length === besoin1.length, demandes().length);
