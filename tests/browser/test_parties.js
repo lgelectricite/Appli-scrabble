@@ -361,7 +361,14 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await q.click('#screen-online [data-back]'); await q.waitForSelector('#screen-home.active'); const reste = await carte(q); let revenu = false;
     await h.click('#btn-reprise'); await h.waitForSelector('.p4-cell'); if (reste) { await q.click('#btn-reprise'); revenu = await q.waitForSelector('.p4-cell').then(() => true, () => false); }
     check('l’hôte s’absente plus de quatre minutes, puis rouvre sa partie : la place de l’invité l’attendait', /Revenir dans la partie/.test(reste) && reste.indexOf(code) > 0 && revenu, [reste, revenu]);
-    await h.context().close(); await q.context().close(); await court.arreter();
+    await h.context().close(); await q.context().close();
+
+    /* un salon que l'hôte a balayé sans le quitter : rien n'était commencé, son code ne mène plus nulle part */
+    const h2 = await telephone(0, 0, court), q2 = await telephone(0, 0, court); await p4(q2); await attendGarde(q2, 'p4'); await q2.reload(); await q2.waitForSelector('#btn-reprise');
+    const salon = await heberge(h2, 'morpion', 'Papa'); await rejoint(q2, salon, 'Lou', h2, 2); await h2.context().close();
+    await q2.waitForFunction(() => /a quitté la partie/.test(document.getElementById('online-error').textContent)); await q2.click('#screen-online [data-back]'); await q2.waitForSelector('#screen-home.active');
+    check('le salon que l’hôte a balayé ne passe pas devant la partie d’ici', /Puissance 4/.test(await carte(q2)) && !/autre/.test(await carte(q2)), await carte(q2));
+    await q2.context().close(); await court.arreter();
   }
 
   await browser.close(); await relais.arreter();
