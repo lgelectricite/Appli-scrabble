@@ -436,6 +436,12 @@ async function menu(browser) {
   await montre(); await touche('.av-film-j');
   const arret = (await etat()).film.temps; await attends(500);
   check('pause sur image', Math.abs((await etat()).film.temps - arret) < 0.35 && !(await etat()).film.marche, { arret, apres: (await etat()).film });
+  /* arrêté et laissé là : au bout de vingt secondes, l’écran n’est plus tenu ; il repart, il l’est de nouveau */
+  const tenu = v => p.waitForFunction(v => window.__allume === v, v, { timeout: 20000 }).then(() => true, () => false), film20 = () => p.evaluate(() => { GG.sim.test.jeu().etat.filmFige = 19.9; });
+  check('film arrêté depuis un instant : l’écran reste allumé', await tenu(1)); await film20(); check('… laissé là vingt secondes : le téléphone peut s’éteindre', await tenu(0), await p.evaluate(() => window.__allume));
+  await montre(); await touche('.av-film-j'); check('… il repart : l’écran reste allumé', await tenu(1) && (await etat()).film.marche);
+  await p.evaluate(() => { const l = GG.sim.test.jeu().film.r.lecteur; l.part(1); l.pause(); }); await film20(); check('… arrivé au bout et laissé là : de nouveau', await tenu(0));
+  await p.evaluate(() => { const l = GG.sim.test.jeu().film.r.lecteur; l.part(0.5); l.jouer(); }); check('… relancé sans toucher de bouton : allumé', await tenu(1)); await p.evaluate(() => GG.sim.test.jeu().film.r.lecteur.pause());
   const frise = await p.locator('.av-film-c').boundingBox();
   await doigts('touchStart', [{ x: frise.x + frise.width * 0.25, y: frise.y + frise.height / 2 }]); await attends(60); await doigts('touchEnd', []);
   s = await etat();

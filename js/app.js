@@ -4216,11 +4216,13 @@
   function quitToHome() {
     // un jeu gourmand (la carte d'Europe de l'avion) rend sa mémoire
     if (miniMod && miniMod.quitte) { try { miniMod.quitte(); } catch (e) {} }
+    // la partie continue dans un autre onglet : sa pile, sa sauvegarde et son siège sont à lui
+    var ailleurs = partieAilleurs();
     // on quitte une table à jetons : la pile du joueur retourne dans sa cagnotte
-    if (miniMod && miniMod.cashout && miniState) {
+    if (!ailleurs && miniMod && miniMod.cashout && miniState) {
       try { miniMod.cashout(miniState, miniViewer()); } catch (e) {}
     }
-    if (!partieAilleurs()) effaceSauvegarde();
+    if (!ailleurs) effaceSauvegarde();
     updateWallet();
     stopScanner();
     autoOffer = null; // une vieille invitation ne doit jamais être rejouée
@@ -4231,7 +4233,7 @@
     }
     if (mode === 'guest') {
       if (guestNet && guestNet.isOpen()) guestNet.send({ t: 'quitte' });
-      try { localStorage.removeItem('gg-siege'); } catch (e) {}
+      if (!ailleurs) { try { localStorage.removeItem('gg-siege'); } catch (e) {} }
     }
     hostPeers.concat(salleAttente).forEach(function (p) {
       clearTimeout(p.robotMinuteur);

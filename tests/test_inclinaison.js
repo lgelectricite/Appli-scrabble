@@ -680,6 +680,8 @@ function ecran() {
     const s = fs.readFileSync(ROOT + '/js/sim/ecran.js', 'utf8'); check('« Image allégée » : seulement quand la qualité a baissé', /plusLeger = rang\(t\.qualite\) > 0;/.test(s) && /\(tombe \|\| opts\.allegee\) && plusLeger/.test(s)); }
   const ua = v => 'Mozilla/5.0 (iPhone; CPU iPhone OS ' + v + ' like Mac OS X)', verrou = {};
   check('garder l’écran allumé : la vidéo muette ne sert qu’aux iPhone dont le verrou manque ou ment', E._sansVerrou({ userAgent: ua('15_4') }) && E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('18_4'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou }));
+  { const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)', ipad = { userAgent: mac, wakeLock: verrou, standalone: true };
+    check('… un iPad posé sur l’écran d’accueil se présente comme un Mac, sans dire sa version : reconnu quand même', E._sansVerrou(ipad, {}) && !E._sansVerrou(ipad, { cookieStore: {} }) && !E._sansVerrou({ userAgent: mac, wakeLock: verrou }, {})); }
   { /* Safari ne retient pas l'écran pour un film en boucle ; arrivé au bout (page figée au mauvais moment), il est relancé par la même porte que les autres : pas en pause, pas sur la carte de fin */
     const s = fs.readFileSync(ROOT + '/js/sim/ecran.js', 'utf8'); check('… et ce film n’est jamais en boucle : au bout, on le relance', !/film\.loop\s*=|'loop'/.test(s) && /film\.addEventListener\('ended', veille\)/.test(s)); }
   if (garde) global.localStorage = garde; else delete global.localStorage;

@@ -204,6 +204,15 @@ Exigences :
 - Chaque invité reçoit un **jeton de siège** (`{t:'siege'}`) et le renvoie
   dans son `hello` : il retrouve sa place après un changement de réseau, un
   rechargement, ou avec un prénom mal retapé.
+- L'hôte de retour attend les bonjours ; à qui se tait, il demande `{t:'qui'}`
+  au bout de 1,2 s, et l'invité redit `hello`. Seul un `hello` fait reconnaître
+  un siège : un coup joué ne dit pas de qui il vient.
+- La même partie ouverte deux fois sur un appareil : le relais ferme la plus
+  ancienne connexion (code 4005). Trois fois en une minute sans qu'on ait
+  regardé la page, et elle s'arrête (« continue sur un autre écran »).
+  L'hôte note aussi sa page dans `gg-page` : une page dépassée ne rejoint plus
+  d'elle-même (tout le monde reviendrait en arrière), n'enregistre rien et ne
+  fait jouer aucun robot. « Reconnecter » la reprend, depuis la sauvegarde.
 - L'hôte diffuse l'état en un seul envoi (`'*'`) quand le jeu n'a pas de
   `redact`, sinon un envoi par invité, **dédoublonné** et regroupé (25 ms).
   Un jeu n'a rien à faire pour en profiter : il suffit que `redact` soit

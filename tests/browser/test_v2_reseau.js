@@ -266,6 +266,8 @@ function mandataire(portEcoute, portRelais) {
     check('l’onglet d’avant laisse la place, et le dit', await cede(M.page), await banniere(M.page));
     const n1 = prox.total(); await pause(3000);
     check('les deux onglets ne se reprennent pas la place sans fin (' + (n1 - n0) + ' connexions, puis plus aucune)', n1 - n0 <= 8 && prox.total() === n1, [n1 - n0, prox.total() - n1]);
+    await M.page.click('#btn-mini-menu'); await M.page.click('#btn-menu-quit'); await M.page.click('#btn-confirm-yes'); await M.page.waitForSelector('#screen-home.active');
+    check('celui qui s’est arrêté quitte la partie : l’autre garde sa place sur ce téléphone', await M2.evaluate(() => (JSON.parse(localStorage.getItem('gg-siege') || 'null') || {}).code) === code, await M2.evaluate(() => localStorage.getItem('gg-siege')));
     await M.page.close(); M.page = M2;
     await dire(M, 'depuis-l-autre');
     check('celui qui reste joue', await aLu(H.page, 'depuis-l-autre', 8000));

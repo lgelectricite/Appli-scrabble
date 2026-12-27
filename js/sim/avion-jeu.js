@@ -3641,6 +3641,7 @@
       BO.film = true;
       if (!FI.ouvrir(quoi, function () {
         BO.film = false; if (!vivant) return;
+        veilleFilm(false);
         if (suite) { suite.el.style.display = ''; if (etat.tFin || etat.tAccident) { if (K.nom !== 'poursuite') K.choisir('poursuite'); K.orbite = true; }
           setTimeout(function () { if (vivant && etat.panneau === suite && e.repos) e.repos(); }, 0); return; }      /* la carte est revenue : le téléphone peut de nouveau s’éteindre (après l’appui sur « Quitter », qui rallume) */
         H.visible(true); cmd.visible(true); K.neuf = true;
@@ -3662,7 +3663,7 @@
     function image(dt) {
       if (!vivant) return;
       var k, i, q, veut = false, geste = false;
-      if (FI && FI.actif) { arrete = true; FI.image(dt); if (dt > 0 && FI.actif) sonsFilm(dt); return; }
+      if (FI && FI.actif) { arrete = true; FI.image(dt); if (dt > 0 && FI.actif) { sonsFilm(dt); veilleFilm(dt); } return; }
       if (CA) { if (dt > 0) imageCarte(dt); return; }
       if (dt > 0 && arrete) { arrete = false; if (cmd.inclinaison) cmd.inclinaison.reprendre(); }      /* pause ou film : la main a bougé, sa nouvelle position devient le neutre */
       if (VO.passe) { if (dt > 0) imagePasse(dt); return; }
@@ -3690,6 +3691,12 @@
       dessiner(dt * (etat.tAccident ? etat.ralenti : 1));
       if (dt > 0) sons(dt);
       if (veut) ouvrirCarte();
+    }
+    /* arrêté, ou arrivé au bout, puis laissé là : le téléphone a de nouveau le droit de s’éteindre ; il repart, l’écran reste allumé */
+    function veilleFilm(dt) {
+      if (!e.repos) return;
+      if (dt === false || FI.r.lecteur.marche) { etat.filmFige = 0; if (etat.filmRepos) { etat.filmRepos = false; e.repos(false); } }
+      else if ((etat.filmFige = (etat.filmFige || 0) + dt) > 20) { etat.filmFige = 0; etat.filmRepos = true; e.repos(); }
     }
     /* le film a son bruit : celui du vol relu, plus grave au ralenti */
     function sonsFilm(dt) {
