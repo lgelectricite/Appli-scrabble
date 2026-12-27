@@ -886,34 +886,36 @@
      * De près, quatre trains de vagues, chacun dans son carreau : 7, 30, 127 et 641 m. Vu de haut, un carreau ne tient plus que quelques points et l'œil ne voit plus que
      * lui, répété comme un tissu matelassé. Chaque train s'efface donc avec la distance, et sa part passe dans la rugosité : la largeur du reflet ne change pas. Les deux
      * petits, qu'on ne distingue plus bien avant, sont alors relus en plus grand (223 m, puis 2 903 et 397 m), tournés autrement : pas une lecture de plus.
+     * Ce choix se calcule (mix), jamais « ? : » : au ras des côtes, là où un seul des quatre points d'un carré est de l'eau, la carte graphique n'exécute pas les branches des
+     * trois autres, et la netteté de la lecture se mesurerait sur ce qu'elles contenaient avant : des points qui clignotent.
      */
-    '  bool a1 = dist > 700.0, b1 = dist > 1900.0, hors = dist > 4000.0;',
-    '  float km = smoothstep( 700.0, 1700.0, dist ), kl = smoothstep( 4000.0, 10000.0, dist );',
+    '  float ka = step( 700.0, dist ), kb = step( 1900.0, dist ), kh = step( 4000.0, dist );',
+    '  float km = smoothstep( 700.0, 1700.0, dist ), kl = smoothstep( 4000.0, 10000.0, dist ), fb = 1.0 - smoothstep( 700.0, 1900.0, dist );',
     '#ifdef EUROPE',
     '  float r1 = texture2D( mGrain, xz / 5300.0 + uMerP[ 0 ].xy + uTemps * 0.0009 ).a, r2 = texture2D( mGrain, w * vec2( 0.4, 1.0 ) / 1270.0 + uMerP[ 0 ].zw - uTemps * 0.0021 ).a;',
-    '  vec2 pa = hors ? uMerP[ 3 ].zw : uMerP[ 3 ].xy, pb = uMerP[ 4 ].xy, pg = hors ? uMerP[ 4 ].zw : uMerP[ 1 ].xy;',
+    '  vec2 pa = mix( uMerP[ 3 ].xy, uMerP[ 3 ].zw, kh ), pb = uMerP[ 4 ].xy, pg = mix( uMerP[ 1 ].xy, uMerP[ 4 ].zw, kh );',
     '#else',
     '  float r1 = texture2D( mGrain, xz / 5300.0 + uTemps * 0.0009 ).a, r2 = texture2D( mGrain, w * vec2( 0.4, 1.0 ) / 1270.0 - uTemps * 0.0021 ).a;',
     '  vec2 pa = vec2( 0.0 ), pb = pa, pg = pa;',
     '#endif',
-    '  vec4 gr = texture2D( mGrain, ( hors ? w * vec2( 0.35, 1.0 ) / 29300.0 : xz / 23.0 ) + pg );',
-    '  float g1 = hors ? 0.52 : gr.g;',
+    '  vec4 gr = texture2D( mGrain, mix( xz / 23.0, w * vec2( 0.35, 1.0 ) / 29300.0, kh ) + pg );',
+    '  float g1 = mix( gr.g, 0.52, kh );',
     '  float risee = clamp( 0.35 + 1.5 * r1 * r2 * 2.0 - 0.1, 0.35, 1.9 );',                // risées : plaques plus ou moins ridées ; vues de haut, de grandes traînées sous le vent
-    '  if ( hors ) risee = mix( risee, clamp( 0.40 + 1.10 * gr.a + 0.35 * ( r1 * r2 * 2.0 - 0.5 ), 0.45, 1.7 ), kl );',
+    '  risee = mix( risee, clamp( 0.40 + 1.10 * gr.a + 0.35 * ( r1 * r2 * 2.0 - 0.5 ), 0.45, 1.7 ), kl );',
     '  float abri = 1.0 - 0.55 * smoothstep( -160.0, 0.0, d );',                              // l'eau se calme au bord
     '#ifdef EUROPE',
     '  abri *= mCalme;',
     '#endif',
     '  float mss = uMer.x * risee * abri;',
-    '  mat2 ma = a1 ? mat2( 0.788, 0.616, -0.616, 0.788 ) : mat2( 0.921, 0.390, -0.390, 0.921 );',
-    '  vec4 a = texture2D( uVagues, a1 ? ma * w / ( hors ? 2903.0 : 223.0 ) + pa - vec2( uTemps / ( hors ? 240.0 : 30.0 ), 0.0 ) : ma * w / 7.3 + uVagD1.xy );',
-    '  vec4 b = texture2D( uVagues, mat2( 0.857, -0.515, 0.515, 0.857 ) * w / ( b1 ? 397.0 : 29.7 ) + ( b1 ? pb - vec2( uTemps / 40.0, 0.0 ) : uVagD1.zw ) );',
+    '  vec4 ra = mix( vec4( 0.921, 0.390, -0.390, 0.921 ), vec4( 0.788, 0.616, -0.616, 0.788 ), ka ); mat2 ma = mat2( ra.xy, ra.zw );',
+    '  vec4 a = texture2D( uVagues, ma * w / mix( 7.3, mix( 223.0, 2903.0, kh ), ka ) + mix( uVagD1.xy, pa - vec2( uTemps / mix( 30.0, 240.0, kh ), 0.0 ), ka ) );',
+    '  vec4 b = texture2D( uVagues, mat2( 0.857, -0.515, 0.515, 0.857 ) * w / mix( 29.7, 397.0, kb ) + mix( uVagD1.zw, pb - vec2( uTemps / 40.0, 0.0 ), kb ) );',
     '  vec4 c = texture2D( uVagues, mat2( 0.978, 0.208, -0.208, 0.978 ) * w / 127.0 + uVagD2.xy );',
     '  vec4 e = texture2D( uVagues, mat2( 0.995, -0.105, 0.105, 0.995 ) * w / 641.0 + uVagD2.zw );',
     '  vec4 mt = vec4( 0.28, 0.32, 0.20, 0.06 ) * mss + vec4( 0.0, 0.0, 0.0009, 0.0030 ) * uMer.y * abri;',
-    '  vec4 m = mt * vec4( 1.0 - smoothstep( 350.0, 700.0, dist ), 1.0 - smoothstep( 700.0, 1900.0, dist ), ( 1.0 - 0.6 * km ) * ( 1.0 - smoothstep( 1900.0, 6000.0, dist ) ), 1.0 - 0.95 * kl );',      // ce que l'on voit de chaque train
-    '  if ( a1 ) m.x = hors ? 0.32 * mt.w * kl * ( 1.0 - 0.8 * smoothstep( 14000.0, 45000.0, dist ) ) : 0.5 * mt.z * km * ( 1.0 - smoothstep( 2600.0, 4000.0, dist ) );',
-    '  if ( b1 ) m.y = mix( 0.30 * mt.z * smoothstep( 1900.0, 3500.0, dist ), 0.18 * mt.w, kl );',
+    /* ce que l'on voit de chaque train */
+    '  vec4 m = vec4( mt.x * ( 1.0 - smoothstep( 350.0, 700.0, dist ) ) + 0.50 * mt.z * km * ( 1.0 - smoothstep( 2600.0, 4000.0, dist ) ) + 0.32 * mt.w * kl * ( 1.0 - 0.8 * smoothstep( 14000.0, 45000.0, dist ) ),',
+    '    mt.y * fb + mix( 0.30 * mt.z * smoothstep( 1900.0, 3500.0, dist ), 0.18 * mt.w, kl ), mt.z * ( 1.0 - 0.6 * km ) * ( 1.0 - smoothstep( 1900.0, 6000.0, dist ) ), mt.w * ( 1.0 - 0.95 * kl ) );',
     '  vec4 am = sqrt( m );',
     '  vec2 s = ( a.xy * ma ) * am.x + ( b.xy * mat2( 0.857, -0.515, 0.515, 0.857 ) ) * am.y',
     '         + ( c.xy * mat2( 0.978, 0.208, -0.208, 0.978 ) ) * am.z + ( e.xy * mat2( 0.995, -0.105, 0.105, 0.995 ) ) * am.w;',
@@ -961,7 +963,7 @@
     /* moutons par vent fort, écume au rivage */
     '  float ec1 = 0.0;',
     '  if ( uMer.w > 0.0 ) {',
-    '    float cre = ( b1 ? 0.0 : b.a ) * 0.62 + c.a * 0.66 + e.a * 0.25 + ( r2 - 0.5 ) * 1.5;',
+    '    float cre = ( b.a * 0.62 * fb + c.a * 0.66 + e.a * 0.25 + ( r2 - 0.5 ) * 1.5 ) * sqrt( 0.75 / ( 0.57 + 0.18 * fb * fb ) );',      // le second train s'efface : les autres montent d'autant, il y a toujours autant de crêtes
     '#ifdef EUROPE',
     '    vec4 f1 = texture2D( mGrain, w * vec2( 0.071, 0.043 ) + uMerP[ 2 ].xy + vec2( - uTemps * 0.011, 0.0 ) ), f2 = texture2D( mGrain, w * vec2( 0.31, 0.21 ) + uMerP[ 2 ].zw );',
     '#else',

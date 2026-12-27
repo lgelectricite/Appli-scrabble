@@ -1,12 +1,12 @@
 /*
  * La vue de croisière de « Ciel d’Azur » dans le vrai Safari : node tests/safari/avion_croisiere.js mac|iphone
  * Les mesures de tests/browser/test_avion_croisiere.js, refaites par la puce graphique d’Apple : ses nuanceurs se compilent, chaque nuage du lointain est celui que l’on bâtit de près dans la même
- * cellule, la mer ne se répète pas ; et ce que coûte une image à la taille du téléphone, avec et sans ces nuages. Le site en ligne (GG_URL) peut n’avoir ni les uns ni l’autre : on le dit.
+ * cellule, la mer ne se répète pas et ne clignote pas au ras des côtes ; et ce que coûte une image à la taille du téléphone, avec et sans ces nuages. Le site en ligne (GG_URL) peut n’avoir ni les uns ni l’autre : on le dit.
  * L’iPhone simulé tourne sur une machine souvent débordée, et sa carte graphique peut lâcher la page en route : ce qu’on lirait ensuite ne voudrait rien dire. On recommence alors cette partie-là à
  * neuf, trois fois au plus.
  */
 'use strict';
-const P = require('./pilote.js'), fs = require('fs'), path = require('path'), { outils } = require('../browser/test_avion_croisiere.js');
+const P = require('./pilote.js'), fs = require('fs'), path = require('path'), { outils, COTES } = require('../browser/test_avion_croisiere.js');
 const SUR = process.argv[2] || 'mac', C = process.env.GG_CAPTURES || path.join(__dirname, 'captures'), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 const IMAGES = +process.env.GG_IMAGES || 15; let echecs = 0, ou = 'au départ', dits = null; P.garde(40, () => ou);
 const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL ') + n + (e === undefined ? '' : ' : ' + JSON.stringify(e))); }, check = (...a) => { if (dits) dits.push(a); else dit(...a); };
@@ -39,6 +39,12 @@ const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL
         await M('place', y, 205, -34); await M('vit', 4, .2); const q = await M('motif', pas); await garde('mer-' + y); check('à ' + y + ' m, aucun carreau de vagues ne se répète', q.contraste > 4 && (y === 3000 ? q.c127 < .045 : q.e641 < .17), q);
       }
     });
+
+    if (SUR === 'mac') { console.log('— La mer au ras des côtes : la même image, redessinée, est la même'); await partie(async () => {
+      for (const [nom, lieu, y, cap, tangage, seule] of COTES) {
+        await M('monde', 'normale', false, {}, lieu, seule); await M('place', y, cap, tangage); await M('pret'); await M('vit', 4, .2); const q = await M('constante', 9); await garde('cotes-' + y); check(nom + ', aucun point ne clignote', q.points === 0, q);
+      }
+    }); }
 
     for (const qualite of SUR === 'mac' ? ['normale', 'eco'] : ['normale']) {
       console.log('— Les nuages jusqu’à l’horizon (' + qualite + ')'); await partie(async () => { await M('monde', qualite, true, { nuages: .5, visibilite: 60000 }); await M('place', 10500, 205, -9); await M('pret'); await M('vit', 50, .1);

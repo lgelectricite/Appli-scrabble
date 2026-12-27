@@ -1,6 +1,6 @@
 /*
  * La vue de croisière de « Ciel d’Azur » (docs/EUROPE.md, § 5.3 et 5.4), dans un vrai navigateur : le vrai monde et le vrai décor, sans la partie, au large de la Côte d’Azur.
- *   - la mer : de 3 000 à 10 000 m, aucun carreau de vagues ne se répète dans le reflet du soleil, et l’on ne voit pas de cercle là où une vague change d’échelle ;
+ *   - la mer : de 3 000 à 10 000 m, aucun carreau de vagues ne se répète dans le reflet du soleil ; ni cercle ni changement dans les moutons là où une vague change d’échelle ;
  *   - au ras des côtes, la mer ne dépend pas de ce que la carte graphique dessinait juste avant : redessinée, l’image est la même au point près ;
  *   - les nuages : vus de haut, il y en a jusqu’à l’horizon. La carte graphique place seule ceux du lointain : on lui redemande ce qu’elle a calculé (transform feedback), et chacun doit
  *     être celui que le décor bâtit de près dans la même cellule — même place, même taille — pour que l’un prenne la suite de l’autre sans que rien ne bouge ;
@@ -102,6 +102,19 @@ function outils() {
     }
     o.pres = Math.round(o.pres); o.loin = Math.round(o.loin); return o;
   };
+  /* Les moutons, de part et d’autre de D mètres : la même image avec et sans eux. ton : ce qu’ils ajoutent de clarté ; grain : l’écart entre deux points voisins, qui tombe si les moutons se font plus
+     rares d’un coup. n places, pour ne pas dépendre d’un paquet de vagues */
+  T.moutons = async (D, l, y, tangage, n) => {
+    const V = new THREE.Vector3(), s = [[0, 0, 0], [0, 0, 0]], u = m.uniformes.uMer.value, w = u.w;
+    for (let k = 0; k < n; k++) {
+      await T.place(y, 60, tangage, 2311 * k); await T.vit(1, 41); u.w = w; const a = T.peint(); u.w = 0; const z = T.peint(); u.w = w;
+      for (let j = 0; j < H; j++) for (let i = 0; i < L - 2; i++) {
+        V.set((i + .5) / L * 2 - 1, (j + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); if (V.y > -.03) continue; const d = -cam.position.y / V.y; if (Math.abs(d - D) > l) continue;
+        const o = (j * L + i) * 4, e = a[o + 1] - z[o + 1], q = s[d < D ? 0 : 1]; q[0]++; q[1] += e; q[2] += Math.abs(a[o + 9] - z[o + 9] - e);
+      }
+    }
+    return { points: [s[0][0], s[1][0]], ton: +(s[1][1] / s[1][0] / (s[0][1] / s[0][0])).toFixed(3), grain: +(s[1][2] / s[1][0] / (s[0][2] / s[0][0])).toFixed(3), force: +w.toFixed(4) };
+  };
   /* un cercle se verrait-il à D mètres de la caméra, en plein reflet du soleil ? Dans chaque colonne de l’image, les deux points voisins de part et d’autre, ceux d’avant et ceux d’après (à 4 % près).
      Sur n images, chacune ailleurs et à un autre moment : l’écart des deux points comparé à ceux d’à côté (1 : le même), la marche, le même avec son signe (0 : le même ton des deux côtés), et le
      grain, l’écart d’avant comparé à celui d’après (1 : la même mer) */
@@ -176,8 +189,10 @@ function outils() {
     return s.map((v, i) => +(100 * v / Math.max(1, n[i])).toFixed(1));
   };
 }
+/* des côtes vues de haut : nom, longitude et latitude, hauteur, cap, tangage, et sans l’Europe autour (le monde des voitures et du quad) */
+const COTES = [['des Alpes à l’Italie, à 9 000 m', [7.4, 43.45], 9000, 60, -14], ['les îles d’Hyères, à 3 000 m', [6.6, 43.15], 3000, 265, -9], ['la Côte d’Azur des voitures et du quad, à 1 500 m', [7.15, 43.6], 1500, 235, -7, true]];
 /* tests/safari/avion_croisiere.js fait les mêmes mesures dans le vrai Safari */
-if (require.main !== module) { module.exports = { outils }; return; }
+if (require.main !== module) { module.exports = { outils, COTES }; return; }
 
 (async () => {
   const { chromium } = require('playwright'), browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -196,11 +211,14 @@ if (require.main !== module) { module.exports = { outils }; return; }
         const a = await C('ancre', pas, y / 10); check('… qui reste à sa place quand l’avion avance', a.surPlace > .5 && a.surPlace > a.suit + .3, a);
       }
       for (const D of [700, 1900, 4000]) { const q = await C('cercle', D, 12); check('aucun cercle à ' + D + ' m, où une vague change d’échelle', q.points > 9000 && q.rapport < 1.15 && Math.abs(q.marche) < .13 && Math.abs(q.grain - 1) < .1, q); }
+      /* à la taille du téléphone : plus petit, l’écran efface une partie des moutons */
+      await C('monde', 'normale', false, { vent: { de: 230, force: 16, rafales: 1 }, houle: .4 }); await C('taille', 1912, 880); await C('place', 1100, 60, -24); await C('pret'); await C('vit', 3, .2); const w = await C('moutons', 1900, 200, 1100, -24, 2);
+      await garde('moutons'); await C('taille', 956, 440); check('par vent fort, autant de moutons de part et d’autre de 1 900 m, où le second train de vagues s’efface', w.points.every(n => n > 200000) && w.grain > .6 && w.grain < 1 && w.ton > .95, w);
     }
 
     if (veut('cotes')) {
       console.log('— La mer au ras des côtes : la même image, redessinée, est la même');
-      for (const [nom, lieu, y, cap, tangage, seule] of [['des Alpes à l’Italie, à 9 000 m', [7.4, 43.45], 9000, 60, -14], ['les îles d’Hyères, à 3 000 m', [6.6, 43.15], 3000, 265, -9], ['la Côte d’Azur des voitures et du quad, à 1 500 m', [7.15, 43.6], 1500, 235, -7, true]]) {
+      for (const [nom, lieu, y, cap, tangage, seule] of COTES) {
         await C('monde', 'normale', false, {}, lieu, seule); await C('place', y, cap, tangage); await C('pret'); await C('vit', 4, .2); const q = await C('constante', 9); await garde('cotes-' + y); check(nom + ', aucun point ne clignote', q.points === 0, q);
       }
     }
