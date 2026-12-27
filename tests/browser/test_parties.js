@@ -18,7 +18,7 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
 (async () => {
   const relais = await demarrer(0, { grace: 20000 });
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
-  async function telephone(w, h) {
+  async function telephone(w, h, autre) { // autre : un autre relais que celui de l'essai
     const ctx = await browser.newContext({ viewport: { width: w || 412, height: h || 780 }, serviceWorkers: 'block' });
     await ctx.addInitScript(url => {
       try {
@@ -26,7 +26,7 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
         if (!localStorage.getItem('gg-jetons')) localStorage.setItem('gg-jetons', JSON.stringify({ n: 10000, ts: Date.now(), vu: Date.now(), demi: 0 }));
         const jours = +(localStorage.getItem('essai-jours') || 0), vrai = Date.now; if (jours) Date.now = () => vrai.call(Date) + jours * 86400000;
       } catch (e) {}
-    }, relais.url);
+    }, (autre || relais).url);
     return page(ctx);
   }
   async function page(ctx, suite) {
@@ -55,6 +55,15 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await p.waitForSelector('.p4-cell'); await aMoi(p); await pause(500);
     await p.locator('.p4-cell[data-col="' + (col === undefined ? 3 : col) + '"]').first().click();
     await p.waitForFunction(() => document.querySelectorAll('.p4-disc:not(.mini)').length >= 2); await aMoi(p);
+  }
+  /* une table en ligne, sur le relais de l'essai : l'hôte ouvre, un ami rejoint avec le code */
+  async function heberge(h, jeu, nom) {
+    await h.click('.game-tile[data-g="' + jeu + '"]'); await h.click('#btn-mini-online'); await h.fill('#host-name', nom); await h.click('#btn-host-create');
+    await h.waitForSelector('#host-step-lobby:not(.hidden)'); return (await h.textContent('#host-code-big')).trim();
+  }
+  async function rejoint(q, code, nom, h, combien) {
+    await q.click('#btn-home-online'); await q.fill('#online-code', code); await q.fill('#online-name', nom); await q.click('#btn-online-go'); await q.waitForSelector('#online-lobby:not(.hidden)');
+    await h.waitForFunction(n => document.querySelectorAll('#lobby-list .lobby-row').length === n, combien);
   }
   async function morpion(p) {
     await p.click('.game-tile[data-g="morpion"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start');
@@ -246,6 +255,22 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await p.click('#btn-reprise'); await pause(300); await p4(p);
     const n2 = await D.arrive(); check('« Reprendre » Words, puis un Puissance 4 sans attendre : Words ne s’ouvre pas par-dessus, et reste de côté', n2 > 0 && (await ecran(p)) === 'screen-mini' && JSON.stringify(await garde(p)) === '{"la":"p4","cote":["mots"]}', [n2, await ecran(p), await garde(p)]);
     await p.context().close();
+
+    p = await telephone(); D = await retient(p); await solo(p, 'pendu'); await pause(300); await p.locator('.screen.active [data-back]').first().click(); await p.waitForSelector('#screen-home.active');
+    await p.click('.game-tile[data-g="p4"]'); await p.waitForSelector('#screen-mini-setup.active');
+    const n3 = await D.arrive(); check('le Pendu demandé, puis un Puissance 4 que l’on prépare, sur le même écran : le Pendu ne s’ouvre pas à sa place', n3 > 0 && (await ecran(p)) === 'screen-mini-setup' && (await garde(p)).la === null, [n3, await ecran(p), await garde(p)]);
+    await p.context().close();
+
+    p = await telephone(); await solo(p, 'pendu'); await p.waitForSelector('#screen-mini.active', { timeout: 30000 }); await attendGarde(p, 'pendu'); await p.reload(); await p.waitForSelector('#btn-reprise'); D = await retient(p);
+    await p.click('#btn-reprise'); await pause(300); await p.click('#btn-reprise-x'); await p.click('#btn-confirm-yes'); const oubliee = await attendGarde(p, null);
+    const n4 = await D.arrive(); check('« Reprendre », puis « Oublier » sans attendre : la partie oubliée ne revient pas', n4 > 0 && oubliee && (await ecran(p)) === 'screen-home' && (await garde(p)).la === null, [n4, oubliee, await ecran(p), await garde(p)]);
+    await p.context().close();
+
+    const h = await telephone(), lou = await telephone(), tom = await telephone(); D = await retient(h); const code = await heberge(h, 'pendu', 'Papa'); // il est demandé dès que l'on choisit le jeu
+    await rejoint(lou, code, 'Lou', h, 2); await h.click('#btn-host-start'); await pause(300); await rejoint(tom, code, 'Tom', h, 3);
+    const n5 = await D.arrive(), table = await h.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-partie') || 'null'); return g && g.state.players.map(x => x.name).join(' '); });
+    check('en ligne, un ami arrive pendant que le dictionnaire de l’hôte se charge : il est de la partie', n5 > 0 && table === 'Papa Lou Tom' && (await ecran(lou)) === 'screen-mini' && (await ecran(tom)) === 'screen-mini', [n5, table, await ecran(h), await ecran(lou), await ecran(tom)]);
+    for (const x of [h, lou, tom]) await x.context().close();
   }
 
   if (partie('accueil')) {
@@ -294,8 +319,18 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await p.evaluate(() => { const vrai = Date.now; Date.now = () => vrai() + 250000; });              // quatre minutes plus tard
     await p.waitForFunction(() => /Aucune partie/.test(document.getElementById('online-error').textContent)); const dit = await p.textContent('#online-error');
     await p.click('#screen-online [data-back]'); await p.waitForSelector('#screen-home.active');
-    check('… au bout de quatre minutes : il n’y a plus de partie sur ce code, et la place est oubliée', !/Internet/.test(dit) && /Puissance 4/.test(await carte(p)) && !/autre/.test(await carte(p)) && await p.evaluate(() => localStorage.getItem('gg-siege')) === null, [dit.slice(0, 300), await carte(p)]);
+    check('… au bout de quatre minutes : il n’y a plus de partie sur ce code, et la place ne passe plus devant la partie d’ici', !/Internet/.test(dit) && /Puissance 4/.test(await carte(p)) && !/autre/.test(await carte(p)), [dit.slice(0, 300), await carte(p)]);
     await p.context().close();
+
+    /* mais l'hôte peut revenir : il rouvre son code, et l'invité y a toujours sa place */
+    const court = await demarrer(0, { grace: 1500 }), h = await telephone(0, 0, court), q = await telephone(0, 0, court), code = await heberge(h, 'p4', 'Papa');
+    await rejoint(q, code, 'Lou', h, 2); await h.click('#btn-host-start'); await h.waitForSelector('.p4-cell'); await q.waitForSelector('.p4-cell'); await attendGarde(h, 'p4');
+    await h.reload(); await q.reload(); await q.waitForSelector('#btn-reprise'); await pause(2500); await q.click('#btn-reprise'); await q.waitForFunction(() => /attend/.test(document.getElementById('online-waiting').textContent));
+    await q.evaluate(() => { const vrai = Date.now; Date.now = () => vrai() + 250000; }); await q.waitForFunction(() => /Aucune partie/.test(document.getElementById('online-error').textContent));
+    await q.click('#screen-online [data-back]'); await q.waitForSelector('#screen-home.active'); const reste = await carte(q); let revenu = false;
+    await h.click('#btn-reprise'); await h.waitForSelector('.p4-cell'); if (reste) { await q.click('#btn-reprise'); revenu = await q.waitForSelector('.p4-cell').then(() => true, () => false); }
+    check('l’hôte s’absente plus de quatre minutes, puis rouvre sa partie : la place de l’invité l’attendait', /Revenir dans la partie/.test(reste) && reste.indexOf(code) > 0 && revenu, [reste, revenu]);
+    await h.context().close(); await q.context().close(); await court.arreter();
   }
 
   await browser.close(); await relais.arreter();

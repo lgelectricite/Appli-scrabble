@@ -1279,12 +1279,13 @@
 
   /* ---------- l'IA (Web Worker, repli sur le fil principal) ---------- */
   /* Un départ qui attend le dictionnaire (3,4 Mo, la toute première fois). S'il tarde, on le dit ; et la réponse est « non » si l'on est parti
-     ailleurs entre-temps : ce jeu-là s'ouvrirait par-dessus la partie que l'on joue, et l'effacerait. */
+     ailleurs entre-temps : ce jeu-là s'ouvrirait par-dessus la partie que l'on joue, et l'effacerait. Ou à la place d'un autre, que l'on prépare
+     sur le même écran. */
   function dicoIci(besoin, deja) { // deja : l'écran le dit déjà
     function ecran() { return document.querySelector('.screen.active'); }
-    var ou = ecran(), jouait = gameStarted();
+    var ou = ecran(), jouait = gameStarted(), jeu = pendingGame;
     var dit = deja ? 0 : setTimeout(function () { if (ecran() === ou) toast('Chargement du dictionnaire…'); }, 700);
-    function la() { clearTimeout(dit); return ecran() === ou && gameStarted() === jouait; }
+    function la() { clearTimeout(dit); return ecran() === ou && gameStarted() === jouait && pendingGame === jeu; }
     return (besoin ? loadDict() : Promise.resolve()).then(la, la);
   }
   function loadDict() {
@@ -2295,8 +2296,8 @@
     if (!box) return;
     var sv = lisSauvegarde();
     var sg = siegeRecent();
-    var autres = parties().length + (sg ? 1 : 0) - 1; // celles qui attendent dessous
-    if (sv && sg) { if (dateDe(sg) > dateDe(sv)) sv = null; else sg = null; } // la dernière des deux
+    var autres = parties().length + (sg && !sg.parti ? 1 : 0) - 1; // celles qui attendent dessous
+    if (sv && sg) { if (!sg.parti && dateDe(sg) > dateDe(sv)) sv = null; else sg = null; } // la dernière des deux
     if (renderRappelSortie(box, dateDe(sv || sg))) return;
     if (!sv) {
       if (sg) renderRepriseInvite(box, sg, autres); else box.innerHTML = '';
@@ -2326,6 +2327,7 @@
       });
     });
   }
+  function encoreGardee(sv) { return parties().some(function (x) { return x.p === sv.p; }); } // le temps que le dictionnaire vienne, on a pu l'oublier
   function reprendPartie(sv) {
     // telle qu'elle est maintenant : un autre onglet a pu la mener plus loin
     sv = parties().filter(function (x) { return x.p === sv.p; })[0];
@@ -2334,7 +2336,7 @@
     if (sv.type === 'mini') {
       var mod = window.GG.byId[sv.jeu];
       dicoIci(sv.jeu === 'motus' || sv.jeu === 'pendu').then(function (la) {
-        if (!la) return;
+        if (!la || !encoreGardee(sv)) return;
         maPartie = sv.p;
         pendingGame = currentGame = sv.jeu;
         miniMod = mod;
@@ -2347,7 +2349,7 @@
       return;
     }
     dicoIci(true).then(function (la) {
-      if (!la) return;
+      if (!la || !encoreGardee(sv)) return;
       if (!dict) { toast('Impossible de charger le dictionnaire pour reprendre la partie.'); return; }
       maPartie = sv.p;
       pendingGame = currentGame = 'mots';
@@ -2368,7 +2370,7 @@
   function reprendPartieEnLigne(sv) {
     if (!window.GG.Online.disponible()) { showRelaisSettings(); return; }
     dicoIci(sv.jeu === 'mots' || sv.jeu === 'motus' || sv.jeu === 'pendu').then(function (la) {
-      if (!la) return;
+      if (!la || !encoreGardee(sv)) return;
       maPartie = sv.p;
       netKind = 'online';
       mode = 'host';
@@ -3972,7 +3974,11 @@
     }
   }
 
-  function hostStartGame() {
+  function hostStartGame(pret) { // pret === true : le dictionnaire est venu, ou ne viendra pas
+    if (pret !== true && !dict && (pendingGame === 'motus' || pendingGame === 'pendu')) { // ces jeux valident au dictionnaire. On l'attend avant de compter les joueurs : un ami arrivé entre-temps resterait à la porte
+      dicoIci(true).then(function (la) { if (la) hostStartGame(true); });
+      return;
+    }
     hostPeers = connectedGuests();
     if (hostPeers.length < minGuests()) return;
     var names = [hostName];
@@ -4000,18 +4006,15 @@
       return;
     }
     // Mini-jeu en réseau : l'hôte crée l'état et fait autorité
-    dicoIci(pendingGame === 'motus' || pendingGame === 'pendu').then(function (la) { // ces jeux valident au dictionnaire
-      if (!la) return;
-      currentGame = pendingGame;
-      miniMod = window.GG.byId[currentGame];
-      miniBots = 0; // en réseau, tout le monde est humain
-      miniState = miniMod.create(names, { dict: dict, mode: 'reseau', premier: prochainPremier });
-      prochainPremier = 0;
-      miniMe = 0;
-      miniLastViewer = -1;
-      hostPeers.forEach(function (peer) { sendInitTo(peer); });
-      enterMini();
-    });
+    currentGame = pendingGame;
+    miniMod = window.GG.byId[currentGame];
+    miniBots = 0; // en réseau, tout le monde est humain
+    miniState = miniMod.create(names, { dict: dict, mode: 'reseau', premier: prochainPremier });
+    prochainPremier = 0;
+    miniMe = 0;
+    miniLastViewer = -1;
+    hostPeers.forEach(function (peer) { sendInitTo(peer); });
+    enterMini();
   }
 
   /* =================================================================
@@ -4714,8 +4717,9 @@
       onErreur: function (txt, definitif, pourquoi) {
         if (!definitif) { toast(txt); return; }
         if (gameStarted()) { setNetBanner(true, txt); return; }
-        // le relais ne connaît plus ce code : la partie est finie, sa place ne passe plus devant celles d'ici
-        if (pourquoi === 'inconnu' && siegePour(code)) { try { localStorage.removeItem('gg-siege'); } catch (e) {} }
+        // le relais ne connaît plus ce code : l'hôte est parti. La place ne passe plus devant les parties d'ici ; mais elle reste à nous, s'il rouvre la sienne
+        var sg = pourquoi === 'inconnu' && siegePour(code);
+        if (sg) ecris('gg-siege', { code: code, jeton: sg.jeton, nom: sg.nom, ts: sg.ts || Date.now(), parti: 1 });
         showError('online-error', txt);
         $('online-step-lobby').classList.add('hidden');
         $('online-step-code').classList.remove('hidden');
