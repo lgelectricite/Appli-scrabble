@@ -269,7 +269,8 @@
       // Prévenus de notre retour, ils redisent bonjour d'eux-mêmes. Mais si
       // notre ancienne connexion est morte sans un mot, le relais ne leur a
       // rien dit : à ceux qui se taisent, on demande qui ils sont.
-      setTimeout(function () {
+      clearTimeout(this.appel);
+      this.appel = setTimeout(function () {
         ids.forEach(function (id) {
           var muet = self.pairs[id];
           if (muet && !muet.parle) self._envoyer(id, { t: 'qui' });
@@ -471,6 +472,7 @@
     clearInterval(this.redire);
     clearTimeout(this.relance);
     clearTimeout(this.attenteHote);
+    clearTimeout(this.appel);
     var at = liensActifs.indexOf(this);
     if (at !== -1) liensActifs.splice(at, 1);
   };
