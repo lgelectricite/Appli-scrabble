@@ -134,8 +134,8 @@ exports.ouvrir = async function (o) {
   W.demande = (m, u, c, t) => demande(m, B + u, c, t);
   W.va = u => demande('POST', B + '/url', { url: u });
   W.ev = (f, ...a) => demande('POST', B + '/execute/sync', { script: 'return (' + f + ').apply(null, arguments);', args: a });
-  /* f rend une promesse */
-  W.evp = async (f, ...a) => { const r = await demande('POST', B + '/execute/async', { script: 'var A = [].slice.call(arguments), fin = A.pop(); Promise.resolve().then(function () { return (' + f + ').apply(null, A); }).then(function (v) { fin({ v: v === undefined ? null : v }); }, function (e) { fin({ e: String(e && e.stack || e) }); });', args: a }); if (r && r.e) throw new Error(r.e); return r && r.v; };
+  /* f rend une promesse. La pile de Safari ne redit pas le message de l’erreur : on donne les deux */
+  W.evp = async (f, ...a) => { const r = await demande('POST', B + '/execute/async', { script: 'var A = [].slice.call(arguments), fin = A.pop(); Promise.resolve().then(function () { return (' + f + ').apply(null, A); }).then(function (v) { fin({ v: v === undefined ? null : v }); }, function (e) { fin({ e: String(e) + (e && e.stack ? " | " + String(e.stack).replace(String(e), "") : "") }); });', args: a }); if (r && r.e) throw new Error(r.e); return r && r.v; };
   W.attends = async (f, delai, ...a) => { const t = Date.now(); for (;;) { const v = await W.ev(f, ...a); if (v) return v; if (Date.now() - t > (delai || 60000)) throw new Error('attente trop longue : ' + String(f).replace(/\s+/g, ' ').slice(0, 200)); await attends(200); } };
   W.trouve = async sel => { const e = await demande('POST', B + '/element', { using: 'css selector', value: sel }); return e[Object.keys(e)[0]]; };
   /* Sur l’iPhone simulé, la bulle de bienvenue de Safari (« View Bookmarks… ») avale les appuis du pilote : c’est la page qui appuie, comme le ferait un doigt */
