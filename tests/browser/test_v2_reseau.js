@@ -462,9 +462,12 @@ function mandataire(portEcoute, portRelais) {
     check('la manche commence dans le premier, et continue dans le second', partie && await cede(H1) && await ou(H2) === 'answers 1', [partie, await banniere(H1), await ou(H2)]);
     const sonnes = await H1.evaluate(() => window.__sonne()); await pause(300);
     check('le minuteur du premier sonne : il n’y joue plus rien', sonnes === 1 && await ou(H1) === 'answers 1' && await ou(M.page) === 'answers 1', [sonnes, await ou(H1), await ou(M.page)]);
-    for (const a of [{ t: 'answers', list: ['x'] }, { t: 'vote', grid: {} }]) for (const p of [H2, M.page]) { await p.evaluate(x => window.__joue(x), a); await pause(200); }
-    await vu(H2, 'result 1'); await H2.evaluate(() => window.__joue({ t: 'start' })); const deux = await vu(M.page, 'answers 2');
-    await H1.click('#btn-mini-reconnect'); const rendu = await cede(H2); await H1.waitForFunction(() => document.getElementById('mini-net-banner').classList.contains('hidden'), null, { timeout: 9000 }).catch(() => {});
+    /* Manon retrouvée par le second onglet : c'est avec lui que l'on finit la manche */
+    const calme = p => p.waitForFunction(() => document.getElementById('mini-net-banner').classList.contains('hidden'), null, { timeout: 9000 }).then(() => true, () => false);
+    for (const p of [H2, M.page]) await calme(p);
+    for (const [a, apres] of [[{ t: 'answers', list: ['x'] }, 'vote 1'], [{ t: 'vote', grid: {} }, 'result 1']]) { for (const p of [H2, M.page]) await p.evaluate(x => window.__joue(x), a); for (const p of [H2, M.page]) await vu(p, apres); }
+    await H2.evaluate(() => window.__joue({ t: 'start' })); const deux = await vu(M.page, 'answers 2'); await pause(600); // le temps que le second l'enregistre
+    await H1.click('#btn-mini-reconnect'); const rendu = await cede(H2); await calme(H1);
     const restes = await H1.evaluate(() => window.__sonne()); await pause(300);
     check('« Reconnecter » dans le premier, à la manche suivante : le minuteur de l’ancienne ne la coupe pas', deux && rendu && restes === 0 && await ou(H1) === 'answers 2' && await ou(M.page) === 'answers 2', [deux, rendu, restes, await ou(H1), await ou(M.page)]);
     for (const t of [H, M]) await t.ctx.close();
