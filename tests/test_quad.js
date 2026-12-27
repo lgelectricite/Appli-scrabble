@@ -936,6 +936,10 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
     const taille = async () => (await (await B.boites[DECOR].match(u)).blob()).size; await B.boites[DECOR].put(u, new Response(octets('x', 100))); reseau(false); charge.oublier(); const deux = (await charge.cockpit('cigale.bin', 'bin').catch(() => ({}))).byteLength; await attends(60); const seul = await taille();
     reseau(true); charge.oublier(); await charge.cockpit('cigale.bin', 'bin').catch(() => 0); await jusqua(async () => await taille() === 7000);
     check('un poste de pilotage abîmé reste tant qu’il n’y a pas de réseau, puis laisse la place à un neuf', un === 7000 && deux === 100 && seul === 100 && await taille() === 7000, [un, deux, seul, await taille()]); charge.oublier(); await neuf(); }
+  { // le site change pendant que l’appli est ouverte : sa table, lue au premier départ, ne dit plus la taille de ce qu’il rend
+    delete B.boites[DECOR]; decor(1, 100, 900); charge.oublier(); await charge.poids('quad'); decor(2, 130, 900);
+    const relief = async () => { S.journal = []; await charge.jeu('quad').catch(e => e); await attends(80); return S.journal.filter(j => /relief/.test(j.chemin)).length; }, un = await relief(), deux = await relief();
+    check('le site change alors que l’appli est ouverte : ce qu’il a rendu ne se redemande pas à chaque départ', un === 1 && deux === 0, [un, deux]); }
   { // l’écran : allumé pour ce que l’on attend, pas pour la suite qui vient en fond
     const E = GG.sim.ecran, dits = []; GG.sim.ecran = { tenir: (n, oui) => dits.push(n + ' ' + oui) }; publie(); await neuf(); QC.oublier();
     const p1 = await part('barnabe'); await attends(30); const depart = dits.splice(0).join(); await QC.suite({ accord: true }).then(null, () => 0); await attends(30); const fond = dits.splice(0).join(); await rouvre(); B.boites = {}; await QC.suite({ force: true }).then(null, () => 0); await attends(30); const garder = dits.splice(0).join();

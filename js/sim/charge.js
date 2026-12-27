@@ -77,7 +77,7 @@
   // Crampons, lui, ne montre pas les pistes d'aérodrome
   var PLUS_TARD = { voiture: /^(aero\/|sol\/[01]_)/, loin: /^(aero\/|sol\/\d|loin\.webp)/, quad: /^aero\// };
 
-  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false, sourd: false, reprises: {} };
+  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false, sourd: false, reprises: {}, rendus: {} };
 
   /* ---------- erreurs lisibles ---------- */
   function erreur(code, texte) {
@@ -253,13 +253,14 @@
     if (memoire.enCours[f.url]) return memoire.enCours[f.url];
     function neuf(dit) {
       return insiste(f, signal, dit || function () {}, douce, plus).then(function (b) {
+        memoire.rendus[f.url] = b.size; // le site a pu changer depuis que l'on a lu sa table : c'est la taille qu'il lui donne aujourd'hui
         return ranger(f.url, b).then(function () { return b; });
       });
     }
     var p = ouvreCache().then(function (c) { return c ? c.match(f.url) : null; }).then(function (r) {
       if (!r) return neuf(surOctets);
       return r.blob().catch(function () { return new Blob([]); }).then(function (b) {
-        if (b.size === f.octets) return b;
+        if (b.size === f.octets || b.size === memoire.rendus[f.url]) return b;
         return (memoire.sourd ? Promise.resolve(false) : repond()).then(function (oui) { return oui ? neuf() : b; }).then(null, function (e) { if (e && e.code === 'annule') throw e; return b; });
       });
     });
@@ -771,7 +772,7 @@
     garder: garder, tenir: tenir, eclaire: eclaire, messageDe: messageDe, ceder: ceder,
     sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
-    oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.reprises = {}; memoire.plein = false; },
+    oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.reprises = {}; memoire.rendus = {}; memoire.plein = false; },
     _telecharge: insiste, _repond: repond, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour les autres chargeurs, qui rangent ailleurs mais téléchargent pareil
     _DELAIS: DELAIS, _liste: liste, _requis: requis, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
   };
