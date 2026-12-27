@@ -225,7 +225,7 @@ un tampon qui va du début des indices jusqu’à la fin du morceau. Avec une gr
 4. chaque jeu 3D passe la mesure de `tests/outils/memoire-safari.js` dans sa suite de navigateur : par image, moins de 20 Mo d’indices réécrits et de
    8 Mo de copies.
 
-**Le piège de la netteté dans une branche (en préparant la version 81, la mer clignotait au ras des côtes).** `texture2D` choisit sa finesse en comparant les coordonnées
+**Le piège de la netteté dans une branche (en préparant la version 82, la mer clignotait au ras des côtes).** `texture2D` choisit sa finesse en comparant les coordonnées
 des quatre points d’un même carré. Sous un `if` qui n’est vrai que pour certains d’entre eux (`if ( eau > 0.0 ) … mer( … )`), la carte graphique n’exécute
 pas la branche des autres : si les coordonnées y sont **choisies** (`a ? b : c`, ou un `if` de plus), celles des autres points sont ce qu’un dessin précédent
 a laissé là, et la couleur change d’une image à l’autre. On les **calcule** donc (`mix( b, c, step( 700.0, dist ) )`), ou l’on donne la finesse soi-même
@@ -288,6 +288,11 @@ complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, ca
 GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo, froid?, incassable?}), reglages, donnees, surFin }) 
    surFin({ issue:'gagne'|'perdu'|'quitte', etoiles:[bool,bool,bool], score, temps, realiste, details:[{txt, valeur, ok}] })
 ```
+La vue de derrière reste dans l’axe de l’avion (demande du joueur, 27 décembre) : de côté, elle suit le nez et lui seul, jamais la route, sinon elle se met de
+biais dès qu’il y a du vent de travers (de la moitié de la dérive : 4° à 10°) ; de haut en bas, moitié le nez, moitié la trajectoire. Et comme elle suit avec
+souplesse, `creerCamera` retient la vitesse à laquelle le cap tourne (`lacet`) pour ne pas rester en retard dans un virage. La « Poursuite » du film suit la même
+règle. Un doigt ne la tourne qu’après un vrai glissement (12 points) : un pouce posé pour tenir le téléphone la laissait de travers. Essais : test_avion_camera.js.
+
 Une image de plus d’un cinquantième de seconde se coupe en petits pas (`pas`, avion-jeu.js) : le pilote automatique ne corrige qu’une fois par pas, et avec des images
 d’un dixième il posait le Zénith deux fois plus dur. À soixante images par seconde, un seul pas ; en temps accéléré, des vingtièmes.
 

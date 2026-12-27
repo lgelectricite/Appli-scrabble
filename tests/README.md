@@ -80,6 +80,7 @@ node tests/test_cockpit_nav.js      #  7 s   carte et ILS aux postes, page NAV d
 node tests/test_carte.js            # 32 s   la carte : aéroports, noms, route, doigts
 node tests/test_avion_plan.js       #  5 s   le menu du plan de vol, la recherche, la fiche d’un aéroport
 node tests/test_avion_europe.js     # 30 s   la partie assemblée : départ, croisière, approche, escale, reprise
+node tests/test_avion_camera.js     #  7 s   la caméra de derrière et celle du film restent dans l’axe des cinq avions, vent de travers et virages
 ```
 
 Le jeu de voitures « Corniche » :
