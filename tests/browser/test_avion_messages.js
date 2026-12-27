@@ -104,7 +104,8 @@ async function pente([penche, gaucher, assiste, panne, vent, serre]) {      /* v
   const cadre = e => { const B = [...e.children].map(q => q.getBoundingClientRect()).filter(q => q.width); return { l: Math.min(...B.map(q => q.left)), t: Math.min(...B.map(q => q.top)), r: Math.max(...B.map(q => q.right)), b: Math.max(...B.map(q => q.bottom)) }; };
   P.assister(assiste); j.R.realiste = !assiste; j.R.inclinaison = penche; j.R.gaucher = gaucher; j.cmd.regler({ inclinaison: penche, gaucher }); tab.regler({ gaucher }); H.place();
   GG.sim.test.camera('poursuite'); P.a.auSol = false; P.alarme = null; tab.ouvrir(null); H.neuf(); H.el.classList.remove('titree');
-  if (vent) { P.cran = P.nCrans; a.train = 1; a.aerofreins = 1;      /* et toutes ses pastilles, comme en finale */
+  P.cran = P.nCrans; a.train = 1; a.aerofreins = vent ? 1 : 0;      /* ses pastilles, comme en finale */
+  if (vent) {
     const w = j.K.cam.matrixWorld.elements, c = Math.atan2(-w[8], w[10]) + vent * Math.PI / 180, s = Math.max(70, a.vsol); a.v.x = Math.sin(c) * s; a.v.y = -3; a.v.z = -Math.cos(c) * s; P.cible = Object.assign({}, avant.cible, { on: true, type: 'piste', txt: 'Piste 04L', dist: 3200, x: a.x + Math.sin(c) * 3200, y: a.y - 140, z: a.z - Math.cos(c) * 3200 }); }
   for (const conseil of [false, true]) {
     for (let i = 0; i < 16; i++) { P.conseil = conseil ? { id: 'glisse', txt: 'Un peu bas\u00a0: remettez un peu de gaz' } : null; Object.assign(P.ils, { actif: true, montre: true, glisse: true, loc: 0.6, pente: -0.7, nom: '04L', freq: '110,70', dme: 12300 }); j.bord.maj(0.1); H.image(0.1); H.textes(); }
@@ -128,7 +129,7 @@ async function pente([penche, gaucher, assiste, panne, vent, serre]) {      /* v
     await new Promise(f => setTimeout(f, 0)); const m = document.querySelector('.av-radio'), r = m.getBoundingClientRect(); if (!m.classList.contains('on') || r.width < 99) radio.push(nom + ' : la tour se tait');
     ['.av-gs', '.av-loc'].forEach(s => { const g = cadre(document.querySelector(s)), w = Math.min(g.r, r.right) - Math.max(g.l, r.left), h = Math.min(g.b, r.bottom) - Math.max(g.t, r.top); if (w > 1 && h > 1) radio.push(nom + ' : ' + s + ', ' + Math.round(w) + ' × ' + Math.round(h)); });
   }
-  if (vent) { Object.assign(a.v, avant.v); P.cible = avant.cible; P.cran = avant.cran; a.train = avant.train; a.aerofreins = avant.aerofreins; for (let i = 0; i < 12; i++) H.image(0.1); }
+  Object.assign(a.v, avant.v); P.cible = avant.cible; P.cran = avant.cran; a.train = avant.train; a.aerofreins = avant.aerofreins; if (vent) for (let i = 0; i < 12; i++) H.image(0.1);
   fige.remove(); return { mal, n: vus.length, radio };
 }
 

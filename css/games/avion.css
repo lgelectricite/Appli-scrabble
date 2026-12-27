@@ -585,6 +585,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 #sim-plein .bas .av-hud.ils.parle .av-radio { left: calc(var(--sa-g) + 12px); right: calc(50% - 106px); padding-top: 5px; padding-bottom: 6px; font-size: 14px; line-height: 1.24; }
 #sim-plein .bas.panne-dite:not(.console-ouverte) .av-hud.gaucher.ils.parle:not(.penche) .av-radio { right: max(calc(50% - 106px), calc(var(--sa-d) + var(--sk-mb, 256px) + 28px)); }
 #sim-plein .bas.mot-cote.panne-dite:not(.console-ouverte) .av-hud.gaucher.penche .av-gs { transform: scale(.9); }
+.panne-dite:not(.console-ouverte) .av-hud.mini.gaucher.ils .av-puces { display: none; }      /* 568 px de large, gaucher, moteur en feu : l’échelle n’a plus que la place des pastilles */
 .av-ils u { position: absolute; width: 7px; height: 7px; margin: -4.5px; box-sizing: content-box; border: 1.5px solid #fff; border-radius: 50%; } .av-ils s { position: absolute; background: #fff; }
 .av-loc u:nth-child(1) { left: -74px; } .av-loc u:nth-child(2) { left: -37px; } .av-loc u:nth-child(4) { left: 37px; } .av-loc u:nth-child(5) { left: 74px; } .av-loc s { left: -1px; top: -11px; width: 2px; height: 22px; }
 .av-gs u:nth-child(1) { top: -56px; } .av-gs u:nth-child(2) { top: -28px; } .av-gs u:nth-child(4) { top: 28px; } .av-gs u:nth-child(5) { top: 56px; } .av-gs s { left: -11px; top: -1px; width: 22px; height: 2px; }
