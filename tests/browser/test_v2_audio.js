@@ -69,6 +69,11 @@ function familles(src, nomVar) {
     if (opts && opts.sansAudio) {
       await ctx.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
     }
+    if (opts && opts.auLever) await ctx.addInitScript(() => { // un lecteur neuf ne part que quand le doigt se lève, pas quand il se pose
+      const vrai = HTMLMediaElement.prototype.play, libres = new WeakSet(); let leve = false; window.__refus = 0;
+      ['pointerup', 'touchend', 'click', 'keydown'].forEach(t => window.addEventListener(t, e => { if (e.isTrusted) { leve = true; setTimeout(() => { leve = false; }, 0); } }, true));
+      HTMLMediaElement.prototype.play = function () { if (leve) libres.add(this); if (libres.has(this)) return vrai.call(this); window.__refus++; return Promise.reject(new DOMException('au lever seulement', 'NotAllowedError')); };
+    });
     const p = await ctx.newPage();
     p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
     await p.goto(URL_APP);
@@ -271,15 +276,17 @@ function familles(src, nomVar) {
     await p.context().close();
   }
 
-  {
-    /* appli ouverte son coupé, son remis dans la pause d'un jeu 3D : c'est lui qui ouvre le contexte. De retour au menu, la musique attendait une demi-minute de silence, puis un toucher */
-    const p = await telephone();
+  for (const auLever of [false, true]) {
+    /* appli ouverte son coupé, son remis dans la pause d'un jeu 3D : c'est lui qui ouvre le contexte. De retour au menu, la musique attendait une demi-minute de silence, puis un toucher.
+       Et sur un téléphone qui refuse la lecture au doigt qui se pose, on la redemande au même toucher, quand il se lève : refusée une fois, elle ne revenait plus */
+    const p = await telephone({ auLever });
     await p.evaluate(() => GG.reglages.set('son', false)); await p.reload(); await p.waitForSelector('#catalog .game-tile'); await p.click('#btn-reglages'); await pause(300);
     const avant = await p.evaluate(() => GG.sfx.etat());
     await p.evaluate(() => { GG.musique.ambiance('silence'); GG.reglages.set('son', true); GG.sfx.partager(true, true); }); await p.waitForFunction(() => GG.sfx.etat() === 'running', null, { timeout: 8000 }).catch(() => {});
     await p.mouse.click(5, 300); await pause(300); const pendant = await etat(p);
     await p.evaluate(() => { GG.sfx.partager(false); GG.musique.ambiance('avion'); }); await p.mouse.click(5, 300); await pause(2500);
-    check('son remis pendant une partie 3D : de retour au menu, la musique vient au premier toucher', avant === 'absent' && !pendant.prete && (await etat(p)).lecture, [avant, pendant, await etat(p)]);
+    check(auLever ? '… et de même quand le téléphone n’accorde la lecture qu’au doigt levé' : 'son remis pendant une partie 3D : de retour au menu, la musique vient au premier toucher',
+      avant === 'absent' && !pendant.prete && (await etat(p)).lecture && (!auLever || (await p.evaluate(() => window.__refus)) > 0), [avant, pendant, await etat(p), await p.evaluate(() => window.__refus)]);
     await p.context().close();
   }
 

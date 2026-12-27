@@ -58,7 +58,7 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
   }
   /* une table en ligne, sur le relais de l'essai : l'hôte ouvre, un ami rejoint avec le code */
   async function heberge(h, jeu, nom) {
-    await h.click('.game-tile[data-g="' + jeu + '"]'); await h.click('#btn-mini-online'); await h.fill('#host-name', nom); await h.click('#btn-host-create');
+    await h.click('.game-tile[data-g="' + jeu + '"]'); await h.click(jeu === 'mots' ? '#btn-mode-online' : '#btn-mini-online'); await h.fill('#host-name', nom); await h.click('#btn-host-create');
     await h.waitForSelector('#host-step-lobby:not(.hidden)'); return (await h.textContent('#host-code-big')).trim();
   }
   async function rejoint(q, code, nom, h, combien) {
@@ -261,6 +261,12 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     const n3 = await D.arrive(); check('le Pendu demandé, puis un Puissance 4 que l’on prépare, sur le même écran : le Pendu ne s’ouvre pas à sa place', n3 > 0 && (await ecran(p)) === 'screen-mini-setup' && (await garde(p)).la === null, [n3, await ecran(p), await garde(p)]);
     await p.context().close();
 
+    p = await telephone(); D = await retient(p); const aDeux = async (p, n) => { await p.click('.game-tile[data-g="pendu"]'); await p.click('#btn-mini-hotseat'); await p.click('#mini-count .count-btn[data-n="' + n + '"]'); };
+    await aDeux(p, 2); await p.click('#btn-mini-start'); await pause(300); await p.locator('.screen.active [data-back]').first().click(); await p.waitForSelector('#screen-home.active'); await aDeux(p, 3);
+    const n9 = await D.arrive(); check('le Pendu à deux demandé, on revient le préparer à trois : il ne part pas à deux pendant que l’on écrit les prénoms', n9 > 0 && (await ecran(p)) === 'screen-mini-setup' && (await garde(p)).la === null, [n9, await ecran(p), await garde(p)]);
+    await p.click('#btn-mini-start'); await attendGarde(p, 'pendu'); check('… et il part à trois quand on le demande', (await p.evaluate(() => JSON.parse(localStorage.getItem('gg-partie')).state.players.length)) === 3);
+    await p.context().close();
+
     p = await telephone(); await solo(p, 'pendu'); await p.waitForSelector('#screen-mini.active', { timeout: 30000 }); await attendGarde(p, 'pendu'); await p.reload(); await p.waitForSelector('#btn-reprise'); D = await retient(p);
     await p.click('#btn-reprise'); await pause(300); await p.click('#btn-reprise-x'); await p.click('#btn-confirm-yes'); const oubliee = await attendGarde(p, null);
     const n4 = await D.arrive(); check('« Reprendre », puis « Oublier » sans attendre : la partie oubliée ne revient pas', n4 > 0 && oubliee && (await ecran(p)) === 'screen-home' && (await garde(p)).la === null, [n4, oubliee, await ecran(p), await garde(p)]);
@@ -277,6 +283,23 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     const n6 = await D.arrive(); check('« Commencer », puis ce salon fermé et un autre ouvert : le nouveau ne commence pas tout seul', n6 > 0 && un !== autre && (await ecran(h2)) === 'screen-host' && (await ecran(tom2)) === 'screen-online', [n6, un, autre, await ecran(h2), await ecran(tom2)]);
     await h2.click('#btn-host-start'); const part = await tom2.waitForSelector('#screen-mini.active').then(() => true, () => false); check('… et il commence quand on le lui demande', part, await ecran(tom2));
     for (const x of [h2, lou2, tom2]) await x.context().close();
+
+    const h3 = await telephone(), lou3 = await telephone(), tom3 = await telephone(); D = await retient(h3); const mots = await heberge(h3, 'mots', 'Papa'); await rejoint(lou3, mots, 'Lou', h3, 2);
+    await h3.click('#btn-host-start'); await pause(300); await h3.click('#screen-host [data-back]'); await h3.waitForSelector('#screen-home.active'); const apres = await heberge(h3, 'p4', 'Papa'); await rejoint(tom3, apres, 'Tom', h3, 2);
+    const n7 = await D.arrive(); check('… Words pareil : le Puissance 4 que l’on prépare ensuite attend qu’on le lance', n7 > 0 && (await ecran(h3)) === 'screen-host' && (await ecran(tom3)) === 'screen-online', [n7, await ecran(h3), await ecran(tom3)]);
+    for (const x of [h3, lou3, tom3]) await x.context().close();
+
+    /* une partie finie, l'hôte change de jeu : pendant que son dictionnaire arrive, l'ami perd sa page une seconde */
+    const h4 = await telephone(), lou4 = await telephone(); D = await retient(h4); const table4 = await heberge(h4, 'p4', 'Papa'); await rejoint(lou4, table4, 'Lou', h4, 2);
+    await h4.click('#btn-host-start'); await lou4.waitForSelector('#screen-mini.active'); await h4.evaluate(() => GG.__finDePartie()); await h4.waitForSelector('#overlay-end:not(.hidden)');
+    const change = async jeu => { await h4.click('#btn-end-switch'); await h4.click('#switch-jeux .game-tile[data-g="' + jeu + '"]'); }, fin = () => h4.locator('#overlay-end:not(.hidden)').count(), dit = () => h4.textContent('#end-revanches');
+    await change('pendu'); await pause(300); await lou4.goto('about:blank'); await h4.waitForFunction(() => /n’est plus là/.test(document.getElementById('end-revanches').textContent));
+    const n8 = await D.arrive(); check('changer de jeu, le dictionnaire en route, et l’ami absent quand il arrive : l’hôte garde son écran de fin, qui le dit', n8 > 0 && (await fin()) === 1 && /Lou n’est plus là/.test(await dit()), [n8, await fin(), await dit()]);
+    await lou4.goto(URL_APP); await lou4.click('#btn-reprise'); await h4.waitForFunction(() => !/n’est plus là/.test(document.getElementById('end-revanches').textContent)); await pause(300); await change('pendu');
+    const revenu = await attendGarde(h4, 'pendu'), eux = await h4.evaluate(() => JSON.parse(localStorage.getItem('gg-partie')).state.players.map(x => x.name).join(' ')); await pause(500);
+    const chezLou = await lou4.evaluate(() => document.body.getAttribute('data-jeu') + ' ' + document.querySelectorAll('.overlay:not(.hidden)').length);
+    check('… l’ami revenu, on relance : le Pendu commence avec lui', revenu && eux === 'Papa Lou' && chezLou === 'pendu 0', [revenu, eux, await ecran(lou4), chezLou]);
+    for (const x of [h4, lou4]) await x.context().close();
   }
 
   if (partie('accueil')) {

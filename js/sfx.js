@@ -1166,10 +1166,12 @@
   function preparerLecteurs() {
     if (mus.pret || !AC || !navigateur() || typeof root.Audio !== 'function' || !AC.createMediaElementSource) return;
     try {
-      mus.maitre = AC.createGain();
+      if (!mus.maitre) {
+        mus.maitre = AC.createGain();
+        mus.maitre.connect(AC.destination);
+      }
       mus.maitre.gain.value = musiqueVoulue() ? gainMusique() : 0;
-      mus.maitre.connect(AC.destination);
-      for (var i = 0; i < 2; i++) {
+      while (mus.lecteurs.length < 2) {
         var el = new root.Audio();
         el.preload = 'auto';
         el.setAttribute('playsinline', '');
@@ -1179,15 +1181,26 @@
         g.connect(mus.maitre);
         el.addEventListener('ended', finDePiste);
         mus.lecteurs.push({ el: el, g: g, piste: '' });
-        el.src = SILENCE;
-        var p = el.play();
-        if (p && p.catch) p.catch(rien);
       }
+      mus.lecteurs.forEach(function (l) {
+        l.el.src = SILENCE;
+        var p = l.el.play();
+        if (p && p.catch) p.catch(refuses);
+      });
       mus.pret = true;
     } catch (e) {
       mus.pret = false; mus.vain = true; // ce navigateur n'en veut pas : on ne recommence pas à chaque geste
       mus.lecteurs = [];
     }
+  }
+
+  /* Le doigt qui se pose ne suffit pas à tous les téléphones : certains n'accordent la lecture que quand il se lève. On recommence au geste
+     suivant, avec les mêmes lecteurs ; rien n'a commencé. (Un autre motif : un morceau a pris la place du petit silence, tout va bien.) */
+  function refuses(e) {
+    if (!e || e.name !== 'NotAllowedError') return;
+    mus.pret = false;
+    mus.demande = mus.piste = '';
+    mus.lecteurs.forEach(function (l) { l.piste = ''; });
   }
 
   function prochainePiste(amb) {

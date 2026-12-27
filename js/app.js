@@ -96,10 +96,12 @@
   /* une nouvelle version attend peut-être l'accueil pour se poser (voir init) */
   var majAuRepos = function () {};
 
+  var passages = 0; // changements d'écran depuis l'ouverture de l'appli
   function showScreen(id, opts) {
     opts = opts || {};
     document.querySelectorAll('.screen').forEach(function (s) {
       var on = s.id === id;
+      if (on && !s.classList.contains('active')) passages++;
       s.classList.toggle('active', on);
       s.classList.toggle('retour', on && !!opts.retour);
     });
@@ -1278,14 +1280,13 @@
   }
 
   /* ---------- l'IA (Web Worker, repli sur le fil principal) ---------- */
-  /* Un départ qui attend le dictionnaire (3,4 Mo, la toute première fois). S'il tarde, on le dit ; et la réponse est « non » si l'on est parti
-     ailleurs entre-temps : ce jeu-là s'ouvrirait par-dessus la partie que l'on joue, et l'effacerait. Ou à la place d'un autre, que l'on prépare
-     sur le même écran. */
+  /* Un départ qui attend le dictionnaire (3,4 Mo, la toute première fois). S'il tarde, on le dit ; et la réponse est « non » si l'on a quitté
+     l'écran entre-temps, même pour y revenir : ce jeu-là s'ouvrirait par-dessus la partie que l'on joue, et l'effacerait, ou à la place de
+     celui que l'on prépare. */
   function dicoIci(besoin, deja) { // deja : l'écran le dit déjà
-    function ecran() { return document.querySelector('.screen.active'); }
-    var ou = ecran(), jouait = gameStarted(), jeu = pendingGame;
-    var dit = deja ? 0 : setTimeout(function () { if (ecran() === ou) toast('Chargement du dictionnaire…'); }, 700);
-    function la() { clearTimeout(dit); return ecran() === ou && gameStarted() === jouait && pendingGame === jeu; }
+    var visite = passages, jouait = gameStarted(), jeu = pendingGame;
+    var dit = deja ? 0 : setTimeout(function () { if (passages === visite) toast('Chargement du dictionnaire…'); }, 700);
+    function la() { clearTimeout(dit); return passages === visite && gameStarted() === jouait && pendingGame === jeu; }
     return (besoin ? loadDict() : Promise.resolve()).then(la, la);
   }
   function loadDict() {
@@ -3378,17 +3379,25 @@
 
   /* L'hôte relance (même jeu) ou change de jeu : seuls les joueurs encore
      connectés sont de la partie suivante, chacun reçoit le nouvel état. */
-  function hostRejoue(jeu) {
+  var jeuVoulu = ''; // le dernier choisi pendant que le dictionnaire arrive
+  function hostRejoue(jeu, pret) { // pret : le dictionnaire est venu, ou ne viendra pas
     var info = catInfo(jeu);
     if (!info) return;
+    if (pret !== true && !dict && AU_DICO.test(jeu)) { // rien ne bouge en l'attendant : l'écran de fin reste là, un ami perdu une seconde peut revenir
+      var finie = miniState || state;
+      jeuVoulu = jeu;
+      dicoIci(true).then(function (la) { if (la && jeuVoulu === jeu && (miniState || state) === finie) hostRejoue(jeu, true); });
+      return;
+    }
+    if (jeu === 'mots' && !dict) { toast('Impossible de charger le dictionnaire de Words.'); return; }
     // les joueurs encore là, puis ceux qui attendaient (dans la limite du jeu)
     var presents = hostPeers.filter(function (p) { return p.connected; });
     var place = Math.max(0, info.max - 1 - presents.length);
     var entrants = salleAttente.filter(function (p) { return p.connected; }).slice(0, place);
     presents = presents.concat(entrants);
-    var n = presents.length + 1;
-    if (n < info.min) {
-      toast('Il faut au moins ' + info.min + ' joueurs connectés pour ' + info.nom + '.');
+    var n = presents.length + 1, mini = Math.max(2, info.min); // en ligne on est au moins deux, même à un jeu qui se joue seul
+    if (n < mini) {
+      toast('Il faut au moins ' + mini + ' joueurs connectés pour ' + info.nom + '.');
       return;
     }
     if (n > info.max) {
@@ -3412,13 +3421,7 @@
     showOverlay('overlay-end', false);
     pendingGame = jeu;
     if (jeu === 'mots') { miniState = null; miniMod = null; } else { state = null; }
-    if (jeu === 'mots' && !dict) {
-      loadDict().then(hostStartGame).catch(function () {
-        toast('Impossible de charger le dictionnaire de Words.');
-      });
-      return;
-    }
-    hostStartGame();
+    hostStartGame(true);
   }
 
   /* Réservé aux tests automatiques : affiche l'écran de fin de la partie
@@ -3584,6 +3587,7 @@
 
   function updateNetBanner() {
     if (mode === 'host') {
+      majFinReseau(); // l'écran de fin dit aussi qui n'est plus là
       // la reconnexion au relais a la priorité sur ce bandeau
       if (netKind === 'online' && onlineLien && !onlineLien.ferme && !onlineLien.estOuvert()) return;
       var off = hostPeers.filter(function (p) { return !p.connected && !p.parti && !p.robot; });
@@ -3974,10 +3978,14 @@
     }
   }
 
+  var AU_DICO = /^(mots|motus|pendu)$/; // ces jeux valident au dictionnaire. On l'attend avant de compter les joueurs : un ami arrivé entre-temps resterait à la porte
   function hostStartGame(pret) { // pret === true : le dictionnaire est venu, ou ne viendra pas
-    if (pret !== true && !dict && (pendingGame === 'motus' || pendingGame === 'pendu')) { // ces jeux valident au dictionnaire. On l'attend avant de compter les joueurs : un ami arrivé entre-temps resterait à la porte
-      var salon = onlineCode; // fermé entre-temps, et un autre ouvert : celui-là n'a encore rien demandé
-      dicoIci(true).then(function (la) { if (la && onlineCode === salon) hostStartGame(true); });
+    if (pret !== true && !dict && AU_DICO.test(pendingGame)) {
+      dicoIci(true).then(function (la) { if (la) hostStartGame(true); });
+      return;
+    }
+    if (pendingGame === 'mots' && !dict) { // l'hôte arbitre les mots : jamais de partie sans son dictionnaire
+      toast('Impossible de charger le dictionnaire : vérifiez la connexion, puis réessayez.');
       return;
     }
     hostPeers = connectedGuests();
@@ -3988,14 +3996,6 @@
       names.push(peer.name);
     });
     if (pendingGame === 'mots') {
-      // l'hôte arbitre les mots : jamais de partie sans son dictionnaire
-      if (!dict) {
-        toast('Chargement du dictionnaire…');
-        loadDict().then(hostStartGame).catch(function () {
-          toast('Impossible de charger le dictionnaire : vérifiez la connexion, puis réessayez.');
-        });
-        return;
-      }
       currentGame = 'mots';
       state = S.newGame(names);
       pending = [];

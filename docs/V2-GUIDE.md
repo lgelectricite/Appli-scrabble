@@ -262,8 +262,12 @@ Exigences :
   table : au poker la marque `gg-poker-open`, au blackjack un compte par table
   dans `gg-bj-compte`.
 - Un jeu qui a besoin du dictionnaire passe par `dicoIci(besoin, deja)` : au bout
-  de 0,7 s on dit qu'il se charge, et si l'on est parti ailleurs entre-temps,
-  la réponse est « non » et rien ne s'ouvre par-dessus.
+  de 0,7 s on dit qu'il se charge, et si l'on a quitté l'écran entre-temps, même
+  pour y revenir, la réponse est « non » et rien ne s'ouvre par-dessus.
+- En ligne, l'hôte qui relance ou change de jeu (`hostRejoue`) attend le
+  dictionnaire **avant** de fermer l'écran de fin et de compter les joueurs ; il
+  en faut deux, même à un jeu qui se joue seul (Pendu, Yams, Quiz) : sinon
+  l'écran de fin reste, et dit qui n'est plus là.
 - `bilan(state)` → `{id, issue: 'gagne'|'perdu'}` : pour les jeux sans fin,
   chaque étape terminée compte une fois dans les statistiques du profil.
 - Écran de fin : « 👀 Voir le jeu » laisse admirer le plateau final.
