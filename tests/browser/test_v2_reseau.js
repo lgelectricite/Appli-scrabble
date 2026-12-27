@@ -112,7 +112,7 @@ function mandataire(portEcoute, portRelais) {
   async function table(jeu, nomHote, noms) {
     const H = await telephone(nomHote);
     await H.page.click('.game-tile[data-g="' + jeu + '"]');
-    await H.page.click('#btn-mini-online');
+    await H.page.click(jeu === 'mots' ? '#btn-mode-online' : '#btn-mini-online');
     await H.page.fill('#host-name', nomHote);
     await H.page.click('#btn-host-create');
     await H.page.waitForSelector('#host-step-lobby:not(.hidden)', { timeout: 15000 });
@@ -270,6 +270,37 @@ function mandataire(portEcoute, portRelais) {
     await dire(M, 'depuis-l-autre');
     check('celui qui reste joue', await aLu(H.page, 'depuis-l-autre', 8000));
 
+    console.log('--- La partie de l’hôte, ouverte dans deux onglets ---');
+    // un absent est remplacé au bout de 40 s : ici, au bout d'un instant
+    const H1 = H.page, H2 = await H.ctx.newPage(), partie = p => p.evaluate(() => localStorage.getItem('gg-partie'));
+    await H1.evaluate(() => { const s = window.setTimeout; window.setTimeout = (f, d, ...a) => s(f, d === 40000 ? 200 : d, ...a); });
+    H2.on('pageerror', e => { failures++; console.log('  FAIL JS (Loïc, 2e onglet) ' + e.message); });
+    await H2.goto(URL_APP);
+    await H2.waitForSelector('#btn-reprise');
+    await H2.click('#btn-reprise');
+    await H2.waitForSelector('#screen-mini.active', { timeout: 10000 });
+    check('le premier onglet laisse la partie au second, et le dit', await cede(H1), await banniere(H1));
+    const garde = await partie(H2), poses = await discs(H1);
+    await pause(3500);
+    check('… et il s’arrête là : l’ordinateur n’y joue pour personne', /autre écran/.test(await banniere(H1)) && await discs(H1) === poses, [await banniere(H1), poses, await discs(H1)]);
+    await H1.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    check('… sans rien enregistrer par-dessus', JSON.parse(await partie(H2)).ts === JSON.parse(garde).ts);
+    await H2.waitForFunction(() => document.getElementById('mini-net-banner').classList.contains('hidden'), null, { timeout: 9000 }).catch(() => {});
+    await dire(M, 'dans-le-second');
+    check('Manon joue avec le second', !(await banniere(H2)) && await aLu(H2, 'dans-le-second', 8000), await banniere(H2));
+    // un coup de plus dans le second, puis « Reconnecter » dans le premier : il reprend la partie telle qu'elle est
+    const joueur = await H2.evaluate(() => /À vous/.test(document.getElementById('mini-turn').textContent)) ? H2 : M.page;
+    await joueur.locator('.p4-cell[data-col="0"]').first().click();
+    await H2.waitForFunction(n => document.querySelectorAll('.p4-disc:not(.mini)').length > n, poses, { timeout: 8000 }).catch(() => {});
+    await pause(600);
+    await H1.click('#btn-mini-reconnect');
+    check('« Reconnecter » dans le premier : c’est lui qui reprend', await cede(H2), await banniere(H2));
+    await H1.waitForFunction(() => document.getElementById('mini-net-banner').classList.contains('hidden'), null, { timeout: 9000 }).catch(() => {});
+    check('… avec le coup joué dans l’autre', await discs(H1) === poses + 1 && await discs(M.page) === poses + 1, [poses, await discs(H1), await discs(M.page)]);
+    await H2.close();
+    await dire(M, 'dans-le-premier');
+    check('… et la partie continue', !(await banniere(H1)) && await aLu(H1, 'dans-le-premier', 8000), await banniere(H1));
+
     console.log('--- Fin de partie : revanche demandée par l’invitée, changement de jeu ---');
     // P4 se joue en manches : on affiche l'écran de fin des deux côtés
     await H.page.evaluate(() => GG.__finDePartie());
@@ -306,6 +337,13 @@ function mandataire(portEcoute, portRelais) {
       null, { timeout: 8000 }).catch(() => {});
     check('Nina patiente en salle d’attente (pas refusée)',
       /suivante/.test(await N.page.textContent('#online-waiting')), await N.page.textContent('#online-waiting'));
+    for (let k = 0; k < 2; k++) {
+      const qui = await H.page.evaluate(() => /À vous/.test(document.getElementById('mini-turn').textContent)) ? H.page : M.page;
+      await qui.locator('#mini-area button:not([disabled])').first().click();
+      await pause(700);
+    }
+    check('pendant qu’ils jouent, rien ne bouge chez elle', await N.page.locator('#screen-online.active').count() === 1 &&
+      !(await N.page.evaluate(() => window.GGMotsTest.etat())) && !N.erreurs.length, N.erreurs);
 
     console.log('--- L’invitée quitte : l’hôte le sait ---');
     await M.page.click('#btn-mini-menu');
@@ -335,6 +373,38 @@ function mandataire(portEcoute, portRelais) {
     await N.page.waitForSelector('#screen-home.active', { timeout: 5000 }).catch(() => {});
     check('Nina revient à l’accueil avec un message', await N.page.locator('#screen-home.active').count() === 1);
     for (const t of [H, M, N]) await t.ctx.close();
+  }
+
+  /* ------------------------------------------------------------------ */
+  console.log('--- Scrabble : la connexion saute, les lettres posées restent posées ---');
+  {
+    const { H, G } = await table('mots', 'Loïc', ['Manon']), M = G[0];
+    await H.page.click('#btn-host-start');
+    for (const t of [H, M]) await t.page.waitForSelector('#screen-game.active', { timeout: 20000 });
+    const mots = p => p.evaluate(() => { const s = GGMotsTest.etat(); return { n: s.history.length, tour: s.current, rang: s.players[1].rack.join(''),
+      posees: [...document.querySelectorAll('#board .tile.new')].map(e => e.textContent.replace(/\d/g, '').trim()).sort().join('') }; });
+    const maMain = p => p.waitForFunction(() => !document.getElementById('btn-pass').disabled, null, { timeout: 20000 });
+    const passe = async p => { await maMain(p); await p.click('#btn-pass'); await p.waitForSelector('#overlay-confirm:not(.hidden)'); await p.click('#btn-confirm-yes'); };
+    if ((await mots(H.page)).tour === 0) await passe(H.page);
+    await maMain(M.page);
+    // elle range ses lettres (à l'envers), puis en pose deux
+    await M.page.evaluate(() => { const s = GGMotsTest.etat(); s.players[1].rack = ['E', 'T', 'A', 'S', 'R', 'I', 'N']; });
+    await H.page.evaluate(() => { const s = GGMotsTest.etat(); s.players[1].rack = ['N', 'I', 'R', 'S', 'A', 'T', 'E']; });
+    await M.page.evaluate(() => GGMotsTest.rendu());
+    for (const i of [112, 113]) { await M.page.locator('#rack .rack-tile').first().click(); await M.page.locator('#board .cell[data-i="' + i + '"]').click(); }
+    const avant = await mots(M.page);
+    check('deux lettres posées, pas encore jouées', avant.posees === 'ET' && avant.rang === 'ETASRIN', avant);
+    prox.couperTelephone(i => i.includes('r=h'));
+    prox.liberer();
+    await pause(3500);
+    check('l’hôte a perdu puis retrouvé le réseau : elles sont toujours posées', JSON.stringify(await mots(M.page)) === JSON.stringify(avant), [avant, await mots(M.page)]);
+    prox.couperTelephone(i => i.includes('r=g'));
+    await pause(3000);
+    check('elle aussi : toujours posées, et le chevalet rangé comme elle l’a rangé', JSON.stringify(await mots(M.page)) === JSON.stringify(avant) && !(await banniere(M.page)), [avant, await mots(M.page), await banniere(M.page)]);
+    await M.page.click('#btn-play');
+    await H.page.waitForFunction(n => GGMotsTest.etat().history.length > n, avant.n, { timeout: 8000 }).catch(() => {});
+    check('et le mot se joue', (await mots(H.page)).n === avant.n + 1 && !(await mots(M.page)).posees, [await mots(H.page), await mots(M.page)]);
+    for (const t of [H, M]) await t.ctx.close();
   }
 
   /* ------------------------------------------------------------------ */

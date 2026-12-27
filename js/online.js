@@ -156,6 +156,7 @@
     this.debutPanne = 0;
     this.hoteAbsent = false;    // (invité) l'hôte a décroché, on l'attend
     this.adieu = false;         // (invité) l'hôte a annoncé la fin
+    this.cede = false;          // une autre page de cet appareil tient la partie
     this.attenteHote = null;
     this.relance = null;
     var self = this;
@@ -390,7 +391,7 @@
     if (code === 4005 && !(Date.now() - this.abandon < 10000)) {
       var t0 = Date.now();
       this.prises = (this.prises || []).filter(function (t) { return t0 - t < 60000; }).concat(t0);
-      if (this.prises.length > 2) { this._fin('Cette partie continue sur un autre écran.'); return; }
+      if (this.prises.length > 2) { this.cede = true; this._fin('Cette partie continue sur un autre écran.'); return; }
     }
 
     // refus explicite du relais : inutile d'insister… sauf en pleine partie

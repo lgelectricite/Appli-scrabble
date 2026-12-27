@@ -2083,6 +2083,7 @@
   }
   function sauveMaintenant() {
     var sv = null;
+    if (partieAilleurs()) return;
     if (rienAReprendre()) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
     if (miniState && miniMod && mode === 'local' && !miniMod.over(miniState)) {
       sv = { v: 2, type: 'mini', jeu: currentGame, bots: miniBots, state: miniState, me: miniMe, ts: Date.now() };
@@ -2877,12 +2878,16 @@
       .map(function (p) { return p.playerIndex; });
   }
 
+  /* la même partie, ouverte deux fois sur cet appareil : l'autre écran la tient.
+     Celui-ci s'arrête là, sans rien jouer ni enregistrer par-dessus. */
+  function partieAilleurs() { return !!(onlineLien && onlineLien.cede); }
+
   var DELAI_ROBOT_ABSENT = 40000;
   function robotPour(peer, actif) {
     clearTimeout(peer.robotMinuteur);
     peer.robotMinuteur = null;
     var avant = !!peer.robot;
-    peer.robot = !!actif && gameStarted();
+    peer.robot = !!actif && gameStarted() && !partieAilleurs();
     if (peer.robot !== avant) {
       updateNetBanner();
       if (currentGame === 'mots') { renderBadgesSafe(); planifieRobotMots(); }
@@ -3867,6 +3872,16 @@
    *  RÉSEAU — INVITÉ
    * ================================================================= */
 
+  /* La même partie revient de chez l'hôte (coup d'un autre, connexion rétablie) :
+     mon chevalet reste rangé comme je l'ai rangé. Vrai si rien n'a été joué
+     entre-temps : les lettres que j'avais posées peuvent alors rester posées. */
+  function gardeMesLettres(avant) {
+    var moi = state.players[myFixedIndex], moiAvant = avant && avant.id === state.id && avant.players[myFixedIndex];
+    if (!moi || !moiAvant || moi.rack.slice().sort().join() !== moiAvant.rack.slice().sort().join()) return false;
+    moi.rack = moiAvant.rack;
+    return avant.history.length === state.history.length;
+  }
+
   function guestHandleMessage(msg) {
     // l'hôte nous réserve une place : on garde le jeton pour la retrouver
     if (msg.t === 'siege') {
@@ -3947,12 +3962,17 @@
       setNetBanner(false);
       showOverlay('overlay-end', false);
       if (currentGame === 'mots') {
+        var enCours = state;
         miniState = null;
         miniMod = null;
         state = msg.state;
         myFixedIndex = msg.you || 1;
-        pending = [];
-        selected = -1;
+        if (!gardeMesLettres(enCours)) {
+          pending = [];
+          selected = -1;
+          exchangeMode = false;
+          exchangeSel = [];
+        }
         enterGame();
       } else {
         state = null;
@@ -3972,9 +3992,12 @@
       return;
     }
     if (msg.t === 'state') {
+      if (!gameStarted()) return; // il attend la partie suivante : celle-ci se joue sans lui
       setNetBanner(false); // l'état arrive : le lien est vivant
       if (currentGame === 'mots') {
+        var dAvant = state;
         state = msg.state;
+        gardeMesLettres(dAvant);
         pending = [];
         selected = -1;
         exchangeMode = false;
@@ -4131,7 +4154,10 @@
       }
       if (onlineCode) {
         setNetBanner(true, 'Reconnexion…');
-        if (mode === 'guest') guestOnlineConnect(onlineCode, guestNom, true);
+        if (mode === 'guest') { guestOnlineConnect(onlineCode, guestNom, true); return; }
+        // elle a continué sur un autre écran : on la reprend là où il en est
+        var sv = partieAilleurs() ? lisSauvegarde() : null;
+        if (sv && sv.type === 'reseau' && sv.code === onlineCode) reprendPartieEnLigne(sv);
         else hostOnlineOuvre(onlineCode, onlineCle, true);
         return;
       }
@@ -4180,7 +4206,7 @@
     if (miniMod && miniMod.cashout && miniState) {
       try { miniMod.cashout(miniState, miniViewer()); } catch (e) {}
     }
-    effaceSauvegarde();
+    if (!partieAilleurs()) effaceSauvegarde();
     updateWallet();
     stopScanner();
     autoOffer = null; // une vieille invitation ne doit jamais être rejouée

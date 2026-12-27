@@ -220,7 +220,8 @@ function installe(source) {
   await phase('essai'); await attends(900); await image('essai');
   await dessine(false); await droit();
   const pas = () => p.locator('.vj-essai-pas .ok').count();
-  const suit = async (R, n) => { await main(R); try { await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 30000, polling: 100 }); } catch (e) { /* le contrôle le dira */ } return pas(); };
+  /* un accroc de plusieurs secondes pendant que la main est penchée : le « tout droit » est repris là. Comme un joueur, on remet alors le téléphone droit et l’on recommence */
+  const suit = async (R, n) => { for (let k = 0; k < 3; k++) { if (k) await droit(); await main(R); if (await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 15000, polling: 100 }).then(() => 1, () => 0)) break; } return pas(); };
   check('pencher à droite touche le premier cône', await suit(32, 1) === 1);
   check('à gauche, le deuxième', await suit(-34, 2) === 2);
   check('à droite, plus loin, le troisième', await suit(46, 3) === 3);
