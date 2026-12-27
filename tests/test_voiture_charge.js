@@ -167,6 +167,8 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(await C.pret({ mission: CLES }), 'prête sans réseau');
   x = await C.jeu({ mission: CLES }); verifie(x.corniche.parcours.long > 2590 && net.recu === 0, 'elle se lance sans un octet de réseau');
   e = await erreurDe(C.jeu({ mission: TOUR })); verifie(e && e.code === 'hors-ligne', 'une mission trop lointaine : refus poli', e && e.message);
+  vus = []; for (x of [C.toutGarder({ force: true }), charge.hd({ force: true })]) { e = await erreurDe(x); vus.push(e && e.code + ' ' + e.message); }
+  verifie(vus.every(function (m) { return /^hors-ligne .*déjà arrivé est gardé/.test(m) && !/pas encore/.test(m); }), '« Tout garder » sans réseau, quand de quoi jouer est là : on ne dit pas que cela manque', vus.join(' / '));
   neuf(); net.enLigne = false; vus = []; for (x of [C.jeu({ mission: CLES }), C.poids({ mission: CLES }), C.etat(), C.toutGarder({ force: true })]) { e = await erreurDe(x); vus.push(e && e.code + ' ' + e.message); }
   verifie(vus.every(function (m) { return /^hors-ligne /.test(m) && !/voler|hangar|avion/.test(m); }), 'téléphone neuf et pas de réseau : on parle de route, pas de vol', vus[0]);
   neuf(); vus = {}; await C.jeu({ mission: CLES, progres: function (part, texte) { vus[texte] = 1; } }); verifie(!Object.keys(vus).some(function (m) { return /hangar|vol/.test(m); }), 'les mots de la barre aussi', Object.keys(vus).join(' '));

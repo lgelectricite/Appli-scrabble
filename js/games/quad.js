@@ -1766,7 +1766,7 @@
     if (k === 'reseau') return avant ? 'Internet ne répond pas. Vérifiez votre connexion, puis réessayez.' : 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.';
     if (k === 'script') { if (x.quoi) console.warn('Crampons, scripts absents\u00a0: ' + x.quoi.join(', ')); return 'Il manque un morceau du jeu sur ce téléphone. Ouvrez l’appli avec Internet, puis réessayez.'; }
     if (k === 'abime' && x.chemin) return horsLigne() ? 'Un fichier du terrain ne se lit pas. Reconnectez-vous un instant, puis réessayez.' : 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
-    if (k && typeof k === 'string' && x.message) return x.message;         // nos erreurs portent un mot et une phrase ; celles du navigateur un nombre ou rien, et un texte en anglais qui n’aide personne
+    if (k && typeof k === 'string' && x.message) return x.message;         // celles du navigateur portent un nombre ou rien, et un texte en anglais
     return 'Le jeu n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
   }
   function copieRes(c, res) {
@@ -1859,7 +1859,7 @@
     function dit(n) { D.toutRecu = Math.min(D.toutTotal, n); if (Date.now() - vu > 200) { vu = Date.now(); majTout(); } }
     (w.base ? GG.sim.charge.jeu('quad', { signal: s, progres: function (p, t, o) { if (o) dit(Math.min(w.base, o.octets)); } }) : Promise.resolve()).then(function () {
       return GG.sim.quadCharge.suite({ force: true, signal: s, progres: function (fait) { if (depart < 0) depart = fait; dit(w.base + fait - depart); } });
-    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = messageDe(e); }).then(function () {
+    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = e.code === 'hors-ligne' ? 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.' : messageDe(e); }).then(function () {
       D.tout = false; D.toutStop = null;
       return peser().catch(function () {});
     });

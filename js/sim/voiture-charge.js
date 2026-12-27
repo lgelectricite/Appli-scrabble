@@ -529,7 +529,10 @@
         if (M.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour garder toute la côte.');
         return adopte(idx);
       }).then(function () { return { faits: n, total: n }; });
-    }).catch(function (e) { throw e && e.code ? e : manqueReseau(0); });
+    }).catch(function (e) { // de quoi rouler est souvent déjà là : on ne dit pas que la route manque
+      if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.');
+      throw e && e.code ? e : manqueReseau(0);
+    });
   }
   /* pendant que l’on roule : un fichier à la fois, et seulement quand rien d’urgent n’est demandé. Safari ne dit pas si l’on est en Wi-Fi :
      sans l’accord du joueur, on s’en tient alors au trajet et à ses alentours */

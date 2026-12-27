@@ -719,6 +719,8 @@ async function versions(browser) {
   await T.partout('la jauge du reste', ['.qd-affiche .qd-go']);
   await T.touche('.qd-tout [data-a="tout-stop"]'); await p.waitForFunction(() => !document.querySelector('.qd-tout')); bloque = null; const encore = await manque();
   check('« Oui, garder », puis « Interrompre » : ce qui est venu reste, et la carte ne redemande pas', encore > 0 && !(await T.texte('.qd-garder')) && (await T.lis()).vus['suite-oui'] === 1, encore);
+  await T.onglet('reglages'); await p.waitForSelector('.qd-stock [data-a="tout"]'); bloque = /esterel-photo/; await T.touche('.qd-stock [data-a="tout"]'); await p.waitForSelector('.qd-stock [data-a="tout-stop"]'); await T.coupe(true); bloque = null; await p.waitForSelector('.qd-stock .qd-erreur');
+  check('« Tout garder », le réseau perdu en route : la suite l’attend, et l’on ne dit pas que ce qui est là manque', /^Vous êtes hors ligne\s: la suite viendra avec le réseau\. Ce qui est déjà arrivé est gardé\.$/.test(await T.texte('.qd-stock .qd-erreur')), await T.texte('.qd-stock')); await T.coupe(false); await T.onglet('missions');
   await T.roule('.qd-affiche .qd-go', { quitte: true }); await p.waitForFunction(() => GG.sim.quadCharge.poids().then(w => w.manquants === 0), null, { timeout: 60000, polling: 300 });
   check('… l’accord donné, le reste finit de venir pendant que l’on roule', await manque() === 0);
   { const E = await telephone(browser), q = E.p; await q.addInitScript(() => { window.CONNEXION = { type: 'wifi', effectiveType: '4g', saveData: false, downlink: 40 }; }); await E.ouvre(Object.assign({ sorties: 3, vus: { 'fin-non': 1 } }, DOIGT)); await E.pese(); await E.temoin(); await q.evaluate(() => { GG.sim.quadCharge._DELAIS.suite = 40; });

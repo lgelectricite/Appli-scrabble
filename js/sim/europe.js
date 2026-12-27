@@ -1349,7 +1349,10 @@
       function dit() { dire(du ? recu / du : 1, texte, { octets: Math.min(recu, du), total: du }); }
       function fini() { l.forEach(function (f) { delete M.tient[f.cle]; }); }
       dit();
-      return lot(l, 4, { signal: o.signal, priorite: 1e9, garder: 'tout', surOctets: function (n) { recu += n; dit(); } }).then(function () { retient(l); fini(); return sauve(); }, function (e) { fini(); throw e; })
+      return lot(l, 4, { signal: o.signal, priorite: 1e9, garder: 'tout', surOctets: function (n) { recu += n; dit(); } }).then(function () { retient(l); fini(); return sauve(); }, function (e) {
+        fini();          // la carte et les terrains, eux, sont là : on ne dit pas que l’Europe manque
+        throw horsLigne() && (!e || !e.code || e.code === 'hors-ligne') ? erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.') : e;
+      })
         .then(function () { dire(1, texte, { octets: du, total: du }); return { octets: du, total: total(l), complet: true }; });
     });
     return ch().tenir ? ch().tenir(p) : p;

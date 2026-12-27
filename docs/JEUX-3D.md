@@ -100,6 +100,8 @@ GG.sim.charge.ceder(suite)                                       (entre deux tra
                                                                   jamais dans une boucle qui ne fait qu’attendre des photos, elle tournerait à vide)
 ```
 Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise rejetée avec un message en français.
+« Tout garder » (`hd`, et `toutGarder` des autres chargeurs) va chercher des compléments : de quoi jouer est souvent déjà là. S’il perd le réseau, il dit que
+la suite attendra, jamais que le décor manque.
 Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
 survit aux mises à jour de l’appli.
 
