@@ -60,6 +60,7 @@
 
   var PI = Math.PI, RAD = PI / 180, DEG = 180 / PI, G = 9.81, RHO = 1.2, EAU = 1000;
   var TR = 60 / (2 * PI);                                                /* rad/s → tr/min */
+  var FERME = 24, TIENT = 0.62, PALE = 210;                             /* sous la vase, un fond ferme : ce qu'il porte, ce qu'il tient ; et ce que les crampons poussent en la brassant : voir terre() */
   var TASSE = 0.125;                                                    /* un sol tassé à fond a déjà cédé d'autant (m) : voir creuser() dans quad-sol.js */
   var sin = Math.sin, cos = Math.cos, tan = Math.tan, atan = Math.atan, atan2 = Math.atan2, asin = Math.asin, acos = Math.acos, exp = Math.exp, log = Math.log;
   var abs = Math.abs, sqrt = Math.sqrt, max = Math.max, min = Math.min, floor = Math.floor, pow = Math.pow;
@@ -106,11 +107,11 @@
       suspension: { av: 'triangles', ar: 'triangles', f: [1.62, 1.72], zc: [0.30, 0.30], zd: [0.56, 0.54], antiroulis: [0, 5200], pente: [4, 3] },
       inertie: [54, 58, 19], cg: { y: 0.50, z: 0.02 },
       moteur: {
-        nom: 'monocylindre 695 cm³', puissance: 35, couple: [[1000, 26], [1500, 38], [2500, 48], [3500, 55], [4500, 58], [5500, 57], [6500, 52], [7000, 47], [7400, 36]],
+        nom: 'monocylindre 695 cm³', puissance: 60, couple: [[1000, 44], [1500, 65], [2500, 82], [3500, 94], [4500, 99], [5500, 97], [6500, 88.5], [7000, 80], [7400, 61]],
         ralenti: 1450, maxi: 7050, inertie: 0.034, frein: 16.5, reponse: 0.10
       },
-      boite: { genre: 'variateur', cvt: [3.10, 0.72], pont: 10.95, gammeL: 2.33, retient: 0.65, arriere: 1.55, regime: [2700, 6350], embraye: [1750, 3300], rendement: 0.80 },
-      motrices: '4', pontAr: 'rigide', blocageAv: true, serrage: 10, vmax: 105, vmaxL: 45,
+      boite: { genre: 'variateur', cvt: [3.30, 0.72], pont: 9.60, gammeL: 2.66, retient: 0.65, arriere: 1.55, regime: [2700, 6350], embraye: [1750, 3300], rendement: 0.80 },
+      motrices: '4', pontAr: 'rigide', blocageAv: true, serrage: 10, vmax: 120, vmaxL: 45,
       frein: [330, 280], braquage: 36, chasse: 5, scx: 0.80,
       assise: { x: 0, y: 0.90, z: 0.20 }, poignees: { x: 0.36, y: 1.16, z: -0.22 }, pieds: { x: 0.38, y: 0.40, z: 0.02 },
       eau: { prise: 0.98, volume: 0.105, haut: 0.92 }, treuil: { y: 0.46, z: -0.98, force: 11000, cable: 15 }
@@ -125,11 +126,11 @@
       suspension: { av: 'triangles', ar: 'pont', f: [1.90, 1.95], zc: [0.28, 0.28], zd: [0.54, 0.54], antiroulis: [0, 0], pente: [4, 8], bras: 0.46 },
       inertie: [19, 21, 7.5], cg: { y: 0.43, z: 0.02 },
       moteur: {
-        nom: 'monocylindre 270 cm³', puissance: 16, couple: [[1000, 11], [1700, 16], [3000, 20.5], [4500, 23.5], [5500, 24], [6500, 23], [7000, 21.8], [7600, 18]],
+        nom: 'monocylindre 270 cm³', puissance: 27, couple: [[1000, 18.5], [1700, 27], [3000, 34.5], [4500, 39.5], [5500, 40.5], [6500, 38.8], [7000, 36.8], [7600, 30]],
         ralenti: 1600, maxi: 7300, inertie: 0.015, frein: 7.5, reponse: 0.10
       },
-      boite: { genre: 'variateur', cvt: [3.00, 0.80], pont: 14.1, gammeL: 1, arriere: 1.35, regime: [2900, 6500], embraye: [2000, 3500], rendement: 0.78 },
-      motrices: '2', pontAr: 'rigide', blocageAv: false, vmax: 65, vmaxL: 0,
+      boite: { genre: 'variateur', cvt: [3.40, 0.80], pont: 11.5, gammeL: 1, arriere: 1.35, regime: [2900, 6500], embraye: [2000, 3500], rendement: 0.78 },
+      motrices: '2', pontAr: 'rigide', blocageAv: false, vmax: 80, vmaxL: 0,
       frein: [165, 185], braquage: 38, chasse: 4, scx: 0.70,
       assise: { x: 0, y: 0.80, z: 0.18 }, poignees: { x: 0.34, y: 1.03, z: -0.20 }, pieds: { x: 0.34, y: 0.33, z: 0.02 },
       eau: { prise: 0.80, volume: 0.060, haut: 0.80 }, treuil: null
@@ -144,11 +145,11 @@
       suspension: { av: 'triangles', ar: 'pont', f: [1.65, 1.70], zc: [0.28, 0.28], zd: [0.50, 0.50], antiroulis: [0, 0], pente: [4, 9], bras: 0.52 },
       inertie: [17.5, 19, 5.8], cg: { y: 0.42, z: 0.03 },
       moteur: {
-        nom: 'monocylindre 449 cm³', puissance: 32, couple: [[1500, 18], [2500, 27], [3500, 33], [5000, 39.5], [6500, 42], [7500, 40.5], [8500, 36.5], [9300, 30]],
+        nom: 'monocylindre 449 cm³', puissance: 48, couple: [[1500, 27], [2500, 40.5], [3500, 49.5], [5000, 59], [6500, 63], [7500, 61], [8500, 55], [9300, 45]],
         ralenti: 1750, maxi: 9200, inertie: 0.016, frein: 13, reponse: 0.06
       },
-      boite: { genre: 'rapports', rapports: [2.45, 1.75, 1.35, 1.09, 0.92], pont: 7.95, arriere: 2.60, duree: 0.16, embraye: [2200, 4000], rendement: 0.89 },
-      motrices: '2', pontAr: 'rigide', blocageAv: false, vmax: 115, vmaxL: 0,
+      boite: { genre: 'rapports', rapports: [2.45, 1.75, 1.35, 1.09, 0.92], pont: 7.05, arriere: 2.60, duree: 0.16, embraye: [2200, 4000], rendement: 0.89 },
+      motrices: '2', pontAr: 'rigide', blocageAv: false, vmax: 130, vmaxL: 0,
       frein: [235, 200], braquage: 36, chasse: 6, scx: 0.66,
       assise: { x: 0, y: 0.81, z: 0.20 }, poignees: { x: 0.37, y: 1.05, z: -0.24 }, pieds: { x: 0.36, y: 0.32, z: 0.04 },
       eau: { prise: 0.78, volume: 0.045, haut: 0.78 }, treuil: null
@@ -163,11 +164,11 @@
       suspension: { av: 'triangles', ar: 'bras', f: [1.32, 1.46], zc: [0.29, 0.29], zd: [0.52, 0.52], antiroulis: [2500, 4500], pente: [5, 5] },
       inertie: [350, 395, 105], cg: { y: 0.60, z: 0.15 },
       moteur: {
-        nom: 'bicylindre 999 cm³', puissance: 80, couple: [[1000, 45], [1500, 62], [2500, 80], [4000, 96], [5500, 104], [6800, 106], [7600, 100], [8200, 91], [8700, 74]],
+        nom: 'bicylindre 999 cm³', puissance: 135, couple: [[1000, 76], [1500, 105], [2500, 135], [4000, 162], [5500, 176], [6800, 179], [7600, 169], [8200, 154], [8700, 125]],
         ralenti: 1250, maxi: 8400, inertie: 0.052, frein: 24, reponse: 0.08
       },
-      boite: { genre: 'variateur', cvt: [3.10, 0.72], pont: 13.05, gammeL: 2.54, retient: 0.65, arriere: 1.50, regime: [2800, 7700], embraye: [1650, 3300], rendement: 0.80 },
-      motrices: '4', pontAr: 'bloquable', blocageAv: true, serrage: 20, vmax: 122, vmaxL: 48,
+      boite: { genre: 'variateur', cvt: [3.30, 0.72], pont: 11.40, gammeL: 2.90, retient: 0.65, arriere: 1.50, regime: [2800, 7700], embraye: [1650, 3300], rendement: 0.80 },
+      motrices: '4', pontAr: 'bloquable', blocageAv: true, serrage: 20, vmax: 140, vmaxL: 48,
       frein: [820, 640], braquage: 35, chasse: 6, scx: 1.25,
       assise: { x: 0.34, y: 0.62, z: 0.22 }, poignees: { x: -0.34, y: 0.95, z: -0.24 }, pieds: { x: -0.34, y: 0.42, z: -0.68 },
       eau: { prise: 1.12, volume: 0.21, haut: 1.0 }, treuil: { y: 0.60, z: -1.42, force: 16000, cable: 15 }
@@ -329,12 +330,12 @@
     if (NAT && !neuf) return NAT;
     var T = GG.sim.quadSol && GG.sim.quadSol.NATURES, n = T ? T.length : 0, i, a;
     if (!n) throw new Error('quad-physique : GG.sim.quadSol manque');
-    NAT = { n: n, dur: new Uint8Array(n), mu: f64(n), muG: f64(n), mouille: f64(n), c: f64(n), t: f64(n), K: f64(n), kz: f64(n), e: f64(n), fond: f64(n), roule: f64(n), creuse: f64(n), ferme: f64(n), vase: new Uint8Array(n) };
+    NAT = { n: n, dur: new Uint8Array(n), mu: f64(n), muG: f64(n), pousse: f64(n), mouille: f64(n), c: f64(n), t: f64(n), K: f64(n), kz: f64(n), e: f64(n), fond: f64(n), roule: f64(n), creuse: f64(n), ferme: f64(n), vase: new Uint8Array(n) };
     for (i = 0; i < n; i++) {
       a = T[i];
-      NAT.dur[i] = a.dur ? 1 : 0; NAT.mu[i] = a.mu; NAT.muG[i] = a.dur ? a.muG / a.mu : a.muG; NAT.mouille[i] = a.mouille; NAT.c[i] = a.c * 1000; NAT.t[i] = tan(a.phi * RAD);
+      NAT.dur[i] = a.dur ? 1 : 0; NAT.mu[i] = a.mu; NAT.muG[i] = a.dur ? a.muG / a.mu : a.muG; NAT.pousse[i] = a.pousse || 1; NAT.mouille[i] = a.mouille; NAT.c[i] = a.c * 1000; NAT.t[i] = tan(a.phi * RAD);
       NAT.K[i] = a.K || 0.01; NAT.kz[i] = a.kz * 1000; NAT.e[i] = a.n || 1; NAT.fond[i] = a.fond || 0; NAT.roule[i] = a.roule; NAT.creuse[i] = a.creuse; NAT.vase[i] = a.id === 'boue' ? 1 : 0;
-      NAT.ferme[i] = a.dur ? 0.07 : borne(0.7 * NAT.fond[i], 0.12, 0.30);      /* ce que la caisse peut y entrer, m, avant de buter pour de bon */
+      NAT.ferme[i] = a.dur ? 0.07 : NAT.vase[i] ? 0.30 : borne(0.7 * NAT.fond[i], 0.12, 0.30);      /* ce que la caisse peut y entrer, m, avant de buter pour de bon */
     }
     return NAT;
   }
@@ -354,7 +355,7 @@
   function pneu(S, K, i) {
     var sol = S.sol, n = K.n, mi = K.mi, pas = K.pas[i], R = K.R[i], we = K.we[i], hx = S.hx[i], hy = S.hy[i], hz = S.hz[i], ax = S.ax[i], ay = S.ay[i], az = S.az[i];
     var c = sqrt(max(0, 1 - ay * ay)), Fx, Fz, Dx, Dz, ph, q, t, w, bx, by, bz, X0, xi, eg, k, h, y, o, u, e = S.e[i], base;
-    var fF = 0, fD = 0, fA = 0, mF = 0, mD = 0, GhF = 0, GhD = 0, Gh = 0, GhR = 0, Ghm = 0, GsF = 0, GsD = 0, Gs = 0, GsR = 0, GsK = 0, Gsm = 0, Rr = 0, cx = 0, cy = 0, cw = 0, som = 0, aire = 0, mou = 0, cede = 0, nature = -1, best = 0, ecr = 0;
+    var fF = 0, fD = 0, fA = 0, mF = 0, mD = 0, GhF = 0, GhD = 0, Gh = 0, GhR = 0, Ghm = 0, GsF = 0, GsD = 0, Gs = 0, GsR = 0, GsK = 0, Gsm = 0, Gp = 0, Rr = 0, cx = 0, cy = 0, cw = 0, som = 0, aire = 0, mou = 0, cede = 0, nature = -1, best = 0, ecr = 0;
     S.N[i] = 0; S.G[i] = 0; S.touche[i] = 0; S.fx[i] = S.fy[i] = S.fz[i] = S.mx[i] = S.my[i] = S.mz[i] = 0; S.Rr[i] = 0; S.mou[i] = 0;
     if (c < 0.34) return;                                                   /* roue couchée : points() s'en occupe */
     var kt = K.kt[i] * (c < 0.62 ? lisse(0.34, 0.62, c) : 1);
@@ -426,7 +427,7 @@
               cap = K.W[i] / K.tr * (sb - sa);
               if (!NAT.dur[q]) {
                 zl = sqrt(max(0, Rt * Rt - xm * xm)) - ym; if (zl < 0) zl = 0;
-                s = 1.5 * cap * NAT.kz[q] * pow(zl + e + S.tasse[i] * TASSE + 0.004, NAT.e[q]);
+                s = 1.5 * cap * NAT.kz[q] * pow(zl + e + S.tasse[i] * TASSE + 0.004, NAT.e[q]); if (NAT.vase[q]) s *= 1 + FERME * S.fdF[i];
                 if (f > s) { cede += s; s /= f; fx *= s; fy *= s; f *= s; }
               }
               if (t === 1) { MF[k] = fx * sens; MD[k] = fy; }
@@ -459,7 +460,7 @@
                       fA += s; mF -= ym * s; mD += sens * xm * s;
                       s = NAT.dur[q] ? NAT.mu[q] * rb : NAT.t[q] * rb;
                       rb = sens * xm / rm; h = ym / rm;
-                      GhF += s * h; GhD -= s * rb; Gh += s; GhR += s * rm; Ghm += s * NAT.muG[q];
+                      GhF += s * h; GhD -= s * rb; Gh += s; GhR += s * rm; Ghm += s * NAT.muG[q]; Gp += s * NAT.pousse[q];
                       fx = fx * (1 - ra) + ra * MF[k] * sens; fy = fy * (1 - ra) + ra * MD[k];
                       f = sqrt(fx * fx + fy * fy); g *= 1 - ra;
                     }
@@ -479,8 +480,8 @@
                 cx += f * xm; cy += f * ym; cw += f * w;
                 rb = sqrt(fx * fx + fy * fy) || 1; ra = -fy / rb; rb = fx / rb;                 /* tangente vers l'avant : ra·F + rb·D */
                 if (NAT.dur[q]) { s = NAT.mu[q] * f; GhF += s * ra; GhD += s * rb; Gh += s; GhR += s * rm; Ghm += s * NAT.muG[q]; }
-                else { s = NAT.c[q] * cap + NAT.t[q] * f; GsF += s * ra; GsD += s * rb; Gs += s; GsR += s * rm; GsK += s * NAT.K[q]; Gsm += s * NAT.muG[q]; mou += f; }
-                Rr += f * NAT.roule[q] * rm;
+                else { s = NAT.c[q] * cap + (NAT.vase[q] ? NAT.t[q] + (TIENT - NAT.t[q]) * S.fdF[i] : NAT.t[q]) * f; GsF += s * ra; GsD += s * rb; Gs += s; GsR += s * rm; GsK += s * NAT.K[q]; Gsm += s * NAT.muG[q]; mou += f; }
+                Gp += s * NAT.pousse[q]; Rr += f * NAT.roule[q] * rm;
                 if (f > best) { best = f; nature = q; }
               }
             }
@@ -518,6 +519,7 @@
     S.GhF[i] = GhF * s; S.GhD[i] = GhD * s; S.Gh[i] = Gh * s; S.GhR[i] = GhR * s; S.Gg[i] = Gh > 0 ? Ghm / Gh : 1;
     S.GsF[i] = GsF * s; S.GsD[i] = GsD * s; S.Gs[i] = Gs * s; S.GsR[i] = GsR * s; S.Gk[i] = Gs > 0 ? GsK / Gs : 0.02; S.Gm[i] = Gs > 0 ? Gsm / Gs : 1;
     S.G[i] = S.Gh[i] + S.Gs[i];
+    S.Gp[i] = Gh + Gs > 0 ? 1 + (Gp / (Gh + Gs) - 1) * (1 - 0.75 * min(1, max(0, u))) * S.vir : 1;      /* les crampons mordent moins dans un sol mouillé */
   }
 
   /* profondeur du profil de la tranche t à l'abscisse xi */
@@ -542,24 +544,24 @@
       id: id, x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 },
       cap: 0, tangage: 0, roulis: 0, vitesse: 0, auSol: 4, air: 0, retourne: 0, roues: [],
       moteur: { tours: 0, regime: 0, charge: 0, marche: true, noye: 0 }, boite: { rapport: K.cvt ? 'H' : 1, gamme: 'H', ratio: 0 },
-      transmission: { mode: '2rm', avant: false, arriere: K.pontRigide || F.pontAr === 'rigide', engage: 0 },
+      transmission: { mode: '2rm', avant: false, arriere: K.pontRigide || F.pontAr === 'rigide', engage: 0, auto: false },
       pilote: { avant: 0, cote: 0, debout: 0, appui: 0, ejecte: false, apied: 0 }, treuil: null, eau: { profondeur: 0, flotte: 0 }, conseil: null, bute: '', allure: 0, freins: 0, effort: 0, racle: 0, evenements: []
     };
     S = {
       K: K, F: F, sol: sol, reste: 0, pose: false,
       gx: 0, gy: 0, gz: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, up: 1, vav: 0, alat: 0, along: 0, avert: 0,
       /* roues */
-      s: f64(4), sd: f64(4), om: f64(4), ang: f64(4), zx: f64(4), zy: f64(4), qs: f64(4), e: f64(4), ec: f64(4), dc: f64(4), zc: f64(4), ph: f64(4), hpx: f64(4), hpz: f64(4), fondu: f64(4), delta: f64(4),
+      s: f64(4), sd: f64(4), om: f64(4), ang: f64(4), zx: f64(4), zy: f64(4), qs: f64(4), e: f64(4), ec: f64(4), dc: f64(4), zc: f64(4), ph: f64(4), hpx: f64(4), hpz: f64(4), fondu: f64(4), mol: f64(4), creux: f64(4), tMol: f64(4), fdF: f64(4), pale: f64(4), delta: f64(4),
       hx: f64(4), hy: f64(4), hz: f64(4), ax: f64(4), ay: f64(4), az: f64(4), Vx: f64(4), Vy: f64(4), Vz: f64(4), Fx: f64(4), Fz: f64(4), Dx: f64(4), Dy: f64(4), Dz: f64(4), rx: f64(4), ry: f64(4), rz: f64(4),
       N: f64(4), G: f64(4), fx: f64(4), fy: f64(4), fz: f64(4), mx: f64(4), my: f64(4), mz: f64(4), nx: f64(4), ny: f64(4), nz: f64(4), px: f64(4), py: f64(4), pz: f64(4), cy: f64(4), cw: f64(4),
-      GhF: f64(4), GhD: f64(4), Gh: f64(4), GhR: f64(4), Gg: f64(4), GsF: f64(4), GsD: f64(4), Gs: f64(4), GsR: f64(4), Gk: f64(4), Gm: f64(4),
+      GhF: f64(4), GhD: f64(4), Gh: f64(4), GhR: f64(4), Gg: f64(4), GsF: f64(4), GsD: f64(4), Gs: f64(4), GsR: f64(4), Gk: f64(4), Gm: f64(4), Gp: f64(4), gp: f64(4),
       Rr: f64(4), aire: f64(4), mou: f64(4), hum: f64(4), tasse: f64(4), tasseAv: f64(4), mur: f64(4), rl: f64(4), rf: f64(4), rb: f64(4), rv: f64(4), vl: f64(4), vt: f64(4), vr: f64(4), gli: f64(4), slip: f64(4), pat: f64(4), Td: f64(4), Fl: f64(4), Ft: f64(4), eauR: f64(4), derive: f64(4),
       touche: new Uint8Array(4), nature: new Int8Array(4), sousRoue: new Uint8Array(4), tenue: f64(4), Nt: f64(4),
       /* force de traction dans le repère de la roue, et son écriture linéaire en fonction de la rotation */
       tF: f64(4), tD: f64(4), rho: f64(4), kx: f64(4), ky: f64(4), ar: f64(4), Dl: f64(4), lx: f64(4), ly: f64(4), lz: f64(4), tw: f64(4), tp: f64(4), bf: f64(4), wa: f64(4), niv: f64(4), Rt: f64(4),
       /* moteur, boîte, trains */
       wm: 0, ws: 0, gaz: 0, file: 0, cvt: K.cvt ? F.boite.cvt[0] : 1, marche: 1, gamme: 'H', rapport: 1, tPasse: 9, cible: 1, coupure: false, parc: false, vivant: true, noye: 0, tNoye: 0, chargeM: 0, relance: 0,
-      e4: 0, eAv: 0, eAr: K.pontRigide || F.pontAr === 'rigide' ? 1 : 0, omd: f64(4), wmd: 0, dose: 1, nl: 0, le: new Int8Array(NL),
+      e4: 0, eAv: 0, eAr: K.pontRigide || F.pontAr === 'rigide' ? 1 : 0, omd: f64(4), wmd: 0, dose: 1, mord: 1, leste: 1, vir: 1, nl: 0, le: new Int8Array(NL),
       /* pilote : posture et ses vitesses ; sa course verticale propre */
       la: 0, lc: 0, ld: 0, lav: 0, lcv: 0, ldv: 0, laa: 0, lca: 0, lda: 0, pr: 0, prv: 0, pilote: true, pied: 0, hisse: 0,
       /* caisse */
@@ -573,7 +575,7 @@
       racX: 0, racY: 0, racZ: 0, tGap: 0, ptV: 0, tirX: 0, tirY: 0, tirZ: 0, tirA: 0, tirB: 0, tirC: 0, bra: 0, ratio: 0, TmPrec: 0,
       tr: null, vTr: null, ej: false, autres: [], nAu: 0, tAu: 0, bous: 0, sur: f64(32), iSur: 0, ux: 0, uz: 0,
       /* ordres du moment */
-      o: { direction: 0, gaz: 0, freins: 0, mode: 0, bAr: false, L: false, arriere: false, neutre: false, parking: false, treuil: 0, dosage: -1, pousse: false, avant: 0, cote: 0, debout: 0, auto: true },
+      o: { direction: 0, gaz: 0, freins: 0, mode: 0, bAr: false, L: false, arriere: false, neutre: false, parking: false, treuil: 0, dosage: -1, pousse: false, tient: TIENS, rattrape: 0, avant: 0, cote: 0, debout: 0, auto: true },
       mPrec: false, dPrec: false, ev: [], nEv: 0,
       /* deux derniers états, pour l'image : position, attitude, courses, angles */
       p0: f64(24), p1: f64(24)
@@ -671,7 +673,7 @@
 
   var RECUL = 6.2;                                                      /* m/s */
   function transmission(S, K, F, h) {
-    var B = F.boite, Mo = F.moteur, O = S.o, i, j, k, x, y, g, tr = S.wm * TR, Tm = 0, Gt, cap, big = 1e9, rE = -1;
+    var B = F.boite, Mo = F.moteur, O = S.o, i, j, k, a, x, y, g, tr = S.wm * TR, Tm = 0, Gt, cap, big = 1e9, rE = -1;
     /* ---- gaz et moteur */
     x = O.gaz; if (S.tPasse < (B.duree || 0)) x = 0; if (!S.vivant) x = 0;
     S.gaz += (x - S.gaz) * min(1, h / Mo.reponse);
@@ -698,9 +700,9 @@
 
     /* ---- masses qui tournent, sol compris (de façon implicite) */
     for (i = 0; i < 4; i++) {
-      x = S.rho[i] * (S.kx[i] * S.ar[i] * h + S.Dl[i]);                       /* N de traction par rad/s */
+      a = S.Dl[i] + S.pale[i]; x = S.rho[i] * (S.kx[i] * S.ar[i] * h + a);                       /* N de traction par rad/s */
       DI[i] = K.Iw[i] + h * S.rho[i] * x;
-      OF[i] = (K.Iw[i] * S.om[i] - h * S.rho[i] * (S.kx[i] * S.ar[i] * (S.zx[i] - h * S.vl[i]) - S.Dl[i] * S.vl[i])) / DI[i];
+      OF[i] = (K.Iw[i] * S.om[i] - h * S.rho[i] * (S.kx[i] * S.ar[i] * (S.zx[i] - h * S.vl[i]) - a * S.vl[i])) / DI[i];
     }
     DI[4] = 0.05 + 0.10 * K.Iw[2]; OF[4] = S.ws;
     DI[5] = Mo.inertie; OF[5] = S.wm + h * Tm / Mo.inertie;
@@ -755,10 +757,11 @@
   function prise(S, K, i, h, r) {
     var lh, ls, W, tF, tD, rho, Fx = S.Fx[i], Fz = S.Fz[i], Dx = S.Dx[i], Dy = S.Dy[i], Dz = S.Dz[i], VF, VD, a, b, c, lx, ly, lz, vt, vl, vr, zx, zy, sx, sy, sg, k, wx, wy, wz, cx, cy, cz;
     if (!(S.G[i] > 0) || !S.touche[i]) {
-      S.G[i] = 0; S.kx[i] = S.ky[i] = S.Dl[i] = 0; S.ar[i] = 1; S.rho[i] = K.R[i]; S.vl[i] = S.Vx[i] * S.Fx[i] + S.Vz[i] * S.Fz[i]; S.vt[i] = 0; S.vr[i] = 0; S.zx[i] *= 0.9; S.zy[i] *= 0.9; S.qs[i] *= 0.98; S.tw[i] = S.tp[i] = 0;
+      S.G[i] = 0; S.kx[i] = S.ky[i] = S.Dl[i] = 0; S.ar[i] = 1; S.rho[i] = K.R[i]; S.vl[i] = S.Vx[i] * S.Fx[i] + S.Vz[i] * S.Fz[i]; S.vt[i] = 0; S.vr[i] = 0; S.zx[i] *= 0.9; S.zy[i] *= 0.9; S.qs[i] *= 0.98; S.tw[i] = S.tp[i] = 0; S.gp[i] = 1;
       return;
     }
-    lh = 1 - (1 - S.Gg[i]) * S.niv[i]; ls = 1 - (1 - S.Gm[i]) * lisse(0.8, 5, abs(S.slip[i])); a = lh * S.Gh[i]; S.tp[i] = a + ls * S.Gs[i];
+    c = S.slip[i] * S.marche > 0 ? max(0.3, 1 - 2 * (S.Gp[i] - 1)) : 1;       /* des crampons qui poussent gardent leur mordant même en patinant : ils se vident en jetant la terre */
+    lh = 1 - (1 - S.Gg[i]) * S.niv[i] * c; ls = 1 - (1 - S.Gm[i]) * lisse(0.8, 5, abs(S.slip[i])) * c; a = lh * S.Gh[i]; S.tp[i] = (S.leste + (S.Gp[i] - S.leste) * S.mord) * (a + ls * S.Gs[i]);
     ls *= 1 - min(0.6, 0.10 + 20 * S.Gk[i]) * exp(-S.qs[i] / (2 * S.Gk[i])); b = ls * S.Gs[i]; W = a + b;
     tF = (lh * S.GhF[i] + ls * S.GsF[i]) / W; tD = (lh * S.GhD[i] + ls * S.GsD[i]) / W; rho = (lh * S.GhR[i] + ls * S.GsR[i]) / W;
     if (S.bous) W *= 1 - 0.5 * S.bous;                                         /* un autre vient de nous bousculer : on ripe, on ne se couche pas */
@@ -777,18 +780,20 @@
     zx = a * (S.zx[i] + h * (c - vl)); zy = (S.zy[i] - h * vt) / (1 + h * vr / K.Ly);
     sx = zx / K.zx0; sy = zy / K.zy0[i]; sg = sqrt(sx * sx + sy * sy);
     k = sg < 1 ? 3 - 3 * sg + sg * sg : 1 / sg;
-    S.kx[i] = W * k / K.zx0; S.ky[i] = W * k / K.zy0[i];
+    S.gp[i] = zx * S.marche > 0 ? S.leste + (S.Gp[i] - S.leste) * S.mord : 1;                                  /* les crampons sont taillés pour pousser : ils ne freinent, ni ne tiennent de côté, davantage */
+    S.kx[i] = S.gp[i] * W * k / K.zx0; S.ky[i] = W * k / K.zy0[i];
     S.Dl[i] = 1.7 * W * max(0, 1 - vr / 2.5) * max(0, 1 - sg * sg);              /* amortit la gomme tant qu'elle colle ; quand elle glisse, le frottement suffit */
   }
 
   /* la rotation est connue : force de traction, moment au moyeu, mémoire du pneu */
   function tirer(S, K, i, h) {
-    var W = S.tw[i], slip, zx, zy, fx, fy, f, sx, sy, sg, a, tF, tD, x, y, z, cx, cy, cz, k;
+    var W = S.tw[i], gp = S.gp[i], slip, zx, zy, fx, fy, f, sx, sy, sg, a, tF, tD, x, y, z, cx, cy, cz, k;
     if (!(W > 0)) { S.Fl[i] = S.Ft[i] = 0; S.slip[i] = S.om[i] * K.R[i] - S.vl[i]; S.gli[i] *= 0.9; S.niv[i] *= 0.95; return; }
     slip = S.om[i] * S.rho[i] - S.vl[i]; S.slip[i] = slip;
     zx = S.ar[i] * (S.zx[i] + h * slip); zy = (S.zy[i] - h * S.vt[i]) / (1 + h * S.vr[i] / K.Ly);
     fx = S.kx[i] * zx + S.Dl[i] * slip; fy = S.ky[i] * zy - S.Dl[i] * S.vt[i];
-    f = sqrt(fx * fx + fy * fy); if (f > W) { fx *= W / f; fy *= W / f; }
+    f = sqrt(fx * fx / gp / gp + fy * fy); if (f > W) { fx *= W / f; fy *= W / f; }
+    fx += S.pale[i] * slip;
     sx = zx / K.zx0; sy = zy / K.zy0[i]; sg = sqrt(sx * sx + sy * sy);
     if (sg > 1) { zx /= sg; zy /= sg; }
     S.zx[i] = zx; S.zy[i] = zy; S.Fl[i] = fx; S.Ft[i] = fy;
@@ -814,26 +819,37 @@
    * d'une longueur de contact, et une roue qui patine l'augmente. Dès qu'il compte, il passe dans le sol (creuser) : la roue suivante trouve l'ornière,
    * et son tassement. Écraser la terre qui arrive devant la roue demande une force : c'est la résistance à l'avancement. Elle se compte sur l'épaisseur que la
    * roue peut écraser (zp, un peu plus quand elle patine), jamais sur ce que ses crampons ont emporté : le trou, lui, retient par sa forme.
+   *
+   * La vase a une épaisseur, et dessous un fond ferme (mol : ce qu'il en reste sous la roue). En la traversant, la roue ne trouve presque rien ; à six centimètres du
+   * fond elle commence à porter, au fond elle porte et tient comme sur de la terre (fdF, de 0 à 1). Et des crampons qui brassent la vase la jettent en arrière : c'est une
+   * poussée, comme des pales, qui ne doit rien au poids et tout à la vitesse des roues (pale, N par m/s). D'où la conduite : on garde ses gaz.
    */
   function terre(S, K, i, h) {
     var q = S.nature[i], e = S.e[i], m = S.mou[i], vF = S.Vx[i] * S.Fx[i] + S.Vz[i] * S.Fz[i], v = abs(vF), p, d, da, kz, n, zb, zp, A, x, r, fond, W = K.W[i], hum, R = K.R[i], k;
+    var vase, creux = 0;
     S.Rt[i] = 0;
     if (q >= 0 && NAT.dur[q]) q = S.sousRoue[i];
+    vase = q >= 0 && NAT.vase[q]; if (!vase || !S.touche[i]) S.fdF[i] = S.pale[i] = S.tMol[i] = 0;
     if (!S.touche[i] || m < 0.03 || NAT.dur[q]) { S.e[i] = e * max(0, 1 - h * (v / 0.12 + 1)); S.zc[i] = 0; return; }
-    n = NAT.e[q]; hum = S.hum[i]; kz = NAT.kz[q] * (1 - 0.5 * hum); fond = NAT.fond[q];
+    n = NAT.e[q]; hum = S.hum[i]; kz = NAT.kz[q] * (1 - 0.5 * hum); fond = 0.6 * NAT.fond[q]; k = kz;
+    if (vase) {
+      S.tMol[i] -= h * (1 + v);
+      if (S.tMol[i] <= 0) { S.tMol[i] = 0.05; S.creux[i] = S.sol.profondeur ? max(0, S.sol.profondeur(S.hx[i], S.hz[i])) : 0; S.mol[i] = max(0, (S.sol.vase ? S.sol.vase(S.hx[i], S.hz[i]) : NAT.fond[q]) - S.creux[i]); }
+      fond = S.mol[i]; k *= 1 + FERME * S.fdF[i];
+    }
     d = S.tasse[i] * TASSE; da = S.tasseAv[i] * TASSE;
     A = S.aire[i] + 0.35 * W * sqrt(2 * K.R[i] * (e + d + 0.001));
     p = S.N[i] * m / A;
-    zp = pow(p / kz, 1 / n); zb = zp - d; if (zb < 0) zb = 0;
+    zp = pow(p / k, 1 / n); zb = zp - d; if (zb < 0) zb = 0;
     if (zb > e) e += (zb - e) * min(1, h * (v / 0.12 + 5)); else e += (zb - e) * min(1, h * v / 0.12);
     /*
      * Patiner creuse, d'autant plus que la roue est chargée et que le sol la porte mal, jusqu'au fond ferme. Au-delà de 5 m/s, les crampons n'ont plus le
      * temps de se remplir : tourner plus vite ne creuse pas plus vite. Une terre sèche ne donne que sa croûte, quelques centimètres.
      */
     x = min(5, abs(S.slip[i]));
-    if (S.fondu[i] <= 0 && x > 0.15) e += h * (0.040 + 0.7 * min(zp, 0.15)) * NAT.creuse[q] * (1 + 0.5 * hum) * (x - 0.15) * pow(p / 20000, 0.7) * (kz > 2.4e6 ? max(0, 1 - d / 0.08) : 1);
+    if (S.fondu[i] <= 0 && x > 0.15) e += h * (0.040 + 0.7 * min(zp, 0.15)) * NAT.creuse[q] * (1 + 0.5 * hum) * (x - 0.15) * pow(p / 20000, 0.7) * (vase ? 1 - S.fdF[i] : kz > 2.4e6 ? max(0, 1 - d / 0.08) : 1);
     if (S.fondu[i] > 0) { S.fondu[i] -= h * (0.3 + v * 4); if (e > zb) e += (zb - e) * min(1, h * 8); }
-    if (e > 0.6 * fond) e = 0.6 * fond;
+    if (e > fond) e = fond;
     /* l'enfoncement passe dans le sol */
     S.dc[i] += v * h; S.ec[i] += h;
     if (e > 0.003 && !S.pose && (S.dc[i] > 0.05 + 0.006 * v || S.ec[i] > 0.06 && e > 0.006)) {
@@ -847,7 +863,7 @@
       }
       if (!(r > 0)) r = S.sol.creuser(S.px[i], S.pz[i], d, x);
       if (!(r > 0)) r = 0; e -= min(r, e);
-      if (r < 0.15 * x) S.fondu[i] = 0.5;                                       /* plus rien ne cède : le fond est ferme */
+      if (vase) { S.mol[i] = max(0, S.mol[i] - r); S.creux[i] += r; } else if (r < 0.15 * x) S.fondu[i] = 0.5;                                       /* plus rien ne cède : le fond est ferme */
       if (S.dc[i] < 0.05) {                                                    /* sur place, le trou prend la forme de la roue : ses deux bords cèdent aussi */
         for (n = -2 * d; n < 3 * d; n += 4 * d) {
           p = S.sol.sonde(S.hx[i] + n * S.Fx[i], S.hz[i] + n * S.Fz[i], SO, S.hy[i]).h - (S.hy[i] - sqrt(max(0, K.R[i] * K.R[i] - n * n)) + 0.010);
@@ -858,6 +874,7 @@
       S.dc[i] = 0; S.ec[i] = 0;
     }
     S.e[i] = e;
+    if (vase) { creux = min(0.6, S.creux[i] + e); S.fdF[i] += (1 - lisse(0, 0.06, S.mol[i] - e) - S.fdF[i]) * min(1, h / 0.03); S.pale[i] = PALE * W * min(0.30, creux) * (0.5 + min(9.5, abs(S.slip[i]))); }
     /* devant et derrière, la paroi du trou cède dès que le pneu est plus ferme qu'elle : l'ornière avance avec la roue, le trou s'allonge quand on balance */
     S.mur[i] -= h * (v < 2.5 ? 1 + 2.5 * v : 1);
     if (S.mur[i] <= 0 && !S.pose) {
@@ -878,9 +895,10 @@
     S.rl[i] += vF * h; S.rv[i] += abs(S.vt[i]) * h;
     if (S.rv[i] > 0.6 * W) { S.rv[i] = 0; S.rf[i] = S.rb[i] = S.rl[i]; }
     if (S.rl[i] > S.rf[i]) { S.rf[i] = S.rl[i]; S.rb[i] = max(S.rb[i], S.rf[i] - 1); } else if (S.rl[i] < S.rb[i]) { S.rb[i] = S.rl[i]; S.rf[i] = min(S.rf[i], S.rb[i] + 1); }
-    x = min(1, abs(S.slip[i]) / max(S.vr[i], 0.05)); x = min(d + e, zp * (1 + x) / (1 - 0.5 * x)); r = x > da && !(S.rl[i] < S.rf[i] - 0.012 && S.rl[i] > S.rb[i] + 0.012) ? W * kz / (n + 1) * (pow(x, n + 1) - pow(da, n + 1)) * m : 0;
+    x = min(1, abs(S.slip[i]) / max(S.vr[i], 0.05)); x = vase ? creux : min(d + e, zp * (1 + x) / (1 - 0.5 * x)); r = x > da && !(S.rl[i] < S.rf[i] - 0.012 && S.rl[i] > S.rb[i] + 0.012) ? W * kz / (n + 1) * (pow(x, n + 1) - pow(da, n + 1)) * m : 0;
     p = S.N[i] * (S.nx[i] * ROT[2] + S.ny[i] * ROT[5] + S.nz[i] * ROT[8]) * (S.zc[i] < 0 ? -1 : 1);
-    r = min(r, 1.1 * S.N[i]); S.Rt[i] = r; r = max(0, r - max(0, p));
+    r = vase ? min(r * min(1, K.M / 430), 0.5 * K.M * G) : min(r, 1.1 * S.N[i]);      /* une machine légère flotte mieux sur la vase */
+    S.Rt[i] = r; r = max(0, r - max(0, p));
     S.zc[i] = borne(S.zc[i] + vF * h, -0.012, 0.012);
     r = -r * S.zc[i] / 0.012;
     S.fx[i] += r * S.Fx[i]; S.fz[i] += r * S.Fz[i];
@@ -945,7 +963,7 @@
         f = kp * (w / dl) * (e * ny - 0.02 * (vx * nx + vy * ny + vz * nz));
         if (f <= 0) continue;
         cap = w * 0.5 * abs(K.lx[0] - K.lx[2]);
-        if (!NAT.dur[q]) { n = 1.5 * cap * NAT.kz[q] * pow(e * ny + 0.004, NAT.e[q]); if (f > n) f = n; mu += NAT.c[q] * cap * 0.5 + f * max(0.28, 0.9 * NAT.t[q]); } else mu += f * 0.40;
+        if (!NAT.dur[q]) { n = 1.5 * cap * NAT.kz[q] * pow(e * ny + 0.004, NAT.e[q]); if (f > n) f = n; mu += NAT.vase[q] ? NAT.c[q] * cap * 0.3 + f * 0.10 : NAT.c[q] * cap * 0.5 + f * max(0.28, 0.9 * NAT.t[q]); } else mu += f * 0.40;
         fn += f; sx += f * X; sy += f * Y; sz += f * Z; S.Ec += kp * (w / dl) * e * e * ny * ny / 2;
       }
       if (but >= 0) { z = PZ[but]; y = K.ly0[i] + (K.ly1[i] - K.ly0[i]) * (z - za) / (zb - za); noter(S, r[0] * x + r[1] * y + r[2] * z, r[3] * x + r[4] * y + r[5] * z, r[6] * x + r[7] * y + r[8] * z, nx, ny, nz, trop); }
@@ -1009,7 +1027,7 @@
     f = k0 * borne(p - 3.2 * min(p, 0.04) * vn, 0.12 * p, 1.7 * p);                               /* la tôle plie et ne rend presque rien */
     S.Ec += k0 * p * p / 2;
     mu = mu0;
-    if (!NAT.dur[q]) { s = 1.5 * 0.02 * NAT.kz[q] * pow(p + 0.01, NAT.e[q]); if (f > s) f = s; mu = max(mu0, 0.55); }
+    if (!NAT.dur[q]) { s = 1.5 * 0.02 * NAT.kz[q] * pow(p + 0.01, NAT.e[q]); if (f > s) f = s; mu = NAT.vase[q] ? 0.2 : max(mu0, 0.55); }
     if (f > 9 * S.K.M * G) f = 9 * S.K.M * G;
     tx = vx - vn * nx; ty = vy - vn * ny; tz = vz - vn * nz;
     mx[j] += tx * h; my[j] += ty * h; mz[j] += tz * h;
@@ -1027,7 +1045,7 @@
       S.pgap[i] -= va; if (S.pgap[i] > 0.01) continue;
       if (i === K.casque && (!S.pilote || S.pied > 0.5)) continue;
       x = K.cx[i]; y = K.cy[i]; z = K.cz[i];
-      if (i === K.casque) { x += 0.24 * S.lc; y += 0.13 * S.ld; z -= 0.16 * S.ld + (S.la > 0 ? 0.30 : 0.17) * S.la; }      /* la tête suit le pilote, aux cotes de celui que l’on voit */
+      if (i === K.casque) { x += 0.24 * S.lc; y += 0.13 * S.ld; z -= 0.16 * S.ld + (S.la > 0 ? 0.30 : 0.17) * min(1, S.la); }      /* la tête suit le pilote, aux cotes de celui que l’on voit */
       X = r[0] * x + r[1] * y + r[2] * z; Y = r[3] * x + r[4] * y + r[5] * z; Z = r[6] * x + r[7] * y + r[8] * z;
       f = point(S, X, Y, Z, K.cm[i] ? 0.55 * k0 : k0, K.cm[i] ? 0.5 : 0.42, S.ptx, S.pty, S.ptz, i, r, h);
       S.pgap[i] = S.tGap > 0.10 ? 0.10 : S.tGap;                              /* haut au-dessus du sol, mais peut-être à deux pas d'une paroi : on y regarde tous les dix centimètres */
@@ -1209,7 +1227,7 @@
   }
 
   /*
-   * Le câble ne fait que tirer ; il s'enroule à 12 cm/s à vide, 8 à mi-charge, 4 à pleine charge, et l'embrayage patine à la force maximale. Au bout, un point
+   * Le câble ne fait que tirer ; il s'enroule à 30 cm/s à vide, 15 à pleine charge (deux fois un vrai : on n'attend pas une minute), et l'embrayage patine à la force maximale. Au bout, un point
    * fixe ou un autre véhicule : calculé ici, il reçoit aussitôt la force opposée ; venu d'un autre téléphone, on ne tire que le nôtre, l'autre fera sa moitié.
    * T.passif : c'est son treuil qui tire, nous n'avons que le crochet ; le câble est alors un peu plus souple, le réseau n'aime pas les à-coups.
    */
@@ -1230,7 +1248,7 @@
     }
     x = T.x - (S.gx + X); y = T.y - (S.gy + Y); z = T.z - (S.gz + Z); l = sqrt(x * x + y * y + z * z) || 1e-6; x /= l; y /= l; z /= l;
     a = T.passif ? (w.treuil ? w.treuil.sens : 0) : S.o.treuil;
-    if (a > 0) T.L -= 0.125 * (1 - 0.70 * min(1, T.F / U.force)) * h; else if (a < 0) T.L += 0.22 * h;
+    if (a > 0) T.L -= 0.30 * (1 - 0.50 * min(1, T.F / U.force)) * h; else if (a < 0) T.L += 0.22 * h;
     if (T.passif && w.treuil && w.treuil.cable > 0) T.L += (w.treuil.cable - T.L) * min(1, h / 0.4);      /* sa longueur, telle que son téléphone l'annonce */
     T.L = borne(T.L, 0.35, U.cable + 25);
     f = 0; a = l - T.L;
@@ -1393,18 +1411,35 @@
     BI[0] = b * s - c * q; BI[1] = c * p - a * s; BI[2] = a * q - b * p;
   }
 
-  var POUSSE = 550, LEVE = 550;                                               /* N : ce qu'un pilote à pied pousse et soulève, à chaque coup d'épaule */
+  /*
+   * En assisté, et moitié moins en normal (ordres.rattrape) : sur deux roues, ou en l'air, la machine revient d'elle-même vers ses quatre roues, comme si le pilote se jetait de tout son poids de
+   * l'autre côté et poussait du pied. De quoi rattraper une roue montée sur une pierre, un nez qui se lève, pas de quoi tenir couché dans un dévers. On peut cabrer : plus haut en normal.
+   */
+  function rattraper(S, K, r) {
+    var N = S.N, g = N[0] + N[2], d = N[1] + N[3], t = g + d, p = S.o.rattrape * K.M * G, a = atan2(-r[3], r[4]), sol = t > 0.05 * K.M * G, q = sol ? (g > d) === (a > 0) ? 0 : lisse(0.75, 1, abs(g - d) / t) : S.air > 0.05 ? 0.4 : 0, m;
+    if (!S.pilote || abs(a) > 1.35) return;
+    if (q > 0) { m = p * q * remet(a, 0.16, S.wz, 0.30); S.Mx += m * r[2]; S.My += m * r[5]; S.Mz += m * r[8]; }
+    d = 2 * (N[2] + N[3]) > t;
+    if (sol) { q = lisse(0.80, 1, abs(2 * (N[2] + N[3]) - t) / t); a = cabre(S, d ? 2 : 0); if ((a > 0) !== d) q = 0; } else a = asin(borne(-r[5], -1, 1));
+    if (q > 0) { m = p * q * remet(-a, 0.62 - 0.45 * S.o.rattrape, S.wx, 0.35); S.Mx += m * r[0]; S.My += m * r[3]; S.Mz += m * r[6]; }
+  }
+  function remet(a, jeu, w, fort) { var b = max(0, abs(a) - jeu); return borne(0.9 * (a > 0 ? b : -b) - 0.10 * w, -fort, fort) * lisse(0, 0.10, b + abs(w) * 0.05); }
+
+  var POUSSE = 800, LEVE = 800;                                               /* N : ce qu'un pilote à pied pousse et soulève, à chaque coup d'épaule */
 
   function sousPas(v) {
     var S = v._s, K = S.K, F = S.F, O = S.o, h = K.h, r = ROT, i, j, k, a, b, c, d, x, y, z, m, q, n, up;
     rot(S, r); up = r[4]; S.up = up;
     S.vav = -(S.vx * r[2] + S.vy * r[5] + S.vz * r[8]);
     commander(v, S, K, F, h); posture(S, h);
+    /* un quad ne pousse pas plus fort que ce qui garde son nez au sol : l'avant s'allège, les crampons lâchent prise avant qu'il ne se retourne. Dans du très raide, ils tiennent assez pour qu'il y passe quand même */
+    if (K.quad) { i = S.marche < 0 ? 2 : 0; S.mord += (lisse(0, 0.07, (S.N[i] + S.N[i + 1]) / (K.M * G)) - S.mord) * h / 0.10; S.leste = 0.75 + 0.25 * lisse(0.17, 0.42, abs(r[5])); }
 
     /* ---- direction : au plus 4,5 rad/s ; la roue intérieure braque davantage ; la chasse couche un peu les roues dans le virage */
     S.bra = vers(S.bra, O.direction * K.braquage, 4.5 * h);
     a = tan(S.bra) / K.L; b = 0.7 * F.voies[0];
     S.delta[0] = atan(a * K.L / (1 + a * b)); S.delta[1] = atan(a * K.L / (1 - a * b));
+    S.vir = 1 - 0.9 * lisse(0.12, 0.40, S.vav * S.vav * abs(a) / G);           /* lancé dans un virage, les crampons portent de côté : ils ne poussent plus autant, et l'arrière tourne */
 
     /* ---- les roues : où elles sont, comment elles bougent */
     for (i = 0; i < 4; i++) {
@@ -1441,6 +1476,7 @@
       S.hisse += h; a = 1.2 * borne(1 - S.vav * S.marche / 1.6, 0, 1) * lisse(-0.5, 0.6, sin(5 * S.hisse)); b = POUSSE * a; c = LEVE * a; a = 0.5 * K.L * S.marche;
       pousser(S, -r[2] * b * S.marche, -r[5] * b * S.marche + c, -r[8] * b * S.marche, r[2] * a, r[5] * a, r[8] * a);
     } else S.hisse = 0;
+    if (O.rattrape > 0) rattraper(S, K, r);
     if (S.tirX || S.tirY || S.tirZ) { S.Px += S.tirX; S.Py += S.tirY; S.Pz += S.tirZ; S.Mx += S.tirA; S.My += S.tirB; S.Mz += S.tirC; }
 
     /* ---- les équations, dans le repère de la caisse */
@@ -1578,16 +1614,17 @@
 
   /*
    * Le choc se mesure à une seule chose, quoi que l'on heurte : la vitesse que la caisse a perdue ou prise en sept centièmes de seconde. Au-delà de ce que tiennent
-   * des bras et des jambes, le pilote part ; le siège, sous lui, l'aide à encaisser une chute. On le dit une fois passé, avec sa pointe, un seul par quart
+   * des bras et des jambes (ordres.tient, m/s : plus en assisté et en normal, voir aider), le pilote part ; le siège, sous lui, l'aide à encaisser une chute. On le dit une fois passé, avec sa pointe, un seul par quart
    * de seconde pour tout le véhicule ; sur une piste cassée, il en faut un plus fort pour sortir du lot.
    */
+  var TIENS = 5.4;
   function choc(v, S, K, h) {
     var x = S.dvx, y = S.dvy, z = S.dvz, r = ROT, a, b, i;
     S.tChoc += h; S.tObs += h; S.tQuoi += h;
     y = y > 0.7 ? y - 0.7 : y < 0 ? y : 0; a = sqrt(x * x + y * y + z * z);
     if (a > 5) {                                                              /* sans compter ce que lui a donné un autre véhicule */
       x -= S.dax; z -= S.daz; b = x * r[1] + y * r[4] + z * r[7];
-      if (sqrt(max(0, x * x + y * y + z * z - b * b) + b * b * (b > 0 ? 0.42 - 0.08 * S.ld : 1)) > 5.4) S.ej = true;
+      if (sqrt(max(0, x * x + y * y + z * z - b * b) + b * b * (b > 0 ? 0.42 - 0.08 * S.ld : 1)) > S.o.tient) S.ej = true;
     }
     S.bruit += (a - S.bruit) * h / 1.5;
     if (a > S.pic) {
@@ -1681,15 +1718,15 @@
     }
   }
 
-  /* un buisson plie et retient, sans jamais arrêter */
+  /* un buisson plie et retient, sans jamais arrêter : dans le maquis le plus serré, la machine ne passe pas plus de tiges à la fois que n'en prend sa largeur ; c'est une côte de six degrés, jamais un mur */
   function buissons(S) {
-    var i, dx, dz, d, v = sqrt(S.vx * S.vx + S.vz * S.vz), f;
+    var i, dx, dz, d, v = sqrt(S.vx * S.vx + S.vz * S.vz), f = 0, m = 0.11 * S.K.M * G;
     if (v < 0.05) return;
     for (i = 0; i < S.nBu; i++) {
-      dx = S.bux[i] - S.gx; dz = S.buz[i] - S.gz; d = S.bur[i] + 0.75 - sqrt(dx * dx + dz * dz); if (d <= 0) continue;
-      f = 330 * min(1, d / 0.8) * min(1.6, S.buh[i]) * min(1, v / 0.6) * (1 + 0.05 * v) / v;
-      pousser(S, -f * S.vx, 0, -f * S.vz, 0, 0.05, 0);
+      dx = S.bux[i] - S.gx; dz = S.buz[i] - S.gz; d = S.bur[i] + 0.75 - sqrt(dx * dx + dz * dz);
+      if (d > 0) f += 330 * min(1, d / 0.8) * min(1.6, S.buh[i]);
     }
+    if (f > 0) { f = m * (1 - exp(-f / m)) * min(1, v / 0.6) * (1 + 0.05 * v) / v; pousser(S, -f * S.vx, 0, -f * S.vz, 0, 0.05, 0); }
   }
 
   /* ================================================================== 15. poser, avancer, publier */
@@ -1700,11 +1737,11 @@
       O.gaz = 0; O.freins = abs(S.vav) > 0.5 ? 0.45 : 1; O.parking = true; O.arriere = S.marche < 0; O.neutre = false; O.treuil = 0; O.passe = 0; O.direction = 0; O.dosage = -1; O.pousse = false;
       return;
     }
-    O.direction = borne(nb(o.direction, 0), -1, 1); O.gaz = part(o.gaz); O.freins = part(o.freins); O.dosage = o.dosage >= 0 ? part(o.dosage) : -1; O.pousse = !!o.pousser && S.K.quad;
+    O.direction = borne(nb(o.direction, 0), -1, 1); O.gaz = part(o.gaz); O.freins = part(o.freins); O.dosage = o.dosage >= 0 ? part(o.dosage) : -1; O.pousse = !!o.pousser && S.K.quad; O.tient = o.tient > TIENS ? min(12, o.tient) : TIENS; O.rattrape = part(o.rattrape);
     O.arriere = !!o.arriere; O.neutre = !!o.neutre; O.parking = !!o.parking;
     O.mode = o.mode === 'bloque' ? 2 : o.mode === '4rm' ? 1 : 0; O.bAr = !!o.blocageAr; O.L = o.gamme === 'L';
     O.treuil = o.treuil > 0 ? 1 : o.treuil < 0 ? -1 : 0;
-    p = o.penche; O.avant = p ? borne(nb(p.avant, 0), -1, 1) : 0; O.cote = p ? borne(nb(p.cote, 0), -1, 1) : 0; O.debout = part(o.debout);
+    p = o.penche; O.avant = p ? borne(nb(p.avant, 0), -1, 1.5) : 0; O.cote = p ? borne(nb(p.cote, 0), -1, 1) : 0; O.debout = part(o.debout);
     O.auto = o.boite !== 'manuelle'; O.passe = 0;
     if (o.monter && !S.mPrec) O.passe = 1; else if (o.descendre && !S.dPrec) O.passe = -1;
     S.mPrec = !!o.monter; S.dPrec = !!o.descendre;
@@ -1727,13 +1764,13 @@
   function vider(S, K) {
     var i;
     S.vx = S.vy = S.vz = S.wx = S.wy = S.wz = 0;
-    for (i = 0; i < 4; i++) { S.s[i] = S.sd[i] = S.om[i] = S.omd[i] = S.zx[i] = S.zy[i] = S.qs[i] = S.e[i] = S.ec[i] = S.dc[i] = S.zc[i] = S.fondu[i] = S.niv[i] = S.gli[i] = S.slip[i] = S.pat[i] = S.derive[i] = S.delta[i] = S.Td[i] = S.bf[i] = S.vl[i] = S.vt[i] = S.mur[i] = S.rl[i] = S.rf[i] = S.rb[i] = S.rv[i] = S.eauR[i] = S.tenue[i] = S.Nt[i] = 0; }
+    for (i = 0; i < 4; i++) { S.s[i] = S.sd[i] = S.om[i] = S.omd[i] = S.zx[i] = S.zy[i] = S.qs[i] = S.e[i] = S.ec[i] = S.dc[i] = S.zc[i] = S.fondu[i] = S.tMol[i] = S.mol[i] = S.creux[i] = S.fdF[i] = S.pale[i] = S.niv[i] = S.gli[i] = S.slip[i] = S.pat[i] = S.derive[i] = S.delta[i] = S.Td[i] = S.bf[i] = S.vl[i] = S.vt[i] = S.mur[i] = S.rl[i] = S.rf[i] = S.rb[i] = S.rv[i] = S.eauR[i] = S.tenue[i] = S.Nt[i] = 0; }
     for (i = 0; i < K.nl; i++) S.ltx[i] = S.ltz[i] = 0;
     for (i = 0; i < K.np; i++) S.pgap[i] = S.ptx[i] = S.pty[i] = S.ptz[i] = 0;
     for (i = 0; i < 16; i++) S.flx[i] = S.fly[i] = S.flz[i] = 0;
     S.la = S.lc = S.ld = S.lav = S.lcv = S.ldv = S.laa = S.lca = S.lda = S.pr = S.prv = 0;
     S.bra = 0; S.wmd = 0; S.gaz = S.file = 0; S.air = 0; S.dansAir = false; S.tRetourne = 0; S.ditRetourne = false; S.tPlante = 0; S.plante = false; S.lgap = 0; S.tVois = S.tEau = 0;
-    S.eauY = -1e9; S.prof = S.flotte = S.tNoye = S.noye = 0; S.vivant = true; S.relance = 0; S.tChute = 0; S.pilote = true; S.pied = 0; S.tChoc = S.tObs = S.tQuoi = S.dTouche = 9; S.quoi = ''; S.dvx = S.dvz = S.dax = S.daz = S.pic = S.dernier = S.bruit = 0; S.dvy = 0.7; S.frotte = 0; S.effort = 0; S.dose = 1; S.nl = 0;
+    S.eauY = -1e9; S.prof = S.flotte = S.tNoye = S.noye = 0; S.vivant = true; S.relance = 0; S.tChute = 0; S.pilote = true; S.pied = 0; S.tChoc = S.tObs = S.tQuoi = S.dTouche = 9; S.quoi = ''; S.dvx = S.dvz = S.dax = S.daz = S.pic = S.dernier = S.bruit = 0; S.dvy = 0.7; S.frotte = 0; S.effort = 0; S.dose = S.mord = 1; S.nl = 0;
     S.tirX = S.tirY = S.tirZ = S.tirA = S.tirB = S.tirC = S.ix = S.iy = S.iz = S.jx = S.jy = S.jz = 0;
   }
 
@@ -1880,7 +1917,7 @@
     v.moteur.tours = S.wm * TR; v.moteur.regime = borne(S.wm * TR / F.moteur.maxi, 0, 1.05); v.moteur.charge = S.chargeM; v.moteur.marche = S.vivant; v.moteur.noye = S.noye;
     v.boite.gamme = S.gamme; v.boite.ratio = abs(S.ratio); v.boite.rapport = S.parc ? 'P' : S.marche < 0 ? 'R' : S.marche === 0 ? 'N' : K.cvt ? S.gamme : S.rapport;
     v.transmission.mode = S.e4 < 0.5 ? '2rm' : S.eAv < 0.5 ? '4rm' : 'bloque'; v.transmission.avant = S.eAv >= 1; v.transmission.arriere = S.eAr >= 1; v.transmission.engage = S.e4;
-    v.pilote.avant = entre(P, Q, 17, a); v.pilote.cote = entre(P, Q, 18, a); v.pilote.debout = entre(P, Q, 19, a); v.pilote.appui = entre(P, Q, 20, a); v.pilote.ejecte = !S.pilote;
+    v.pilote.avant = min(1, entre(P, Q, 17, a)); v.pilote.cote = entre(P, Q, 18, a); v.pilote.debout = entre(P, Q, 19, a); v.pilote.appui = entre(P, Q, 20, a); v.pilote.ejecte = !S.pilote;
     v.pilote.apied = S.pied; v.eau.profondeur = S.prof; v.eau.flotte = S.flotte;
     if (S.tr && !S.tr.passif) { w = v.treuil || (v.treuil = S.vTr || (S.vTr = { x: 0, y: 0, z: 0, longueur: 0, force: 0, sens: 0, tendu: false, cable: 0 })); w.x = S.tr.x; w.y = S.tr.y; w.z = S.tr.z; w.longueur = S.tr.d; w.force = S.tr.F; w.sens = S.o.treuil; w.tendu = S.tr.F > 30; w.cable = S.tr.L; }
     else v.treuil = null;
@@ -2009,15 +2046,15 @@
 
   function aideVide() {
     return {
-      dir: 0, gaz: 0, lim: 0, tient: 0, retenu: false, vivant: false, marge: 4 * RAD, sol: 0, tenu: 0, tTenu: 0, rate: 0, ar: false, relache: false, tFrein: 0, bloc: 1, avant: 0, cote: 0, debout: 0, secousse: 0, rude: 0, brasse: 0, tSaut: 0, descend: 0, gm: 1, main: 9, vRef: 4, tAllure: 0,
-      patine: 0, pointe: 0, report: 0, lat: 0, derive: 0, sort: 0, ecart: 0, coince: 0, bute: 0, candidat: null, dernier: null, tCand: 0, tCons: 0, calme: 0, tLibre: 9, piste: null, autre: 0, PI: {}, QI: {}, PB: {}, garde: 0, vise: 0, lacet: 0, echecs: 0, fixe: 0, fx: 0, fz: 0, ex: 0, ez: 0, tx: 0, tz: 0, compte: false,
-      ordres: { direction: 0, gaz: 0, freins: 0, dosage: -1, pousser: false, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, parking: false, neutre: false, boite: 'auto' }
+      dir: 0, gaz: 0, lim: 0, tient: 0, leve: false, auto: 0, tAuto: 0, retenu: false, vivant: false, marge: 4 * RAD, sol: 0, tenu: 0, tTenu: 0, rate: 0, ar: false, relache: false, tFrein: 0, bloc: 1, avant: 0, cote: 0, debout: 0, secousse: 0, rude: 0, brasse: 0, tSaut: 0, descend: 0, gm: 1, main: 9, vRef: 4, tAllure: 0,
+      patine: 0, pointe: 0, report: 0, lat: 0, derive: 0, vire: 0, sort: 0, ecart: 0, coince: 0, vase: 0, bute: 0, candidat: null, dernier: null, tCand: 0, tCons: 0, calme: 0, tLibre: 9, piste: null, autre: 0, PI: {}, QI: {}, PB: {}, garde: 0, vise: 0, lacet: 0, echecs: 0, fixe: 0, fx: 0, fz: 0, ex: 0, ez: 0, tx: 0, tz: 0, compte: false,
+      ordres: { direction: 0, gaz: 0, freins: 0, dosage: -1, pousser: false, tient: TIENS, rattrape: 0, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, parking: false, neutre: false, boite: 'auto' }
     };
   }
   /* véhicule reposé : le pilote se rassoit, tout repart */
   function aideNeuve(A) {
-    A.dir = A.gaz = A.patine = A.pointe = A.report = A.lat = A.derive = A.sort = A.ecart = A.coince = A.bute = A.avant = A.cote = A.debout = A.secousse = A.rude = A.brasse = A.tSaut = A.descend = A.tFrein = A.tTenu = A.tCand = A.tCons = A.calme = A.tient = A.lim = A.rate = A.garde = A.vise = A.lacet = A.echecs = A.fixe = 0; A.bloc = A.gm = A.tenu = 1; A.main = A.tLibre = 9; A.vRef = 4;
-    A.ar = A.relache = A.retenu = A.vivant = A.compte = false; A.candidat = A.dernier = A.piste = null;
+    A.dir = A.gaz = A.patine = A.pointe = A.report = A.lat = A.derive = A.vire = A.sort = A.ecart = A.coince = A.vase = A.bute = A.avant = A.cote = A.debout = A.secousse = A.rude = A.brasse = A.tSaut = A.descend = A.tFrein = A.tTenu = A.tCand = A.tCons = A.calme = A.tient = A.lim = A.rate = A.garde = A.vise = A.lacet = A.echecs = A.fixe = A.auto = A.tAuto = 0; A.bloc = A.gm = A.tenu = 1; A.main = A.tLibre = 9; A.vRef = 4;
+    A.mains = A.ar = A.relache = A.retenu = A.vivant = A.compte = false; A.candidat = A.dernier = A.piste = null;
   }
   function tend(v, but, dt, tau) { return v + (but - v) * (1 - exp(-dt / tau)); }
 
@@ -2025,10 +2062,10 @@
    * La part de gaz qui donne juste ce que les roues motrices peuvent passer au sol : le couple que la terre tient, plus celui qu'il faut au moteur pour
    * prendre ses tours pendant que le véhicule accélère (en courte, c'est presque tout). Plus de 1 : le sol tient tout ce que le moteur donne.
    */
-  function tenable(S, A, K, dt, monte) {
+  function tenable(S, A, K, dt, monte, leve) {
     var W = S.tp, F = K.F, tr = S.wm * TR, B = F.moteur.frein * (0.35 + 0.65 * tr / F.moteur.maxi), q = max(4, abs(S.ratio)), u = S.alat / 0.62, a, b;
     a = S.eAr > 0.5 ? W[2] + W[3] : 2 * min(W[2], W[3]); if (S.e4 > 0.5) a += S.eAv > 0.5 ? W[0] + W[1] : 2 * min(W[0], W[1]);
-    a *= sqrt(1 - min(0.9, u * u));
+    a *= sqrt(1 - min(0.9, u * u)); A.leve = a > leve; a = min(a, leve);
     b = 0.7 * max(0, (a - S.Rt[0] - S.Rt[1] - S.Rt[2] - S.Rt[3]) / K.M - G * monte);
     if (K.cvt) b *= lisse(0.93, 0.995, q / (F.boite.cvt[0] * F.boite.pont * (S.gamme === 'L' ? F.boite.gammeL : 1)));      /* la courroie change de rapport : les tours du moteur ne montent plus */
     a = a * K.R[2] / q / F.boite.rendement + F.moteur.inertie * b * q / K.R[2];
@@ -2037,10 +2074,19 @@
     return tr < F.boite.embraye[0] * 1.06 ? max(a, 0.65) : a;               /* l'embrayage n'a pas encore pris */
   }
 
-  /* de combien le nez est levé par rapport au sol que touchent les roues arrière (rad) */
-  function cabre(S) {
+  /* la poussée (N) qui lèverait l'avant : le poids tient sur l'empattement, le pilote compris, là où il s'est penché. marge : ce qu'on laisse sur l'avant (part du poids), pour guider */
+  function levier(S, K, tang, marge) {
+    return K.M * G * max(0.2, (cos(tang) * (K.pz[2] + 0.28 * S.la * K.mr / K.M) - marge * K.L) / (K.yc + 0.02) - 0.5 * max(0, S.wx));
+  }
+  /* pouce enfoncé et guidon braqué, c'est tourner qu'il veut : la part de gaz qui lui reste à cette vitesse. Une petite correction, un coup de guidon bref n'ôtent rien */
+  function tourne(A, vit, mini, marge) {
+    return A.vire > 0.25 ? 1 - lisse(0.85, 1.15 + marge, vit / (mini + 32 * pow((1 - A.vire) / 0.75, 1.7))) : 1;
+  }
+
+  /* de combien le nez est levé par rapport au sol que touchent les roues arrière (j = 2), ou avant (j = 0) ; rad */
+  function cabre(S, j) {
     var x = 0, y = 0, z = 0, i;
-    for (i = 2; i < 4; i++) if (S.touche[i]) { x += S.nx[i]; y += S.ny[i]; z += S.nz[i]; }
+    for (i = j; i < j + 2; i++) if (S.touche[i]) { x += S.nx[i]; y += S.ny[i]; z += S.nz[i]; }
     i = sqrt(x * x + y * y + z * z); return i > 0 ? asin(borne(-(ROT[2] * x + ROT[5] * y + ROT[8] * z) / i, -1, 1)) : 0;
   }
 
@@ -2071,7 +2117,7 @@
 
     /* ---- ce qui passe tel quel */
     O.mode = j.mode === 'bloque' || j.mode === '4rm' ? j.mode : '2rm'; O.blocageAr = !!j.blocageAr || O.mode === 'bloque'; O.gamme = j.gamme === 'L' ? 'L' : 'H'; O.treuil = j.treuil > 0 ? 1 : j.treuil < 0 ? -1 : 0;
-    O.monter = !!j.monter; O.descendre = !!j.descendre; O.parking = !!j.parking; O.neutre = !!j.neutre; O.pousser = !!j.pousser && K.quad; O.boite = !assiste && reglages && reglages.boite === 'manuelle' ? 'manuelle' : 'auto';
+    O.monter = !!j.monter; O.descendre = !!j.descendre; O.parking = !!j.parking; O.neutre = !!j.neutre; O.pousser = !!j.pousser && K.quad; O.tient = assiste ? 8 : realiste ? TIENS : 6.6; O.rattrape = assiste ? 1 : realiste ? 0 : 0.45; O.boite = !assiste && reglages && reglages.boite === 'manuelle' ? 'manuelle' : 'auto';
     if (!O.penche) O.penche = { avant: 0, cote: 0 };
 
     /* ---- marche arrière au frein ; planté à plat, il s'agit de balancer d'avant en arrière : elle passe aussitôt */
@@ -2087,15 +2133,31 @@
     if (gaz > 0.05 && av >= 1.25 && S.marche === (ar ? 1 : -1)) { frein = max(frein, gaz, 0.35); gaz = 0; }
     O.arriere = ar; var voulu = gaz;
 
+    /*
+     * ---- en assisté, une roue s'emballe sans que l'on avance, ou l'on est au pied d'une côte : les quatre roues s'engagent, puis les ponts se bloquent, d'eux-mêmes, comme
+     * sur les machines d'aujourd'hui (partir sur deux roues, c'est creuser sa place). Ils se libèrent une fois lancé. v.transmission.auto le dit à l'affichage. reglages.seul : le joueur s'en charge (les leçons qui apprennent ces boutons)
+     */
+    A.mains = !(assiste && K.quatre && !reglages.seul);                       /* les ponts sont l'affaire du joueur */
+    if (!A.mains && S.vivant) {
+      x = av < 2.5 ? tang * (ar ? -1 : 1) * DEG + 8 * S.hum[2] : 0; if (x > 14) A.auto = max(A.auto, x > 23 && A.vire < 0.25 ? 2 : 1);
+      if (A.auto > 1 && A.vire > 0.5 && A.coince <= 0) A.auto = 1;            /* un pont bloqué élargit les virages */
+      if (A.auto < 2 && voulu > 0.3 && av < 2.5 && (A.ecart > 0.7 || A.coince > 0.3 || A.pointe > 1.6 + 0.4 * av)) { A.tAuto += dt; if (A.tAuto > 0.2) { A.auto = O.mode === '2rm' && A.auto < 1 ? 1 : 2; A.tAuto = 0; } }
+      else if (A.auto && x < 12 && (av > 5 || voulu < 0.05)) { A.tAuto += dt; if (A.tAuto > 1.2) A.auto = A.tAuto = 0; }
+      else A.tAuto = 0;
+    } else A.auto = A.tAuto = 0;
+    if (A.auto && O.mode !== 'bloque') { O.mode = A.auto > 1 ? 'bloque' : '4rm'; O.blocageAr = O.blocageAr || A.auto > 1; v.transmission.auto = true; } else v.transmission.auto = false;
+
     /* ---- ce que sent le pilote : adhérence, patinage, charges de chaque côté, secousses */
     var sens = S.marche < 0 ? -1 : 1, moteurs = S.e4 > 0.5 ? 0 : 2, gauche = S.N[0] + S.N[2], droite = S.N[1] + S.N[3], tout = gauche + droite, report;
     var glisse = 0, pire = 0, avantL = S.N[0] + S.N[1], beta, vol = S.auSol === 0 && S.air > 0.05;
     A.lat = tend(A.lat, S.alat, dt, 0.10);
     x = tout > 0.25 * K.M * G ? (gauche - droite) / tout : 0; report = A.report = tend(A.report, x, dt, 0.17 - 0.13 * lisse(0.35, 0.6, abs(A.lat)));       /* une bosse n'est pas une bascule */
+    A.vire = tend(A.vire, abs(dir), dt, abs(dir) > A.vire ? 0.30 : 0.12);
     rot(S, ROT);                                                              /* dérive de l'arrière de la caisse, et celle qu'il aura dans un instant si rien ne l'arrête */
     beta = S.touche[2] || S.touche[3] ? atan2(S.vx * ROT[0] + S.vy * ROT[3] + S.vz * ROT[6] + S.wy * K.pz[2], max(av, 0.8)) : 0; A.derive = tend(A.derive, S.wy + G * (S.alat - ROT[3]) / max(av, 2), dt, 0.07);
     c = 0; for (i = moteurs; i < 4; i++) { x = (S.om[i] * K.R[i] - S.vl[i]) * sens; if (x > pire) pire = x; a = S.touche[i] ? S.N[i] + 0.15 * K.N0[i] : 0.15 * K.N0[i]; glisse += max(0, x) * a; c += a; }
     glisse /= c || 1;
+    x = 0; for (i = moteurs; i < 4; i++) if (S.touche[i] && NAT.vase[S.nature[i]]) x += moteurs ? 0.5 : 0.25; A.vase = tend(A.vase, x, dt, 0.12);
     A.patine = tend(A.patine, glisse, dt, 0.10); A.pointe = tend(A.pointe, pire, dt, 0.12);
     A.gm = tend(A.gm, S.avert, dt, 1.5); x = vol ? 0.5 : abs(S.avert - A.gm); A.secousse = tend(A.secousse, x, dt, x > A.secousse ? 0.25 : 1.1);
     /* plus on va vite, plus ce terrain secoue ; un tremplin posé là, un saut et sa réception n'en disent rien */
@@ -2142,32 +2204,37 @@
       O.direction = borne(c / K.braquage, -1, 1);
     }
 
-    /* ---- gaz */
+    /* ---- gaz. guide : à plat, en roulant, l'avant garde de quoi tourner ; dans la pente ou arrêté, il faut d'abord avancer */
+    var guide = A.vire * A.vire * (1 - lisse(4 * RAD, 14 * RAD, tang)) * lisse(0.7, 2, vit);
     if (assiste) {
       a = gaz > A.gaz ? 6 : 10; A.gaz = vers(A.gaz, gaz, a * dt); gaz = min(gaz, A.gaz);
       if (!vol) {
         /* un peu de glissement tire mieux que pas du tout ; trop, on creuse. Et en virage, une roue qui patine ne tient plus de côté */
         b = max(abs(A.dir) / (4 * RAD + A.marge), abs(beta) / (7 * RAD)); b = lisse(0.15, 0.9, b) * (0.35 + 0.65 * lisse(2.5, 7, av));
-        x = (0.45 + 0.13 * av + (tang > 0 ? 0.9 * sin(tang) : 0)) * (1 - b) + (0.22 + 0.05 * av) * b; x *= 1 - 0.65 * lisse(0.6, 1.8, A.coince) * (1 - lisse(0.08, 0.25, av));      /* rien ne bouge : inutile de creuser */
+        x = (0.6 + 0.16 * av + (tang > 0 ? 1.2 * sin(tang) : 0)) * (1 - b) + (0.22 + 0.05 * av) * b;
+        /* rien ne bouge : dans la vase ou le sable, inutile de creuser ; ailleurs, le moteur prend ses tours et les crampons grattent. Un pouce enfoncé ne laisse jamais un moteur bridé, roues immobiles */
+        i = lisse(0.45, 0.75, NAT.creuse[S.nature[2] < 0 ? 0 : S.nature[2]]); c = lisse(0.25, 1.2, A.coince) * (1 - lisse(0.3, 0.9, av)); x += c * ((1 - i) * 2.2 - i * 0.65 * x);
         a = borne(x - A.patine, -1.6, 0.6);
-        c = max(0.12, (1 + A.lim) * tenable(S, A, K, dt, sin(tang) * sens) + (0.30 - 0.17 * lisse(2, 6, av)) * min(0, a));                               /* le pouce sait ce que le sol tient, et corrige */
-        A.lim = a < 0 || gaz > c && A.tenu === 0 ? borne(A.lim + 0.4 * a * dt, -0.35, 0) : tend(A.lim, 0, dt, 0.5);
+        i = tenable(S, A, K, dt, sin(tang) * sens, sens > 0 ? levier(S, K, tang, 0.04 + 0.30 * guide) : 1e9);
+        c = max(0.12, (1 + A.lim) * i + (0.30 - 0.17 * lisse(2, 6, av)) * min(0, a), brasse(A));                               /* le pouce sait ce que le sol tient, et corrige : plus de gaz tant que rien ne patine, moins dès que ça patine trop */
+        A.lim = A.leve ? min(0, A.lim) : a < 0 || gaz > c && A.tenu === 0 ? borne(A.lim + (a < 0 ? 0.4 : 1.8) * a * dt, -0.35, 1.5) : tend(A.lim, 0, dt, 0.5);
         A.retenu = gaz > c + 0.02; gaz = min(gaz, c);
         if (av > 1.5) gaz *= 1 - 0.85 * lisse(6 * RAD, 20 * RAD, abs(beta));
         if (vit > 3) gaz *= 1 - max(0.8 * lisse(0.55, 0.9, abs(report)), lisse(13 * RAD, 27 * RAD, abs(v.roulis) * RAD) * lisse(4, 8, vit));      /* il monte dans le talus */
         if (sens < 0) gaz *= 1 - lisse(3.4, 5.6, av);                         /* en arrière, au pas de course, pas plus */
+        else if (!(v.allure > 0) || A.sort * dir > 0) gaz *= tourne(A, vit, 5.5, 0);      /* sur une piste, l'allure s'en charge */
         /* il braque pour rester sur la piste, et il élargit quand même : on lève le pouce, on freine. S'il veut en sortir, on le laisse faire */
         A.descend = tend(A.descend, max(0, -sin(tang) * sens), dt, 0.4);
         if (A.sort * dir < 0 && vit > 3) { x = lisse(0, 1.4, abs(A.sort)) * lisse(0.45, 0.9, abs(dir)); gaz *= 1 - x; frein = max(frein, (0.4 + 1.2 * A.descend) * x * lisse(3, 7, vit)); }
         x = v.allure > 0 ? vit / v.allure : 0;
         if (x > 0) gaz *= 1 - lisse(0.98, 1.12, x + 4 * max(0, S.along - sin(tang)) / v.allure);      /* l'allure qu'il aura dans quatre dixièmes de seconde */
         /* le pouce reste enfoncé, le virage arrive : on freine pour lui, d'autant plus que ça descend ; moins quand il tourne déjà fort, ou l'arrière passerait devant */
-        if (x > 1.04 && part(j.gaz) > 0.05) frein = max(frein, min(0.8, 0.6 * lisse(1.08, 1.38, x) + 1.2 * A.descend * lisse(1.04, 1.12, x)) * (1 - 0.7 * lisse(0.6, 1.3, abs(S.wy) * vit / (0.45 * G))));
+        if (x > 1.04 && part(j.gaz) > 0.05) frein = max(frein, min(0.8, 0.65 * lisse(1.06, 1.35, x) + 1.2 * A.descend * lisse(1.04, 1.12, x)) * (1 - 0.7 * lisse(0.6, 1.3, abs(S.wy) * vit / (0.45 * G))));
         /* jamais tout à fait fermés en virage : le frein moteur, sur le seul train arrière, le ferait partir */
         gaz = max(gaz, min(part(j.gaz) + 0.10 * b, 0.17) * lisse(2, 6, vit) * sens * lisse(0.05, 0.4, b) * (1 - lisse(1.05, 1.2, x)));
         /* le nez se lève dans la pente : on rend les gaz avant de basculer, et un coup de frein arrière le ramène */
         if (sens > 0 && avantL < 0.09 * K.M * G && tang > 6 * RAD) {
-          x = S.wx + max(1.6 * max(0, tang - 40 * RAD), 1.8 * max(0, cabre(S) - 9 * RAD)); gaz *= 1 - lisse(0.05, 0.55, x);
+          x = S.wx + max(1.6 * max(0, tang - 40 * RAD), 1.8 * max(0, cabre(S, 2) - 9 * RAD)); gaz *= 1 - lisse(0.05, 0.55, x);
           if (S.wx > 0.25 && tang > 38 * RAD) frein = max(frein, 0.5 * lisse(0.25, 0.9, S.wx));
         }
       }
@@ -2175,10 +2242,11 @@
       /* normal : la roue peut patiner, deux fois plus qu'en assisté, et l'arrière partir ; on ne retient que ce qui finirait en tête-à-queue ou au fond d'un trou */
       A.gaz = gaz; b = lisse(0.5, 1.5, max(abs(A.dir) / (11 * RAD), abs(beta) / (18 * RAD))) * (0.3 + 0.7 * lisse(2.5, 7, av));
       x = (0.9 + 0.26 * av + (tang > 0 ? 1.5 * sin(tang) : 0)) * (1 - b) + (0.5 + 0.10 * av) * b; a = borne(x - A.patine, -2, 0.8);
-      c = max(0.25, (1 + A.lim) * tenable(S, A, K, dt, sin(tang) * sens) + 0.22 * min(0, a)); A.lim = a < 0 || gaz > c ? borne(A.lim + 0.6 * a * dt, -0.35, 0.35) : tend(A.lim, 0, dt, 0.5);
+      c = max(0.25, (1 + A.lim) * tenable(S, A, K, dt, sin(tang) * sens, sens > 0 ? levier(S, K, tang, 0.15 * guide) : 1e9) + 0.22 * min(0, a), brasse(A)); A.lim = a < 0 || gaz > c ? borne(A.lim + 0.6 * a * dt, -0.35, 0.35) : tend(A.lim, 0, dt, 0.5);
       A.retenu = gaz > c + 0.02; gaz = min(gaz, c); if (av > 1.5) gaz *= 1 - 0.85 * lisse(17 * RAD, 36 * RAD, abs(beta));
+      if (sens > 0) gaz *= 0.15 + 0.85 * tourne(A, vit, 7.5, 0.15);
       if (sens > 0 && avantL < 0.04 * K.M * G) {                              /* on peut cabrer, pas se retourner d'un pouce trop vif */
-        gaz *= 1 - lisse(0.3, 1.1, S.wx + 2.5 * max(0, cabre(S) - 12 * RAD)); if (K.quad && S.wx > 0.4 && tang > 35 * RAD && cabre(S) > 6 * RAD) frein = max(frein, 0.6 * lisse(0.4, 1.2, S.wx));
+        gaz *= 1 - lisse(0.3, 1.1, S.wx + 2.5 * max(0, cabre(S, 2) - 12 * RAD)); if (K.quad && S.wx > 0.4 && tang > 35 * RAD && cabre(S, 2) > 6 * RAD) frein = max(frein, 0.6 * lisse(0.4, 1.2, S.wx));
       } else if (K.quad && sens > 0 && av < 2.5) gaz *= 1 - 0.75 * lisse(1.3, 2.1, S.wx);      /* l'avant bondit sur une marche : on le laisse retomber */
     } else { A.gaz = gaz; A.lim = 0; A.retenu = false; }
     if (S.pied > 0.1 && !realiste) gaz = min(gaz, 0.32);                       /* il pousse, le pouce doux : la roue doit mordre, pas creuser */
@@ -2215,6 +2283,8 @@
       frein = max(frein, A.tenu);
     } else A.tenu = 0;
     O.gaz = gaz; O.freins = frein; O.dosage = j.dosage >= 0 ? part(j.dosage) : assiste && K.quad && frein > 0.05 && av > 0.6 ? S.dose * (1 - 0.85 * max(lisse(0.35, 0.9, abs(S.wy)), lisse(5, 14, abs(O.direction) * K.braquage / RAD))) : -1;
+    /* il recule dans la pente, le nez léger : le frein arrière le retournerait. Celui de devant, et le reste quand le nez pèse */
+    if (!realiste && K.quad && !(j.dosage >= 0) && vit < -0.3 && tang > 8 * RAD) O.dosage = S.dose * lisse(0.04, 0.22, avantL / (K.M * G));
     /* il pousse et rien ne bouge : depuis combien de temps ? */
     A.coince = voulu > 0.22 && S.vivant && av < 0.45 && (A.pointe > 0.25 || A.retenu || A.rate > 0) ? A.coince + dt : max(0, A.coince - (av > 0.8 ? 3 : 0.6) * dt);
 
@@ -2223,6 +2293,9 @@
     else { v.conseil = null; v.allure = A.vise = 0; A.candidat = null; A.tCons = 0; A.tCand = 0; }
     return O;
   }
+
+  /* dans la vase, ce sont des roues qui brassent qui poussent, pas des roues qui mordent : on laisse les gaz, jusqu'à quarante kilomètres à l'heure de patinage */
+  function brasse(A) { return A.vase * (1 - 0.7 * lisse(10, 13, A.patine)); }
 
   /* le sol se dérobe-t-il, juste devant les roues avant, plus vite que l'on ne tombe ? Alors, dans un instant, on vole */
   function levre(S, K, vit) {
@@ -2239,7 +2312,7 @@
     if (abs(pa) > 0.04 || abs(pc) > 0.04 || pd > 0) A.main = 0; else A.main = min(9, A.main + dt);
     if (!K.quad) { a = c = d = 0; }                                         /* attaché dans son baquet */
     else {
-      x = tang * DEG; a = x > 0 ? lisse(3, 26, x) : -lisse(4, 24, -x);
+      x = tang * DEG; a = x > 0 ? lisse(3, 26, x) + 0.5 * lisse(22, 34, x) : -lisse(4, 24, -x);      /* du très raide : il monte sur le réservoir, la poitrine au guidon */
       a += borne(0.9 * (S.along - sin(tang)), -0.35, 0.35);                    /* il résiste à l'accélération et au freinage */
       if (S.marche < 0) a = borne(a, -1, 0.6);
       x = S.vav > 0.5 ? borne(S.vav * (S.vav * tan(O.direction * K.braquage) / (K.L + 0.02 * S.vav * S.vav) + S.wy) / G, -0.6, 0.6) : 0;      /* ce que le guidon va demander de plus : il passe de l'autre côté sans attendre d'être poussé */
@@ -2249,11 +2322,11 @@
       x = abs(S.s[0] - S.s[1]) + abs(S.s[2] - S.s[3]); d = max(d, 0.6 * lisse(0.08, 0.20, x));             /* ponts croisés : sur ses jambes */
       if (tang > 0) d *= 1 - 0.7 * lisse(14 * RAD, 30 * RAD, tang);             /* raide : le corps près du guidon, bas */
       if (abs(S.alat) > 0.25) d *= 1 - 0.8 * lisse(0.25, 0.45, abs(S.alat));
-      a = borne(a, -1, 1); c = borne(c, -1, 1);
+      a = borne(a, -1, 1.5); c = borne(c, -1, 1);
     }
-    /* presque arrêté et sans gaz, il prend son temps : son propre poids fait pencher la machine, et courir après elle les ferait se balancer tous les deux */
+    /* au pas, il prend son temps : son propre poids fait pencher la machine, et courir après elle les ferait se balancer tous les deux, des secondes entières */
     x = 2 * (1 - lisse(0.3, 0.8, abs(S.vav))) * (1 - lisse(0.05, 0.25, O.gaz));
-    A.avant = tend(A.avant, a, dt, 0.16 + x); A.cote = tend(A.cote, c, dt, 0.13 + x); A.debout = tend(A.debout, d, dt, (d > A.debout ? 0.10 : 0.45) + x);
+    A.avant = tend(A.avant, a, dt, 0.16 + x); A.cote = tend(A.cote, c, dt, 0.13 + max(x, 1.6 * (1 - lisse(2.5, 6, abs(S.vav))))); A.debout = tend(A.debout, d, dt, (d > A.debout ? 0.10 : 0.45) + x);
     /* le joueur s'en charge : il garde la main deux secondes après son dernier geste */
     x = A.main < 2 ? 1 : A.main < 2.8 ? (2.8 - A.main) / 0.8 : 0;
     O.penche.avant = A.avant + (pa - A.avant) * x; O.penche.cote = A.cote + (pc - A.cote) * x; O.debout = A.debout + (pd - A.debout) * x;
@@ -2262,11 +2335,11 @@
   /*
    * Quel réglage aiderait, là, maintenant ? Un conseil n'apparaît que si sa raison dure, reste affiché au moins trois secondes, s'en va dès qu'il est suivi, et ne
    * revient pas aussitôt. Jamais deux à la fois : le plus utile gagne. Dans une montée trop raide : les quatre roues, la courte, reculer pour reprendre de l'élan (les
-   * roues ont creusé leur place), le blocage, et le treuil en dernier. À plat : les quatre roues, le blocage, balancer, puis le treuil ; sans treuil, descendre et pousser.
+   * roues ont creusé leur place), le blocage, et le treuil en dernier ; sans treuil, descendre et pousser, ou passer ailleurs. À plat : les quatre roues, le blocage, balancer, puis le treuil ; sans treuil, descendre et pousser.
    * Un arbre, un mur, un rocher devant : aucun réglage n'y fera rien, on recule (v.bute dit devant quoi). Et rien de la boîte ni du pont en marche arrière ou en l'air.
    */
   function conseiller(v, S, A, K, O, voulu, dt, tang, sens) {
-    var c = null, delai = 0.6, quatre = K.quatre, mode = quatre ? O.mode : '2rm', B = K.F.boite, courte = K.cvt && B.gammeL > 1, av = abs(S.vav), pousse = voulu > 0.22 && S.vivant, mou = 0, enf = 0, i, x, y, ecart, pente = (A.coince > 0.4 ? penteVraie(S, K, tang) : tang) * sens * DEG;
+    var c = null, delai = 0.6, quatre = K.quatre, mode = quatre ? O.mode : '2rm', B = K.F.boite, courte = K.cvt && B.gammeL > 1, av = abs(S.vav), pousse = voulu > 0.22 && S.vivant, mou = 0, enf = 0, i, x, y, ecart, pente = (A.coince > 0.4 ? penteVraie(S, K, tang) : tang) * sens * DEG, faible = A.pointe < 1 && O.gaz > 0.8 * voulu;      /* rien ne patine : c'est la force qui manque */
     if (!S.vivant && S.noye <= 0 || S.up < 0.5 || !S.pilote && K.quad) { v.conseil = null; v.bute = ''; A.candidat = null; A.bute = A.tCons = A.tCand = 0; return; }
     for (i = 0; i < 4; i++) { mou += S.touche[i] ? S.mou[i] / 4 : 0; x = v.roues[i].enfonce; if (x > enf) enf = x; }
     ecart = quatre ? abs(S.om[0] - S.om[1]) * K.R[0] : 0; if (K.F.pontAr === 'bloquable' && S.eAr < 0.5) ecart = max(ecart, abs(S.om[2] - S.om[3]) * K.R[2]);
@@ -2282,14 +2355,15 @@
     else if (x) { c = 'recule'; delai = 0; }
     else if (A.bute > 0.2 && S.quoi !== 'rocher') c = null;                   /* il vient d'y toucher : encore un instant */
     else if (S.noye > 0 && !S.vivant) { if (K.F.treuil) c = 'treuil'; }
-    else if (quatre && mode === '2rm' && pousse && (A.coince > 0.5 || A.pointe > 1.3 + 0.35 * av && av < 7 || pente > 17 && av < 4 || mou > 0.5 && enf > 0.08 && av < 5)) c = '4rm';
-    else if (courte && O.gamme === 'H' && pousse && pente > 15 && (av < 1.5 || A.coince > 0.4)) c = 'L';      /* la courte ne s'engage qu'au pas : tant qu'il monte, on le laisse monter */
-    else if (pente > 14 && A.coince > 1.8 && A.echecs < 2 && libre(S, K, sens)) c = 'recule';
-    else if (quatre && mode === '4rm' && pousse && av < 2.2 && (A.ecart > 0.7 || A.coince > 1.6 && A.ecart > 0.3)) c = 'bloque';      /* une roue tourne vraiment plus vite que l'autre */
-    else if (A.coince > 2.2 || (y || A.fixe > 14) && A.coince > 0.6) c = pente > 14 ? (K.F.treuil ? 'treuil' : libre(S, K, sens) ? 'recule' : null) : A.coince > 9 || A.fixe > 14 || y || enf > 0.30 ? (K.F.treuil ? 'treuil' : pente > -8 ? 'pousser' : 'balancer') : 'balancer';
-    else if (courte && O.gamme === 'H' && (pente < -15 && av < 7 && av > 0.5 || pousse && A.coince > 0.9 || mode === 'bloque' && av < 1.2 && pousse)) c = 'L';
+    else if (quatre && A.mains && mode === '2rm' && pousse && (A.coince > 0.5 || A.pointe > 1.3 + 0.35 * av && av < 7 || pente > 17 && av < 4 || mou > 0.5 && enf > 0.08 && av < 5)) c = '4rm';
+    else if (courte && O.gamme === 'H' && pousse && pente > 15 && faible && (av < 1.5 || A.coince > 0.4)) { c = 'L'; delai = 1.2; }      /* la courte ne s'engage qu'au pas : tant qu'il monte, on le laisse monter */
+    else if (pente > 14 && pousse && S.vav * sens < -0.6) { c = 'contourne'; delai = 0.8; }      /* gaz ouverts, il redescend */
+    else if (pente > 14 && A.coince > 1.8 && A.echecs < 2 && A.fixe < 9 && libre(S, K, sens)) c = 'recule';
+    else if (quatre && A.mains && mode === '4rm' && pousse && av < 2.2 && (A.ecart > 0.7 || A.coince > 1.6 && A.ecart > 0.3)) c = 'bloque';      /* une roue tourne vraiment plus vite que l'autre */
+    else if (A.coince > 2.2 || (y && pente < 14 || A.fixe > 14) && A.coince > 0.6) c = pente > 14 ? (K.F.treuil ? 'treuil' : pente < 26 ? 'pousser' : 'contourne') : A.coince > 9 || A.fixe > 14 || y || enf > 0.12 ? (K.F.treuil ? 'treuil' : pente > -8 ? 'pousser' : 'balancer') : 'balancer';
+    else if (courte && O.gamme === 'H' && (pente < -15 && av < 7 && av > 0.5 || pousse && A.coince > 0.9 && faible || mode === 'bloque' && A.mains && av < 1.2 && pousse)) c = 'L';
     else if (courte && O.gamme === 'L' && S.vav > 0.80 * K.F.boite.regime[1] / TR / (B.cvt[1] * B.pont * B.gammeL) * K.R[2] && abs(pente) < 8 && voulu > 0.5) { c = 'H'; delai = 1.4; }
-    else if (mode === 'bloque' && av > 5 && A.ecart < 0.5 && A.pointe < 1 && abs(pente) < 12) { c = '4rm'; delai = 3; }
+    else if (mode === 'bloque' && !A.auto && av > 5 && A.ecart < 0.5 && A.pointe < 1 && abs(pente) < 12) { c = '4rm'; delai = 3; }
     else if (quatre && mode === '4rm' && av > 13 && A.pointe < 1 && mou < 0.3 && abs(pente) < 7) { c = '2rm'; delai = 5; }
     if ((S.marche < 0 || S.air > 0.05) && (c === '4rm' || c === 'bloque' || c === '2rm' || c === 'L' || c === 'H')) c = null;
     /* le treuil, ou descendre pousser : il faut le temps de s'y mettre. Tant qu'il n'a pas bougé d'un mètre, le conseil tient, même pouce levé */
@@ -2309,10 +2383,10 @@
     v.bute = v.conseil === 'recule' ? A.bute > 1 ? S.quoi : v.bute : '';
   }
 
-  /* la voie est-elle libre derrière, sur quatre mètres ? ni ressaut, ni ravin */
+  /* la voie est-elle libre derrière, sur quatre mètres ? ni ressaut, ni ravin ; le pied de la côte n'en est pas un */
   function libre(S, K, sens) {
-    var d, y = S.gy, h, n, a = ROT[2] * sens, b = ROT[8] * sens;
-    for (d = K.L; d < K.L + 4; d += 0.8) { h = S.sol.sonde(S.gx + a * d, S.gz + b * d, SO, y).h; n = S.gy - K.yc + ROT[5] * sens * d - h; if (n > 1.1 || n < -0.45) return false; }
+    var d, h, n = 0, a = ROT[2] * sens, b = ROT[8] * sens;
+    for (d = 0.5 * K.L; d < K.L + 4; d += 0.8) { h = S.sol.sonde(S.gx + a * d, S.gz + b * d, SO, S.gy).h; if (d > K.L && (h - n > 0.45 || n - h > 1.1)) return false; n = h; }
     return true;
   }
 

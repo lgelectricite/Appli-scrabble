@@ -10,6 +10,7 @@
  *
  *   S.sonde(x, z, o, y) → o {h, t, m, tasse, objet}  dessus du sol et des objets ; y, facultatif : l’altitude de qui demande. Le tablier d’un pont ne compte que pour qui est dessus
  *   S.creuser(x, z, rayon, profondeur) → m           une ornière : ce qui a vraiment été creusé
+ *   S.vase(x, z) → m   S.bourbiers                   épaisseur de la vase, du dessus d’origine au fond ferme (0 ailleurs) ; les mares voulues par la partie
  *
  * Unités : mètres, secondes, newtons ; angles des objets en degrés (cap : 0 = nord = −z, 90 = est = +x).
  *
@@ -36,20 +37,20 @@
    * creuse   : 0..1, facilité à s'ornièrer ; poussiere, eclat : 0..1, ce qui vole (sec, mouillé)
    */
   var NATURES = [
-    /*  0 */ { id: 'calcaire', nom: 'Roche claire', dur: true, mu: 0.98, muG: 0.80, mouille: 0.68, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.10, eclat: 0, couleur: [186, 180, 168], son: 'roche' },
-    /*  1 */ { id: 'rhyolite', nom: 'Roche rouge', dur: true, mu: 1.02, muG: 0.86, mouille: 0.82, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.12, eclat: 0, couleur: [150, 92, 74], son: 'roche' },
-    /*  2 */ { id: 'pierrier', nom: 'Pierrier', dur: true, mu: 0.62, muG: 0.54, mouille: 0.90, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.055, creuse: 0.10, poussiere: 0.22, eclat: 0.05, couleur: [168, 160, 148], son: 'cailloux' },
-    /*  3 */ { id: 'gravier', nom: 'Piste empierrée', dur: true, mu: 0.68, muG: 0.58, mouille: 0.92, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.034, creuse: 0.08, poussiere: 0.60, eclat: 0.10, couleur: [176, 162, 138], son: 'gravier' },
-    /*  4 */ { id: 'galets', nom: 'Galets', dur: true, mu: 0.58, muG: 0.48, mouille: 0.72, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.060, creuse: 0.12, poussiere: 0.06, eclat: 0.10, couleur: [158, 156, 148], son: 'cailloux' },
-    /*  5 */ { id: 'sable', nom: 'Sable', dur: false, mu: 0.55, muG: 0.90, mouille: 1.10, c: 1.0, phi: 29, K: 0.018, kz: 1500, n: 1.10, fond: 0.38, roule: 0.040, creuse: 0.85, poussiere: 0.55, eclat: 0.20, couleur: [196, 180, 148], son: 'sable' },
-    /*  6 */ { id: 'terre', nom: 'Terre tassée', dur: false, mu: 0.70, muG: 0.86, mouille: 0.68, c: 3.5, phi: 27, K: 0.012, kz: 7000, n: 0.90, fond: 0.15, roule: 0.028, creuse: 0.20, poussiere: 1.00, eclat: 0.45, couleur: [150, 118, 88], son: 'terre' },
-    /*  7 */ { id: 'herbe', nom: 'Herbe', dur: false, mu: 0.62, muG: 0.80, mouille: 0.62, c: 4.0, phi: 24, K: 0.015, kz: 3200, n: 0.80, fond: 0.15, roule: 0.040, creuse: 0.30, poussiere: 0.18, eclat: 0.35, couleur: [112, 112, 66], son: 'herbe' },
-    /*  8 */ { id: 'litiere', nom: 'Sous-bois', dur: false, mu: 0.66, muG: 0.85, mouille: 0.74, c: 3.0, phi: 30, K: 0.015, kz: 2600, n: 0.90, fond: 0.12, roule: 0.044, creuse: 0.35, poussiere: 0.20, eclat: 0.25, couleur: [104, 80, 58], son: 'feuilles' },
-    /*  9 */ { id: 'boue', nom: 'Boue', dur: false, mu: 0.26, muG: 0.85, mouille: 0.90, c: 3.0, phi: 8, K: 0.025, kz: 70, n: 0.60, fond: 0.42, roule: 0.060, creuse: 1.00, poussiere: 0, eclat: 1.00, couleur: [92, 70, 52], son: 'boue' },
-    /* 10 */ { id: 'goudron', nom: 'Goudron', dur: true, mu: 0.86, muG: 0.70, mouille: 0.75, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.04, eclat: 0, couleur: [92, 92, 94], son: 'goudron' },
-    /* 11 */ { id: 'pierre', nom: 'Pierre taillée', dur: true, mu: 0.80, muG: 0.68, mouille: 0.70, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.08, eclat: 0, couleur: [172, 164, 148], son: 'roche' },
-    /* 12 */ { id: 'bois', nom: 'Bois', dur: true, mu: 0.62, muG: 0.50, mouille: 0.52, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.02, eclat: 0, couleur: [122, 92, 62], son: 'bois' },
-    /* 13 */ { id: 'labour', nom: 'Terre meuble', dur: false, mu: 0.60, muG: 0.88, mouille: 0.60, c: 2.5, phi: 26, K: 0.022, kz: 1300, n: 0.80, fond: 0.25, roule: 0.045, creuse: 0.70, poussiere: 0.70, eclat: 0.70, couleur: [138, 84, 58], son: 'terre' }
+    /*  0 */ { id: 'calcaire', nom: 'Roche claire', dur: true, mu: 0.98, muG: 0.80, pousse: 1.08, mouille: 0.68, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.10, eclat: 0, couleur: [186, 180, 168], son: 'roche' },
+    /*  1 */ { id: 'rhyolite', nom: 'Roche rouge', dur: true, mu: 1.02, muG: 0.86, pousse: 1.06, mouille: 0.82, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.12, eclat: 0, couleur: [150, 92, 74], son: 'roche' },
+    /*  2 */ { id: 'pierrier', nom: 'Pierrier', dur: true, mu: 0.62, muG: 0.54, pousse: 1.50, mouille: 0.90, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.055, creuse: 0.10, poussiere: 0.22, eclat: 0.05, couleur: [168, 160, 148], son: 'cailloux' },
+    /*  3 */ { id: 'gravier', nom: 'Piste empierrée', dur: true, mu: 0.68, muG: 0.58, pousse: 1.46, mouille: 0.92, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.034, creuse: 0.08, poussiere: 0.60, eclat: 0.10, couleur: [176, 162, 138], son: 'gravier' },
+    /*  4 */ { id: 'galets', nom: 'Galets', dur: true, mu: 0.58, muG: 0.48, pousse: 1.52, mouille: 0.72, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.060, creuse: 0.12, poussiere: 0.06, eclat: 0.10, couleur: [158, 156, 148], son: 'cailloux' },
+    /*  5 */ { id: 'sable', nom: 'Sable', dur: false, mu: 0.55, muG: 0.90, pousse: 1.55, mouille: 1.10, c: 1.0, phi: 29, K: 0.018, kz: 1500, n: 1.10, fond: 0.38, roule: 0.040, creuse: 0.85, poussiere: 0.55, eclat: 0.20, couleur: [196, 180, 148], son: 'sable' },
+    /*  6 */ { id: 'terre', nom: 'Terre tassée', dur: false, mu: 0.70, muG: 0.86, pousse: 1.52, mouille: 0.68, c: 3.5, phi: 27, K: 0.012, kz: 7000, n: 0.90, fond: 0.15, roule: 0.028, creuse: 0.20, poussiere: 1.00, eclat: 0.45, couleur: [150, 118, 88], son: 'terre' },
+    /*  7 */ { id: 'herbe', nom: 'Herbe', dur: false, mu: 0.62, muG: 0.80, pousse: 1.62, mouille: 0.62, c: 4.0, phi: 24, K: 0.015, kz: 3200, n: 0.80, fond: 0.15, roule: 0.040, creuse: 0.30, poussiere: 0.18, eclat: 0.35, couleur: [112, 112, 66], son: 'herbe' },
+    /*  8 */ { id: 'litiere', nom: 'Sous-bois', dur: false, mu: 0.66, muG: 0.85, pousse: 1.52, mouille: 0.74, c: 3.0, phi: 30, K: 0.015, kz: 2600, n: 0.90, fond: 0.12, roule: 0.044, creuse: 0.35, poussiere: 0.20, eclat: 0.25, couleur: [104, 80, 58], son: 'feuilles' },
+    /*  9 */ { id: 'boue', nom: 'Boue', dur: false, mu: 0.26, muG: 0.85, pousse: 1.00, mouille: 0.90, c: 3.0, phi: 8, K: 0.025, kz: 70, n: 0.60, fond: 0.24, roule: 0.060, creuse: 1.00, poussiere: 0, eclat: 1.00, couleur: [92, 70, 52], son: 'boue' },
+    /* 10 */ { id: 'goudron', nom: 'Goudron', dur: true, mu: 0.86, muG: 0.70, pousse: 1.08, mouille: 0.75, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.04, eclat: 0, couleur: [92, 92, 94], son: 'goudron' },
+    /* 11 */ { id: 'pierre', nom: 'Pierre taillée', dur: true, mu: 0.80, muG: 0.68, pousse: 1.10, mouille: 0.70, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.08, eclat: 0, couleur: [172, 164, 148], son: 'roche' },
+    /* 12 */ { id: 'bois', nom: 'Bois', dur: true, mu: 0.62, muG: 0.50, pousse: 1.20, mouille: 0.52, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.02, eclat: 0, couleur: [122, 92, 62], son: 'bois' },
+    /* 13 */ { id: 'labour', nom: 'Terre meuble', dur: false, mu: 0.60, muG: 0.88, pousse: 1.58, mouille: 0.60, c: 2.5, phi: 26, K: 0.022, kz: 1300, n: 0.80, fond: 0.25, roule: 0.045, creuse: 0.70, poussiere: 0.70, eclat: 0.70, couleur: [138, 84, 58], son: 'terre' }
   ];
   var N = {};
   NATURES.forEach(function (n, i) { N[n.id] = i; });
@@ -191,7 +192,7 @@
         var t = fn ? fn(x, z) : n0, f = NATURES[t];
         if (!creusable || !(prof > 0) || f.fond <= 0) return 0;
         if (!orn) orn = new Ornieres(1024, x, z);                                 /* 128 m autour du premier coup de roue */
-        return orn.creuser(x, z, rayon, prof, f.fond);
+        return orn.creuser(x, z, rayon, prof, S.vase(x, z) || f.fond);
       },
       troncs: function (x, z, r, liste) {
         var i, k = 0, t;
@@ -220,7 +221,8 @@
         for (var i = 0; i < objets.length; i++) if (objets[i].id === id) { cas.oter(objets[i], i); objets[i]._r = 0; }
       },
       formes: o.formes || null,
-      profondeur: function (x, z) { return orn ? -orn.interpole(x, z, false) : 0; }         /* profondeur de l'ornière : pour les essais */
+      vase: function (x, z) { return (fn ? fn(x, z) : n0) === N.boue ? o.vase || NATURES[N.boue].fond : 0; }, bourbiers: [],
+      profondeur: function (x, z) { return orn ? -orn.interpole(x, z, false) : 0; }         /* profondeur de l'ornière */
     };
     (o.objets || []).forEach(S.poser);
     return S;
@@ -2045,7 +2047,7 @@
   /*
    * creer(carte, {graine, humidite, objets, formes, degage, bourbiers, detail, ornieres (blocs gardés)}) → S, au visage du § 4 du cahier.
    *   graine : celle de la carte si l'on n'en donne pas ; une autre refait toute la préparation de la carte, d'un bloc (près d'une seconde)
-   *   bourbiers [{x, z, r (demi-largeur), L (longueur le long du cap), cap}] : la seule vraie boue sur les pistes ; ni roche ni plante n'y pousse
+   *   bourbiers [{x, z, r (demi-largeur), L (longueur le long du cap), cap, fond (m de vase, celui de la nature sinon)}] : la seule vraie boue sur les pistes ; ni roche ni plante n'y pousse
    *   blocs : 64 × 64 points, 8 m ; carreaux : 32 m (roches et plantes) ; clé d'un bloc : (bj + 512) × 2048 + bi + 512
    */
   var BLOC = 64, BB = 4096, CARREAU = 32, RESERVE = 256, FRAIS = 0.62;
@@ -2222,7 +2224,7 @@
         if (d > 1.85) continue;
         q = natureDe(i, j); fond = NATURES[q].fond;
         if (fond <= 0) continue;
-        if (q === N.boue) fond *= large(i, j);
+        if (q === N.boue) fond = vase(i, j);
         a = i >> 6; b = j >> 6;
         if (a !== la || b !== lb) { s = casierOrniere(a, b); la = a; lb = b; }
         k = s * BB + ((j & 63) << 6) + (i & 63); c = oC[k]; vieux = neuf = oD[k];
@@ -2252,6 +2254,12 @@
     function large(i, j) {
       for (var k = 0, n = -7; k < 32; k += 2) if (natureDe(i + AUTOUR[k], j + AUTOUR[k + 1]) === N.boue) n++;
       return 0.25 + 0.75 * max(0, n) / 9;
+    }
+    /* l'épaisseur de la vase en ce point : celle de sa mare (fond), sinon celle de la nature */
+    var MARES = (o.bourbiers || []).map(function (t) { var c = (t.cap || 0) * RAD; return { x: (t.x - X0) * 8, z: (t.z - Z0) * 8, c: cos(c), s: sin(c), r: (t.r + 1) * 8, L: (max(t.L || 0, 2 * t.r) / 2 + 1) * 8, fond: t.fond || NATURES[N.boue].fond }; });
+    function vase(i, j) {
+      for (var k = 0, t, x, z, f = NATURES[N.boue].fond; k < MARES.length; k++) { t = MARES[k]; x = i - t.x; z = j - t.z; if (abs(x * t.c + z * t.s) < t.r && abs(z * t.c - x * t.s) < t.L) { f = t.fond; break; } }
+      return f * large(i, j);
     }
     function natureDe(i, j) {
       for (var f = 0, F; f < fenetres.length; f++) { F = fenetres[f]; if (F.tient(i >> 6, j >> 6)) return F.T[((j & F.masque) << F.dec) | (i & F.masque)]; }
@@ -2765,7 +2773,8 @@
       v.z = ((C[k] * (1 - gx) + C[k + 1] * gx) * (1 - gz) + (C[k + n4] * (1 - gx) + C[k + n4 + 1] * gx) * gz - 128) * 0.1;
       return v;
     };
-    S.creuser = creuser;
+    S.creuser = creuser; S.bourbiers = o.bourbiers || [];
+    S.vase = function (x, z) { var i = Math.round((x - X0) * 8), j = Math.round((z - Z0) * 8); return i < 0 || j < 0 || i >= nBlocs * 64 || j >= nBlocs * 64 || natureDe(i, j) !== N.boue ? 0 : vase(i, j); };
     /* un nouvel essai part d’un terrain sans ornières : à appeler avant S.fenetre.suivre, d’un coup, derrière le rideau */
     S.neuf = function () { var s, q; for (s = 0; s < oN; s++) { q = oCle[s]; oOu[q] = -1; oCle[s] = -1; oubliee(q % nBlocs, floor(q / nBlocs)); } if (oD) { oD.fill(0, 0, oN * BB); oC.fill(0, 0, oN * BB); } oN = 0; };
     S.profondeur = function (x, z) { return -deltaEn((x - X0) * 8, (z - Z0) * 8); };

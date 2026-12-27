@@ -216,7 +216,7 @@
   /* on commence planté au milieu de la vase, et rien n’en sort sans câble : ni les gaz, dans aucun mode, ni la marche arrière, ni le balancement */
   def('treuil', {
     carte: 'esteron', vehicule: 'sanglier', genre: 'ecole', ciel: 'humide', allure: 6, depart: [1882.8, 1171.1, 146],
-    sol: { bourbiers: [{ x: 1881.5, z: 1169.1, r: 2.6, L: 9.6, cap: 146 }] },
+    sol: { bourbiers: [{ x: 1881.5, z: 1169.1, r: 2.6, L: 9.6, cap: 146, fond: 0.6 }] },
     sansSecours: 3,
     ligne: [[1870, 1152], [1927, 1236]],
     objets: [{ genre: 'rampe', p: [1883.9, 1172.7], cap: 146, a: 2.6, b: 0.42, c: 2.2, nature: 6, dy: -0.38, noye: true }],      /* sous la vase, à la sortie, et l’on ne la voit pas : les deux côtés remontent ensemble */
@@ -300,7 +300,7 @@
    */
   def('bourbier', {
     carte: 'esteron', vehicule: 'tarasque', genre: 'franchir', ciel: 'pluie', mode: '4rm', allure: 5,
-    sol: { bourbiers: [{ x: 2064.8, z: 1821.6, r: 2.5, L: 5, cap: 33 }, { x: 2048.3, z: 1846.6, r: 2.5, L: 6, cap: 34 }, { x: 2028.3, z: 1875.3, r: 2.5, L: 7, cap: 37 }] },
+    sol: { bourbiers: [{ x: 2064.8, z: 1821.6, r: 2.5, L: 5, cap: 33, fond: 0.30 }, { x: 2048.3, z: 1846.6, r: 2.5, L: 6, cap: 34, fond: 0.36 }, { x: 2028.3, z: 1875.3, r: 2.5, L: 7, cap: 37, fond: 0.42 }] },
     ligne: [[2085, 1797.6], [1997.3, 1918.3]],
     objets: [
       { forme: 'bloc', s: 42.5, e: -3.4, cap: 25, a: 1.3, b: 0.95, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'bloc', s: 73, e: -3.5, cap: 200, a: 1.4, b: 0.9, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'bloc', s: 108.5, e: -3.4, cap: 110, a: 1.3, b: 1.0, c: 1.4, nature: 4, dy: -0.15 }
@@ -1062,7 +1062,7 @@
   function sol(id) {
     var li = id && typeof id === 'object' ? id.libre || id : null, D = li ? (li.jeu === 'balade' ? null : DEFS[li.parcours]) : DEFS[id];
     if (!D || !D.carte) return null;
-    var c = COINS[D.carte], q = D.sol || {}, f = function (l) { return (l || []).map(function (t) { return { x: t.x + c[0], z: t.z + c[1], r: t.r, L: t.L, cap: t.cap }; }); }, l = f(q.degage).concat(couloir(D, c));
+    var c = COINS[D.carte], q = D.sol || {}, f = function (l) { return (l || []).map(function (t) { return { x: t.x + c[0], z: t.z + c[1], r: t.r, L: t.L, cap: t.cap, fond: t.fond }; }); }, l = f(q.degage).concat(couloir(D, c));
     return l.length || q.bourbiers ? { degage: l, bourbiers: f(q.bourbiers) } : null;
   }
   /*
