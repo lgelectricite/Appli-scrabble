@@ -49,7 +49,7 @@ Relevés en relisant pour un vrai iPhone, puis en répétant la mise en ligne du
 - `sw.js`, `install` : interrompue, l’installation reprend où elle en était, avec ce qui est déjà rangé. Mesuré le 27 décembre 2026, demandes répétées toutes les dix secondes pendant une publication : GitHub vide son cache d’un coup, tous les fichiers changent
   dans la même seconde. Un fichier de la version d’avant rangé sous la neuve demanderait de tomber sur cette seconde-là, installation coupée juste après. Vérifier quand même le vrai site après chaque publication.
 - Premier téléchargement de l’avion arrêté en route : la voiture et Crampons partent sans réseau. Avec du réseau, ils prennent d’abord les photos que lui seul montre et qui manquent (1,1 Mo pour Crampons, 2,7 pour la voiture), pour que le ménage de la mise à jour suivante ne les lui retire pas ;
-  si le réseau ne répond pas, ils partent sans elles au bout de huit secondes.
+  si le réseau ne répond pas, ils partent sans elles au bout de huit secondes, et la version du décor que l’avion a en entier reste à côté de la neuve jusqu’à ce qu’elles viennent.
 
 ## 4. Idées, sans urgence
 Relevées par quatre relecteurs neufs ; rien n’est commencé.
