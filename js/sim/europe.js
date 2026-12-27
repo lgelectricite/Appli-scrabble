@@ -1068,7 +1068,7 @@
   }
   /* un fichier rangé qui ne se lit pas ne se jette que si le réseau peut le rendre : illisible une fois n’est pas perdu (la mémoire a pu manquer un instant), et sans Internet plus rien ne viendrait */
   function jetable(f, o) {
-    return ch()._repond(adresse('europe.json')).then(function (oui) {
+    return (ch()._repond ? ch()._repond(adresse('europe.json')) : Promise.resolve(!horsLigne())).then(function (oui) {
       var e;
       if (o.signal && o.signal.aborted) throw annule();
       if (oui) return;

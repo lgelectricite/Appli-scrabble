@@ -28,7 +28,7 @@ pose('caches', {
   open: function (nom) {
     var c = magasin[nom] = magasin[nom] || new Map();
     return Promise.resolve({
-      match: function (u) { var b = c.get(url(u)); return Promise.resolve(b ? new Response(b) : undefined); },
+      match: function (u) { var b = c.get(url(u)), rate = function () { return Promise.reject(new Error('lecture')); }; return Promise.resolve(!b ? undefined : b.mort ? { blob: rate, arrayBuffer: rate } : new Response(b)); },        // mort : la réponse est là, son contenu ne vient plus
       put: function (u, r) { if (plein) return Promise.reject(new Error('QuotaExceededError')); return r.blob().then(function (b) { c.set(url(u), b); }); },
       keys: function () { return Promise.resolve(Array.from(c.keys()).map(function (k) { return { url: k }; })); },
       delete: function (u) { return Promise.resolve(c.delete(url(u))); }
@@ -199,6 +199,13 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
     x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, '… et le second essai démarre, toujours sans réseau');
   }
   GG.sim.outils.lirePaquet = lirePaquet; pose('fetch', vraiReseau);
+  /* la réponse rangée est là, mais son contenu ne vient plus : un fichier abîmé comme un autre. Il se disait « téléchargement interrompu » à chaque essai, pour toujours, et l’avion comme la route ne s’ouvraient plus */
+  for (var mort of [['gggames-3d-1', /cote-azur\/relief\.bin/, 'décor commun'], [C.CACHE, /relief32\.bin/, 'route']]) {
+    neuf(); await C.jeu({ mission: CLES }); var rayon = magasin[mort[0]], clef = Array.from(rayon.keys()).filter(function (k) { return mort[1].test(k); })[0], entier = rayon.get(clef).size; rayon.set(clef, { mort: true });
+    charge.oublier(); C.oublier(); net.enLigne = false; e = await erreurDe(C.jeu({ mission: CLES })); var garde = rayon.get(clef).mort;
+    net.enLigne = true; for (n = 0, x = null; n < 2 && !(x && x.corniche); n++) { charge.oublier(); C.oublier(); x = await C.jeu({ mission: CLES }).catch(function (z) { return z; }); }
+    verifie(e && e.code === 'abime' && garde && x && x.corniche && rayon.get(clef).size === entier, 'un fichier gardé dont le contenu ne vient plus (' + mort[2] + ') : sans réseau il reste là, avec du réseau il est repris', (e && e.message) + ' / ' + n + ' essai(s), ' + (x && x.message || 'la route s’ouvre'));
+  }
   /* un réseau lent, lui, n’est pas coupé : la table du décor arrive après le délai (2,5 s), et un fichier du décor abîmé pour de bon est remplacé. Il restait là, et l’avion comme la route ne s’ouvraient plus */
   relance(); net.lent['data/cote-azur/monde.json'] = 2800; u = Array.from(magasin['gggames-3d-1'].keys()).filter(function (k) { return /relief\.bin/.test(k); })[0]; n = magasin['gggames-3d-1'].get(u).size;
   magasin['gggames-3d-1'].set(u, new Blob([new Uint8Array(n)])); e = await erreurDe(C.jeu({ mission: CLES })); charge.oublier(); C.oublier(); net.demandes = []; x = await C.jeu({ mission: CLES }).catch(function (z) { return z; });

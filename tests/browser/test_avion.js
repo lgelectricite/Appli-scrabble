@@ -193,7 +193,9 @@ async function menu(browser) {
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
   /* un verrou de veille à nous, qui répond avec un peu de retard, comme un vrai : combien de fois l’écran est tenu allumé */
-  await p.addInitScript(() => { window.__allume = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => new Promise(f => setTimeout(() => { let tenu = true; window.__allume++; f({ addEventListener() {}, release() { if (tenu) { tenu = false; window.__allume--; } return Promise.resolve(); } }); }, 60)) } }); });
+  await p.addInitScript(() => { const tenus = []; window.__allume = window.__demandes = 0; window.__refuse = false; window.__lache = () => tenus.splice(0).forEach(w => w.release());
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { window.__demandes++; return new Promise((f, non) => setTimeout(() => { if (window.__refuse) { non(new Error('refusé')); return; }
+      let tenu = true, dit = null; const w = { addEventListener(n, g) { dit = g; }, release() { if (tenu) { tenu = false; window.__allume--; if (dit) dit(); } return Promise.resolve(); } }; window.__allume++; tenus.push(w); f(w); }, 60)); } } }); });
   p.setDefaultTimeout(60000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
@@ -268,6 +270,11 @@ async function menu(browser) {
   /* derrière la fiche de fin, l’avion roule encore : le film, lui, s’arrête, sinon il oublie peu à peu le début du vol */
   const film = await p.evaluate(() => { const j = GG.sim.test.jeu(), F = j.film, note = F.noter, v = j.P.pas, avant = j.etat.panneau; let n = 0; F.noter = () => { n++; }; j.P.pas = () => j.P; const r = [null, { fermer() {} }].map(carte => { j.etat.panneau = carte; n = 0; j.pas(0.1, j.cmd.lire(0.1)); return n; }); F.noter = note; j.P.pas = v; j.etat.panneau = avant; return r; });
   check('… et le film du vol s’arrête dès qu’une carte s’ouvre', film.join() === '5,0', film.join(' puis ') + ' images notées');
+  /* le téléphone refuse de rester allumé (batterie faible) : on ne lui redemande pas à chaque doigt qui se lève ; un bouton, lui, redemande aussitôt */
+  const leve = q => p.evaluate(q => { document.getElementById('sim-plein').dispatchEvent(new Event(q)); return window.__demandes; }, q || 'pointerup'), eclaire = () => p.waitForFunction(() => window.__allume === 1, null, { timeout: 9000 }).then(() => true, () => false);
+  const tenait = await eclaire(); await p.evaluate(() => { window.__refuse = true; window.__lache(); }); const d0 = await p.evaluate(() => window.__demandes);
+  for (let i = 0; i < 6; i++) { await leve(); await attends(120); } const d1 = await p.evaluate(() => window.__demandes); await attends(3100); const d2 = await leve(); await attends(200); await p.evaluate(() => { window.__refuse = false; }); const d3 = await leve('click');
+  check('écran allumé refusé par le téléphone : une demande pour six doigts levés, une autre trois secondes après, et un bouton redemande aussitôt', tenait && d1 - d0 === 1 && d2 - d1 === 1 && d3 - d2 === 1 && await eclaire(), [tenait, d0, d1, d2, d3, await p.evaluate(() => window.__allume)]);
 
   const gaz = await milieu('.sim-gaz'), manche = await milieu('.sim-manche'), main = await milieu('.sim-gaz-main');
   await doigts('touchStart', [main]);
@@ -447,6 +454,12 @@ async function menu(browser) {
   await doigts('touchStart', [{ x: frise.x + frise.width * 0.25, y: frise.y + frise.height / 2 }]); await attends(60); await doigts('touchEnd', []);
   s = await etat();
   check('la frise mène où l’on veut', Math.abs(await p.evaluate(() => GG.sim.test.jeu().film.r.lecteur.part()) - 0.25) < 0.06, s.film);
+  /* les commandes du film se sont effacées, l’appli passe derrière, puis revient : un doigt sur l’image les ramène. Tout restait figé, sans rien à l’écran pour en sortir */
+  { const cache = async v => { await p.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, v); await attends(300); };
+    const calme = v => p.waitForFunction(v => { const f = document.querySelector('.av-film'); return !!f && f.classList.contains('calme') === v; }, v, { timeout: 30000 }).then(() => true, () => false);
+    await p.evaluate(() => { const l = GG.sim.test.jeu().film.r.lecteur; l.part(0.1); l.jouer(); }); const efface = await calme(true); await cache(true); await cache(false);
+    const fige = await p.evaluate(() => GG.sim.test.jeu().e.enPause); await p.touchscreen.tap(422, 150);
+    check('film aux commandes effacées, appli quittée puis rouverte : un doigt sur l’image les ramène', efface && fige && await calme(false) && !(await p.evaluate(() => GG.sim.test.jeu().e.enPause)), { efface, fige }); await montre(); }
   await touche('.av-film-x');
   await p.waitForSelector('.av-film', { state: 'detached' });
   check('« Quitter » ramène au bilan', await p.locator('.av-fin').isVisible());

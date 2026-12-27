@@ -179,7 +179,7 @@
         if (code === 'AbortError' || code === 'annule' || code === 20) { fin(RIEN); return; }
         if (code === 'reseau' || code === 'hors-ligne') { fin(RIEN); if (heure() >= reprise) reprise = heure() + Math.min(8000, 1000 * Math.pow(2, coupures++)); return; }      // pas de réseau : personne n’insiste
         N.essais++; N.reprise = heure() + Math.min(60000, 2000 * Math.pow(2, N.essais));
-        fin(code === 'absent' || (code === 'abime' || code === 'change') && N.essais > 2 ? REFUSEE : RIEN);
+        fin(code === 'absent' || !e.passe && (code === 'abime' || code === 'change') && N.essais > 2 ? REFUSEE : RIEN);      // e.passe : cela peut encore s’arranger
       });
     }
     function fermer(t) { if (t.photo && t.photo.close) t.photo.close(); t.photo = null; }

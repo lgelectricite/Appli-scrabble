@@ -244,7 +244,7 @@
     surOctets = surOctets || function () {};
     if (memoire.enCours[f.url]) return memoire.enCours[f.url];
     var p = ouvreCache().then(function (c) { return c ? c.match(f.url) : null; }).then(function (r) {
-      if (r) return r.blob();
+      if (r) return r.blob().catch(function () { return new Blob([]); });      /* son contenu ne vient plus : vide, donc abîmé, et traité comme tel */
       return insiste(f, signal, surOctets, douce).then(function (b) {
         return ranger(f.url, b).then(function () { return b; });
       });

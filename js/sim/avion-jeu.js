@@ -3503,7 +3503,7 @@
       var id = null, x = 0, y = 0;
       function lache(ev) { if (ev.pointerId === id) { id = null; K.tient = false; } }
       var x0 = 0, y0 = 0, t0 = 0;
-      ecoute(e.canvas, 'pointerdown', function (ev) { if (FI && FI.actif) { FI.montrer(); return; } if (id !== null || e.enPause) return; id = ev.pointerId; var q = e.point(ev); x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; K.tient = true; K.intro = min(K.intro, 0.3); try { e.canvas.setPointerCapture(id); } catch (z) { /* sans capture */ } });
+      ecoute(e.canvas, 'pointerdown', function (ev) { if (FI && FI.actif) { FI.montrer(e.enPause); if (e.enPause) e.pause(false); return; } if (id !== null || e.enPause) return; id = ev.pointerId; var q = e.point(ev); x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; K.tient = true; K.intro = min(K.intro, 0.3); try { e.canvas.setPointerCapture(id); } catch (z) { /* sans capture */ } });
       ecoute(e.canvas, 'pointermove', function (ev) { if (ev.pointerId !== id) return; var q = e.point(ev); K.tourner(-(q.x - x) * 0.0062, (q.y - y) * 0.0045); x = q.x; y = q.y; });
       ecoute(e.canvas, 'pointerup', function (ev) { if (ev.pointerId === id && abs(x - x0) < 9 && abs(y - y0) < 9 && ev.timeStamp - t0 < 450) BO.toucher(x, y); lache(ev); }); ecoute(e.canvas, 'pointercancel', lache);
     }

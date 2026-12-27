@@ -4184,6 +4184,8 @@
         // elle a continué sur un autre écran : on la reprend là où il en est
         var sv = partieAilleurs() ? lisSauvegarde() : null;
         if (sv && sv.type === 'reseau' && sv.code === onlineCode) reprendPartieEnLigne(sv);
+        // l'autre écran l'a menée au bout, ou l'a quittée : la rouvrir d'ici ramènerait tout le monde en arrière
+        else if (autrePage(onlineCode)) { quitToHome(); toast('Cette partie est finie.'); }
         else hostOnlineOuvre(onlineCode, onlineCle, true);
         return;
       }
@@ -4489,7 +4491,7 @@
         if (enJeu || gameStarted()) {
           setNetBanner(false);
           updateNetBanner();
-          hostPeers.forEach(function (p) { if (p.connected) sendInitTo(p); });
+          hostPeers.forEach(function (p) { if (p.connected) sendInitTo(p); else robotSiAbsent(p); }); // après un rechargement aussi : qui ne revient pas est remplacé
           sauvePartie();
           return;
         }

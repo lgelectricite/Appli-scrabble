@@ -370,7 +370,7 @@
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
     /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
-    var film = null, demande = false, repos = false;
+    var film = null, demande = false, repos = false, refus = -1e9;
     function veille() {
       if (!ouvert || document.hidden || e.enPause || repos) return;       /* une pause oubliée laisse le téléphone s'éteindre */
       if (iOS() && sansVerrou()) { veilleFilm(); return; }
@@ -382,7 +382,7 @@
           if (!ouvert || e.enPause || repos) { w.release(); return; }
           sommeil = w;
           w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
-        }).catch(function () { demande = false; });
+        }).catch(function () { demande = false; refus = Date.now(); });
       } catch (x) { demande = false; }
     }
     function veilleFilm() {
@@ -405,7 +405,7 @@
     /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton. repos(false) : le jeu repart sans que personne ait touché cet écran-ci */
     e.repos = function (oui) { repos = oui !== false; if (!repos) { veille(); return; } if (film) film.pause(); finVerrou(); };
     ecoute(el, 'click', function (ev) { if (repos && !(ev.target.closest && ev.target.closest('button'))) return; repos = false; veille(); });
-    ['pointerup', 'touchend'].forEach(function (n) { ecoute(el, n, veille); });      /* la scène et les leviers ne font pas de clic : le doigt qui se lève compte aussi */
+    ['pointerup', 'touchend'].forEach(function (n) { ecoute(el, n, function () { if (Date.now() - refus > 3000) veille(); }); });      /* la scène et les leviers ne font pas de clic : le doigt qui se lève compte aussi. Après un refus (batterie faible), pas à chaque doigt */
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
     var dVie = 0;
     function signeDeVie() { var n = Date.now(); if (n - dVie > 8000) { dVie = n; temoin(document.hidden); } }

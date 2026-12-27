@@ -355,7 +355,7 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
   .qd-affiche-bas > .qd-poids { margin-top: -10px; pointer-events: none; }   /* sur deux lignes, elle tient encore ; le doigt la traverse : « Voir la mission » garde ses 48 px */
   .qd-couleurs { max-width: none; margin-left: -9px; margin-right: -9px; } .qd-couleurs .on { box-shadow: inset 0 0 0 3px #cfdab5; } .qd-seg button { padding: 4px 0; font-size: 14px; }   /* six pastilles de 48 px dans 268 : elles prennent un peu sur les marges */
 }
-@media (orientation: landscape) and (max-height: 340px) {   /* un iPhone de 6,1 pouces en « affichage agrandi » : les cinq onglets tiennent sous l’en-tête */
+@media (orientation: landscape) and (max-height: 354px) {   /* un iPhone de 6,1 pouces en « affichage agrandi » : les cinq onglets tiennent sous l’en-tête */
   .a-nav .qd-vue > .qd-onglets { top: var(--q-tete); padding: 3px; margin-bottom: calc(-20px - env(safe-area-inset-bottom)); } .a-nav .qd-onglets button { min-height: 44px; padding-top: 0; padding-bottom: 0; }
 }
 @media (orientation: portrait) and (max-width: 340px) {   /* le plus étroit : le casque reste à droite du titre */
