@@ -215,7 +215,10 @@
     buts: [{ t: 'Rester sous 12\u00a0km/h dans les bosses', max: ['vmax', 12], des: 1, jusqu: 4 }, { t: 'Repartir sans reculer', max: ['reculs', 0], des: 3, jusqu: 4 }]
   });
 
-  /* on commence planté au milieu de la vase, et rien n’en sort sans câble : ni les gaz, dans aucun mode, ni la marche arrière, ni le balancement */
+  /*
+   * On commence planté au milieu de la vase, et rien n’en sort sans câble : ni la marche arrière, ni le balancement, ni les gaz. Sauf en « Réaliste », bloqué, le pouce tout en haut : elle s’en arrache en huit
+   * à dix secondes. On le dit, et la leçon continue : le câble n’a plus rien à montrer, et l’on ne renvoie pas dans la vase celui qui en est sorti.
+   */
   def('treuil', {
     carte: 'esteron', vehicule: 'sanglier', genre: 'ecole', ciel: 'humide', allure: 6, depart: [1882.8, 1171.1, 146],
     sol: { bourbiers: [{ x: 1881.5, z: 1169.1, r: 2.6, L: 9.6, cap: 146, fond: 0.6 }] },
@@ -224,9 +227,9 @@
     objets: [{ genre: 'rampe', p: [1883.9, 1172.7], cap: 146, a: 2.6, b: 0.42, c: 2.2, nature: 6, dy: -0.38, noye: true }],      /* sous la vase, à la sortie, et l’on ne la voit pas : les deux côtés remontent ensemble */
     etapes: [
       { t: 'Vous voilà planté. Essayez d’en sortir aux gaz', attend: function (M, v, j) { return !!v.treuil || essaye(M, v, j, 2.2); } },
-      { t: 'Touchez Treuil\u00a0: le câble va à l’arbre devant vous', attend: function (M, v) { return !!v.treuil; } },
-      { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', pts: [{ p: [1885, 1174.3], l: 4.4 }] },
-      { t: 'Au sec. Un toucher bref, et le câble se décroche', attend: function (M, v) { return !v.treuil; } },
+      { t: 'Touchez Treuil\u00a0: le câble va à l’arbre devant vous', attend: function (M, v) { M.n.force = !v.treuil && M.avance > 25 ? 1 : 0; return !!v.treuil || !!M.n.force; } },
+      { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', sinon: { t: 'Elle s’arrache sans le treuil\u00a0: gardez les gaz', si: function (M) { return M.n.force; } }, pts: [{ p: [1885, 1174.3], l: 4.4 }] },
+      { t: 'Au sec. Un toucher bref, et le câble se décroche', sinon: { t: 'Sorti en force\u00a0! Plus profond, il faudra le treuil', si: function (M) { return M.n.force; } }, attend: function (M, v, j, S, t) { return !v.treuil && !(M.n.force && t < 3); } },
       { t: 'La piste vous attend, jusqu’à la rivière', pts: [{ g: 'semis', pas: 38 }, { s: -2, l: 4 }] }
     ],
     buts: [{ t: 'Sortir sans gaz à fond', max: ['fond', 1.5], des: 2, jusqu: 4 }, { temps: true }]

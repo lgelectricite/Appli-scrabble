@@ -511,6 +511,9 @@ function lecons() {
     verifie(b > 8 && h < 2, 'arrêtée au fond, puis un filet de gaz : la courte monte, la longue reste là (' + a[1] + ')', f(b) + ' m contre ' + f(h));
   }); }); }); }); }); });
   AIDES.forEach(function (a) { l.push(function () { return autrement('treuil', '4rm', 'H', 16, null, a[0]).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 23.5, 'plantée dans la vase, en quatre roues : elle creuse (' + a[1] + ')', dit(B)); }); }); });
+  /* bloqué, le pouce tout en haut, sans aide : elle s'arrache de la vase, et la leçon doit continuer, sans réclamer un câble qui ne sert plus à rien */
+  ['L', 'H'].forEach(function (g) { l.push(function () { var dits = []; return O.jouer('treuil', { duree: 90, garde: true, aide: 'realiste', lourd: true, pilote: function (P) { P.geste = function (P) { if (P.M.n.force) return false; P.j.mode = 'bloque'; P.j.gamme = g; P.j.gaz = 1; P.j.freins = P.j.direction = 0; P.j.arriere = false; return true; }; } }).then(function (B) {
+    dits = B.messages.map(function (m) { return m[1]; }); verifie(B.etat === 'gagne' && !B.stats.treuil && !B.reprises && dits.some(function (t) { return /^Sorti en force/.test(t); }) && !dits.some(function (t) { return /^Tenez ce bouton|^Au sec/.test(t); }), 'bloqué et gaz à fond en réaliste, ' + (g === 'L' ? 'en courte' : 'en longue') + ' : elle s’en arrache, et la leçon continue', B.etat + ', ' + dits.join(' ; ')); }); }); });
   l.push(
     function () { return autrement('treuil', 'bloque', 'L', 16, function (P) { P.j.mode = 'bloque'; P.j.gamme = 'L'; P.j.gaz = 0.8; return true; }).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 23.5, 'tout bloqué, en courte : elle creuse encore', dit(B)); }); },
     function () { return O.jouer('treuil', {}).then(function (B) { verifie(B.etat === 'gagne' && B.etoiles.join('') === '111' && B.stats.treuil, 'au treuil, elle sort', f(B.temps, 0) + ' s'); }); },

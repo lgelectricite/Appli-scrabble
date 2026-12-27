@@ -33,8 +33,7 @@
     esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '10 à 410\u00a0m', depart: 'monges', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
     esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 730\u00a0m', depart: 'iscles', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
   };
-  /* id, nom, x et z en mètres depuis le coin nord-ouest, altitude : les mêmes que meta.departs (docs/JEU-QUAD.md, § 8.2 ; tests/test_quad.js compare).
-     D’ouest en est : les deux flèches de la page vont d’un côté ou de l’autre. */
+  /* id, nom, x et z (mètres depuis le coin nord-ouest), altitude : ceux de meta.departs (JEU-QUAD.md, § 8.2 ; l’essai compare), d’ouest en est, comme les deux flèches */
   var DEPARTS = {
     barnabe: [['pousseires', 'Pousseires', 324, 1931, 962], ['eynesi', 'L’Adrech d’Eynesi', 524, 621, 1024], ['lune', 'Vers le Serre de la Lune', 702, 1207, 1016], ['hameau', 'Saint-Barnabé', 1765, 1260, 967],
       ['martine', 'Chemin de Colle Martine', 1774, 573, 1140], ['ibaud', 'Clos Ibaud', 1806, 1972, 962], ['paoulo', 'Pra de Paoulo', 2317, 409, 1069], ['nougueiret', 'Nougueiret', 2433, 1153, 988]],
@@ -181,7 +180,7 @@
       CINQ, ZERO, 'Surveillez la roue arrière du côté serré\u00a0: c’est elle qui coupe au plus court. Si elle passe, tout passe.', { chrono: true, permis: GROS }),
     mission('trial', 'trial-5', 'Le chaos de Colle Martine', 'barnabe', 'tarasque', 18, 'beau', 'Colle Martine', 2043, 682, 4,
       'Des blocs à hauteur de genou, sur une pente qui ne pardonne pas l’élan. La dernière zone, et la plus belle.',
-      CINQ, ZERO, 'Tout bloqué, en courte, une pierre après l’autre. Ça coince\u00a0? Reculez d’un mètre et changez de ligne.', { chrono: true, permis: GROS })
+      CINQ, ZERO, 'En courte, une pierre après l’autre. Une roue se lève\u00a0? BLOC. Ça coince\u00a0? Reculez d’un mètre et changez de ligne.', { chrono: true, permis: GROS })
   ];
   MISSIONS.forEach(function (m, i) { m.n = i + 1; });
   /* les parcours à chrono, ouverts à tous dans l’onglet Chronos : les missions qui se jouent contre la montre */
@@ -263,8 +262,7 @@
     return r;
   }
 
-  /* SEANCE : le téléphone refuse d’écrire (plus de place, navigation privée). On retire d’abord les fantômes, les plus lourds ; sinon la progression
-     vit en mémoire jusqu’à la prochaine écriture réussie, et le menu prévient (voir refus). */
+  /* SEANCE : le téléphone refuse d’écrire. On retire d’abord les fantômes, les plus lourds ; sinon la progression vit en mémoire, et le menu prévient (voir refus) */
   var SEANCE = '';
   function lisProgres() {
     var d = null;
@@ -281,8 +279,7 @@
   function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
   function etoilesDuChapitre(p, id) { return MISSIONS.reduce(function (s, m) { return s + (m.chapitre === id ? etoilesDe(p, m.id) : 0); }, 0); }
 
-  /* Verrous doux : un chapitre s’ouvre avec les étoiles, ou dès qu’il reste moins de deux missions ouvertes à réussir (on n’est jamais coincé),
-     ou parce que le joueur a choisi de l’ouvrir quand même. */
+  /* Verrous doux : un chapitre s’ouvre avec les étoiles, ou s’il reste moins de deux missions ouvertes à réussir, ou parce que le joueur l’a voulu */
   function chapitresOuverts(p) {
     var t = totalEtoiles(p), aFaire = 0, o = {};
     CHAPITRES.forEach(function (c) {
@@ -448,9 +445,8 @@
   /* ================================================================
    * 4. Les dessins : cartes en papier découpé, horizons, machines
    * ================================================================ */
-  /* Les cartes : 1 unité = 4 m, un carré de 640, nord en haut. Courbes de niveau, pistes, routes et rivière tirées du relief laser et de la BD TOPO de l’IGN
-     (Licence Ouverte 2.0), puis simplifiées. « niveaux » va du plus bas au plus haut : chaque couche se pose sur la précédente et lui fait de l’ombre.
-     Écrites serrées, un caractère par nombre : des tracés séparés par une espace, le premier point, puis les pas ; courbe() les relit. */
+  /* Les cartes : 1 unité = 4 m, un carré de 640, nord en haut, d’après le relief laser et la BD TOPO de l’IGN (Licence Ouverte 2.0). « niveaux » : du plus bas au plus haut, chacun
+     fait de l’ombre au précédent. Un caractère par nombre : des tracés séparés par une espace, le premier point, puis les pas ; courbe() les relit. */
   var PLANS = {
     barnabe: {
       fond: '#5d6a51', teintes: ['#687659', '#758262', '#838d6b', '#929875', '#a3a480', '#b3b08c', '#c3bc9a', '#d1c8ab', '#ddd5bd', '#e8e2cf', '#f1ede0', '#f9f7f0'],
@@ -589,7 +585,7 @@
     var dx = x1 - x0, dy = y1 - y0, d = Math.min(a + b - 0.5, Math.sqrt(dx * dx + dy * dy)), k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k));
     return [x0 + dx / d * k - dy / d * h * s, y0 + dy / d * k + dx / d * h * s];
   }
-  /* la tête : casque, visière, écran. La coque prend la teinte --qd-casque quand la page en donne une (« Chacun son tour »), sinon elle est crème */
+  /* la tête : casque, visière, écran. --qd-casque : la teinte du casque (« Chacun son tour »), sinon crème */
   function tete(t) {
     var s = plein('M' + (t[0] - 14) + ' ' + (t[1] - 5) + 'C' + (t[0] - 18) + ' ' + (t[1] + 9) + ' ' + (t[0] - 9) + ' ' + (t[1] + 17) + ' ' + (t[0] + 1) + ' ' + (t[1] + 16) + 'C' + (t[0] + 10) + ' ' + (t[1] + 15) + ' ' + (t[0] + 14) + ' ' + (t[1] + 8) + ' ' + (t[0] + 13) + ' ' + t[1] + 'L' + (t[0] + 19) + ' ' + (t[1] - 6) + 'L' + (t[0] + 15) + ' ' + (t[1] - 14) + 'L' + (t[0] + 4) + ' ' + (t[1] - 14) + 'Q' + (t[0] - 8) + ' ' + (t[1] - 15) + ' ' + (t[0] - 14) + ' ' + (t[1] - 5) + 'z', 'var(--qd-casque,#efe8d8)');
     s += plein('M' + (t[0] + 3) + ' ' + (t[1] + 6) + 'L' + (t[0] + 13) + ' ' + (t[1] + 5) + 'L' + (t[0] + 13.5) + ' ' + (t[1] - 5) + 'L' + (t[0] + 5) + ' ' + (t[1] - 5) + 'Q' + (t[0] + 1) + ' ' + t[1] + ' ' + (t[0] + 3) + ' ' + (t[1] + 6) + 'z', '#23282b') + plein('M' + (t[0] + 5) + ' ' + (t[1] + 4) + 'L' + (t[0] + 12) + ' ' + (t[1] + 3.5) + 'L' + (t[0] + 11) + ' ' + t[1] + 'L' + (t[0] + 5) + ' ' + (t[1] + 0.5) + 'z', '#f1a35f', 'opacity=".85"');
@@ -1035,7 +1031,7 @@
     return '<div class="qd-decor" style="background:' + ciel(o.heure, o.meteo) + (o.casque ? ';--qd-casque:' + o.casque : '') + '"><svg class="qd-lointain" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + astre(o.heure, o.meteo) + lointains(o.carte, o.heure, o.meteo, 455) + '</svg>' +
       scene({ carte: o.carte, heure: o.heure, meteo: o.meteo, vehicule: o.vehicule, couleur: teinteDe(o.vehicule), cadre: o.vehicule === 'tarasque' ? [-190, -150, 380, 400] : [-150, -120, 300, 330] }) + (o.meteo && o.meteo.pluie > 0.25 ? '<i class="qd-pluie"></i>' : o.meteo && o.meteo.visibilite < 5000 ? '<i class="qd-brume"></i>' : '') + '</div>';
   }
-  /* un casque par joueur, toujours de la même couleur : on se retrouve d’un coup d’œil, de la liste des prénoms au podium. Le prénom est toujours à côté */
+  /* un casque par joueur, de la même couleur de la liste des prénoms au podium ; le prénom est toujours à côté */
   var CASQUES = ['#ea7a3f', '#8fae66', '#4f9ab1', '#e8bc52', '#c65341', '#9f95c9'];
   function casque(i) { return '<svg class="qd-casque" viewBox="-20 -19 44 36" style="--qd-casque:' + CASQUES[i % CASQUES.length] + '" aria-hidden="true"><g transform="scale(1 -1)">' + tete([0, 0]) + '</g></svg>'; }
   function leTerrain(c) { return (c === 'barnabe' ? '' : 'l’') + CARTES[c].court; }
@@ -1053,7 +1049,7 @@
   /* un téléphone qui garde les terrains ne les télécharge qu’une fois. Plein, il ne le promet nulle part */
   function uneFois() { return sansPlace() ? '' : ', une seule fois'; }
   function ensuite() { return sansPlace() ? 'Ce téléphone ne peut pas garder les terrains.' : 'Ensuite, tout marche sans Internet pour cette sortie.'; }
-  /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs. Sans aucun passage, il n’y a rien à reprendre, ni à perdre */
+  /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs */
   function enCours() { var m = V.prog.tour.manche; return m && m.res.length ? m : null; }
   /* Une mission coupée net (le téléphone a fermé la page) : à chaque porte, le jeu range où l’on en est (js/sim/quad-jeu.js), et l’efface à la fin. Une heure durant, l’affiche propose d’y revenir */
   function coupee() {
@@ -1340,7 +1336,7 @@
   function blocStock() { return fin('stock') || (D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>'); }
 
   /* ---------- le téléchargement : la carte se dessine à mesure que le terrain arrive ---------- */
-  /* Une seule mise en page pour tous les moments : la carte prend la hauteur libre, le texte est dessous, et la touche reste au même endroit, sous le pouce. */
+  /* Une seule mise en page : la carte prend la hauteur libre, le texte dessous, la touche toujours au même endroit, sous le pouce */
   function vuePrep() {
     var c = V.cible, k = CARTES[c.carte], n = PLANS[c.carte].niveaux.length, w = D.manque, i = c.ici || [1280, 1280], v = cadreSur(i[0], i[1], 470, 470), px = (i[0] / 4 - v[0]) / 470, pz = (i[1] / 4 - v[1]) / 470;
     var machine = !w.base && !w.communs.manquants && !(w.cartes[c.carte] || {}).manquants, h, t, p, plus = '', lente = GG.sim.charge.connexionLente(), poids = '<b>' + mo(w.manquants) + '</b> à télécharger' + uneFois() + '. ', b;
@@ -1692,7 +1688,7 @@
     if (D.lance) return;
     D.lance = true;
     arreteTout();
-    try { var f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); document.body.removeChild(f); } catch (x) { /* un prénom tapé puis un téléphone que l’on penche : l’iPhone proposerait « Annuler la saisie » en pleine descente ; ce cadre vide le lui fait oublier */ }
+    try { var f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); document.body.removeChild(f); } catch (x) { /* un prénom tapé, puis le téléphone penché : l’iPhone proposerait « Annuler la saisie » ; ce cadre vide le lui fait oublier */ }
     var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, s = stop && stop.signal, e = null, fini = false, d = demande(c);
     function echec(txt) { // sans texte : le joueur a renoncé, le menu revient sans un mot
       if (fini) return;                                        // déjà rendu : ce qui répond en retard ne touche pas au départ suivant

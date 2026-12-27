@@ -40,7 +40,7 @@ window.J = (function () {
       if (o.route && J.C) { const q = J.C.agir(v, j, 1 / f, o.lim ? o.lim / 3.6 : 99); GG.sim.quadMissions.tenir(v, j); if (o.dir !== undefined) j.direction = Math.max(-1, Math.min(1, j.direction + val(o.dir, t, 0))); if (o.gaz !== undefined) j.gaz = Math.max(0, val(o.gaz, t, j.gaz)); }
       if (o.bois) { if (!(J.tb > 0)) { J.tb = 0.15; J.capB = J.bois(v, o.bois); } J.tb -= 1 / f; const e = ((J.capB - v.cap + 540) % 360) - 180; j.direction = Math.max(-1, Math.min(1, e / 22)); }
       if (o.vers) { const e = ((Math.atan2(S.x0 + o.vers[0] - v.x, v.z - S.z0 - o.vers[1]) * 180 / Math.PI - v.cap + 540) % 360) - 180; j.direction = Math.max(-1, Math.min(1, e / 26)); }
-      P.avance(1 / f, o.ms || 40); P.dessiner(1 / f); J.temps += 1 / f; HEURE(DEPART + J.temps);
+      P.avance(1 / f, o.ms || 40); P.dessiner(1 / f); J.temps += 1 / f; HEURE(DEPART + J.temps); if (i % 6 === 5) P.H.image(6 / f);
       if (o.trace) { const w = v.roues; J.trace.push([J.temps, c.position.x - S.x0, c.position.y, c.position.z - S.z0, c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w, c.fov, v.x - S.x0, v.y, v.z - S.z0, v.cap, v.tangage, v.roulis, v.vitesse, S.hauteur(c.position.x, c.position.z, c.position.y), U.uFenR.value.w, ['poursuite', 'franchir', 'pilote', 'couche', 'film'].indexOf(P.K.vue), v.auSol, c.near, v.retourne || 0].concat(J.projete())); }
       if (i % 30 === 29) await dors(0);
     }

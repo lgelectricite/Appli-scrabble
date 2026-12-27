@@ -701,7 +701,7 @@ if (require.main === module) {
     T.slice(0, 2).forEach((t, i) => t.tourner((dt) => {
       const x = i ? o.b : o.a, u = T[1 - i], s = (temps - t1) / 1000, m = t.max; t.w = t.E.lire(u.E.moi, t.w);
       if (s >= 0 && !t.parti) { t.parti = true; if (x.vitesse) QP.replacer(t.v, { x: x.x, z: x.z, cap: x.cap, vitesse: x.vitesse }); }
-      const j = s < 0 ? ordres({ freins: 1 }) : (i ? o.ob : o.oa)(t.v, s, t, u); t.E.toucher(t.v); if (!o.pose && s > -0.4) QP.pas(t.v, j, dt); t.E.envoyer(t.v); t.trace.noter(t.E.heure(), t.v);
+      const j = s < 0 ? ordres({ freins: 1 }) : (i ? o.ob : o.oa)(t.v, s, t, u); t.E.toucher(t.v, !!x.mur); if (!o.pose && s > -0.4) QP.pas(t.v, j, dt); t.E.envoyer(t.v); t.trace.noter(t.E.heure(), t.v);
       if (s >= 0) { m.v = Math.max(m.v, allure(t.v)); m.roulis = Math.max(m.roulis, Math.abs(t.v.roulis)); m.tangage = Math.max(m.tangage, Math.abs(t.v.tangage)); m.couche = Math.max(m.couche, t.v.retourne); m.ejecte = m.ejecte || t.v.pilote.ejecte; if (o.chaque) o.chaque(i, t, u, s, dt); }
     }));
   }
@@ -798,11 +798,11 @@ if (require.main === module) {
       o.chaque = (i, t, u, s) => { if (s < 1) return; m.la = Math.min(m.la, t.w.present); m.jeu = Math.min(m.jeu, jeu(t.v, u.v)); m.reste[i] = Math.min(m.reste[i], allure(t.v)); };
       await sortie(equipage(o), null, async (T) => { await duo(o, T); check('de face, 2 × ' + f1(3.6 * vit) + ' km/h, réseau à ' + latence + ' ± ' + gigue + ' ms : on se heurte tous les deux, personne ne s’efface', m.la === 1 && m.jeu > -0.9 && pire(m.reste) < 0.5 * vit, 'présent à ' + f2(m.la) + ' au moins ; ' + f1(100 * Math.max(0, -m.jeu)) + ' cm l’un dans l’autre ; il reste ' + f1(3.6 * m.reste[0]) + ' et ' + f1(3.6 * m.reste[1]) + ' km/h'); });
     }
-    /* un ami en pause, au frein de parc : un mur, tout comme s’il tenait son frein. J’arrive sur lui au petit trot, et je garde les gaz */
-    for (const [va, vb, cap, vit] of [['grillon', 'sanglier', 90, 1.7], ['tarasque', 'sanglier', 60, 1.7], ['sanglier', 'tarasque', 90, 2.4]]) {
-      const m = { dedans: 0, la: 0 }, o = { a: { id: va, x: 0, z: 7, vitesse: vit }, b: { id: vb, x: 0, z: 0, cap }, oa: roule(vit), ob: () => ordres({ parking: true }), duree: 5.5, sol: plat, reseau: { latence: 90, gigue: 30 } };
-      o.chaque = (i, t, u) => { if (i) return; m.dedans = Math.max(m.dedans, -jeu(t.v, u.v)); const j = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0]; if (j.C && j.C.touche) m.la++; };
-      await sortie(equipage(o), null, async (T) => { await duo(o, T); check('un ami en pause est un mur : j’arrive sur lui à ' + f1(3.6 * vit) + ' km/h (' + va + ', ' + vb + '), et je garde les gaz', m.la > 0 && m.dedans < 0.35, 'j’entre dans sa machine de ' + f1(100 * m.dedans) + ' cm au plus ; elle recule de ' + f1(100 * Math.hypot(T[1].v.x, T[1].v.z)) + ' cm'); });
+    /* un ami en pause (« mur ») : ni les gaz tenus, ni un choc, ni la plus lourde ne le déplacent. J’arrive sur lui au petit trot en gardant les gaz, puis lancé, gaz à fond, en quatre roues motrices */
+    for (const [va, vb, cap, z] of [['grillon', 'sanglier', 90, 7], ['tarasque', 'sanglier', 60, 7], ['sanglier', 'tarasque', 90, 7], ['tarasque', 'grillon', 0, 12], ['sanglier', 'sanglier', 90, 12]]) {
+      const fond = z > 7, m = { dedans: 0, la: 0, vit: 0 }, o = { a: { id: va, x: 0, z, vitesse: 1.7 }, b: { id: vb, x: 0, z: 0, cap, mur: true }, oa: fond ? () => ordres({ gaz: 1, mode: '4rm' }) : roule(1.7), ob: () => ordres({ parking: true }), duree: 5.5, sol: plat, reseau: { latence: 90, gigue: 30 } };
+      o.chaque = (i, t, u) => { if (i) return; m.dedans = Math.max(m.dedans, -jeu(t.v, u.v)); const j = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0]; if (j.C && j.C.touche) m.la++; else if (!m.la) m.vit = allure(t.v); };
+      await sortie(equipage(o), null, async (T) => { await duo(o, T); const d = Math.hypot(T[1].v.x, T[1].v.z); check('un ami en pause est un mur : j’arrive sur lui à ' + f1(3.6 * m.vit) + ' km/h (' + va + ', ' + vb + '), et je garde les gaz' + (fond ? ' à fond' : ''), m.la > 0 && m.dedans < 0.25 && d < 0.02 && !T[0].max.ejecte && T[0].max.couche === 0, 'j’entre dans sa machine de ' + f1(100 * m.dedans) + ' cm au plus ; elle recule de ' + f1(100 * d) + ' cm'); });
     }
     /* à l’arrêt, flanc contre flanc, sans frein ni frein de parc, sur un réseau lent : rien ne bouge */
     const o = { a: { id: 'sanglier', x: 0, z: 0 }, b: { id: 'grillon', x: 1.05, z: 0.1 }, oa: rien, ob: frein, duree: 6, sol: plat, reseau: { latence: 80, gigue: 40 } }, p = [[], []]; o.chaque = (i, t, u, s) => { if (s > 3.5) p[i].push([t.v.x, t.v.z, t.w.x, t.w.z, allure(t.v)]); };

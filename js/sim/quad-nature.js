@@ -1627,7 +1627,8 @@
       var k, s, n = Math.min(nSales, 24), x, y; if (!nSales) return;
       renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(tTr).__webglTexture);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 256);
-      for (k = 0; k < n; k++) { s = trListe[--nSales]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RG, gl.UNSIGNED_BYTE, tr8, (y * 256 + x) * 2); }
+      for (k = 0; k < n; k++) { s = trListe[k]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RG, gl.UNSIGNED_BYTE, tr8, (y * 256 + x) * 2); }
+      trListe.copyWithin(0, n, nSales); nSales -= n;                                                   // les plus anciens d’abord : à six dans un mouchoir, ce sont ceux de sous mes roues
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); renderer.state.unbindTexture();
     }
 

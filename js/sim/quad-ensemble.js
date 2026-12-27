@@ -14,7 +14,7 @@
  *   3D   E.terrain(S | null) : notre sol, où posent les roues des autres   E.heure()  E.revenir()   E.regarder(id | null) : celui que suit notre caméra ; il se pose sur notre sol, si loin que soit notre machine
  *             E.suivant(plusTard) : mon tour est fini ; l’hôte peut aussi passer celui d’un autre. plusTard : il n’a pas commencé, il repassera en dernier, une fois, s’il reste quelqu’un pour rouler avant lui (sinon il abandonne)
  *             E.place(portes, sortie) → vrai : ma machine est posée ; le parcours compte tant de portes ; sortie : le E.sortie du lancement (faux : l’hôte en a ouvert une autre depuis)
- *             à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v) · quadPhysique.pas(v, …) · E.envoyer(v)   en pause, ou sous un fondu, sans pas(), et E.envoyer(v, true) : ma machine s’arrête chez les autres (E.lire seul : au bout de deux secondes)
+ *             à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v, mur : retenue, elle ne se laisse pas pousser) · quadPhysique.pas(v, …) · E.envoyer(v)   en pause, ou sous un fondu, sans pas(), et E.envoyer(v, true) : ma machine s’arrête chez les autres (E.lire seul : au bout de deux secondes)
  *             E.pause() : ma page se cache ; ma machine s’arrête chez les autres, tout de suite
  *             E.toucher remplace quadPhysique.toucher entre ma machine et celles des autres téléphones : jamais les deux
  *             E.dire('geste' | 'klaxon', donnees)  E.dire('porte', {portes, temps})  E.dire('arrivee', {temps, penalites})   temps en secondes ; à l’arrivée, pénalités comprises
@@ -123,7 +123,7 @@
 
   /* à plat dans un tableau : instant (ms, heure commune), origine, attitude, vitesse de l’origine, rotation (caisse), puis ce qui se fond d’un état à l’autre, puis ce qui bascule */
   var T = 0, X = 1, Y = 2, Z = 3, QX = 4, QY = 5, QZ = 6, QW = 7, VX = 8, VY = 9, VZ = 10, WX = 11, WY = 12, WZ = 13, BRA = 14, COU = 15, GLI = 19, TOU = 23, GAZ = 24, AVA = 25, COT = 26, DEB = 27, APP = 28, FRE = 29, RAC = 30, ENF = 31,
-    F1 = 35, F2 = 36, RAP = 37, PIED = 38, TRS = 39, TRT = 40, TRQ = 41, TRL = 42, TRF = 43, TRX = 44, TRY = 45, TRZ = 46, AX = 47, AZ = 48, CTC = 49, PLA = 50, NB = 51;
+    F1 = 35, F2 = 36, RAP = 37, PIED = 38, TRS = 39, TRT = 40, TRQ = 41, TRL = 42, TRF = 43, TRX = 44, TRY = 45, TRZ = 46, AX = 47, AZ = 48, CTC = 49, PLA = 50, MUR = 51, NB = 52;
   var FEUX = 1, KLAXON = 2, COUCHE = 4, MARCHE = 8, POSE = 16, TREUIL = 32, SAUT = 192;  /* F1 ; POSE : immobile ; SAUT : change quand le véhicule est reposé ailleurs */
   var EJECTE = 64, VOL = 128;  /* F2, après un bit par roue qui touche et deux pour la transmission */
   var BLOQUEE = -99;  /* glissement d’une roue qui ne tourne pas du tout */
@@ -199,7 +199,7 @@
     mettre8(B, 43, A[AVA] * 100); mettre8(B, 44, A[COT] * 100); B[45] = borne(round(A[DEB] * 255), 0, 255); mettre8(B, 46, A[APP] * 400);
     B[47] = borne(round(A[FRE] * 15), 0, 15) | borne(round(A[RAC] * 7), 0, 7) << 4 | (A[PIED] ? 128 : 0);
     for (i = 0; i < 2; i++) B[48 + i] = borne(round(A[ENF + 2 * i] * 50), 0, 15) | borne(round(A[ENF + 2 * i + 1] * 50), 0, 15) << 4;
-    mettre8(B, 50, A[AX] * 10); mettre8(B, 51, A[AZ] * 10); B[52] = A[CTC] | A[PLA] << 5;
+    mettre8(B, 50, A[AX] * 10); mettre8(B, 51, A[AZ] * 10); B[52] = A[CTC] | A[PLA] << 5 | (A[MUR] ? 128 : 0);
     if (!(A[F1] & TREUIL)) return COURT;
     B[53] = A[TRS] + 1 | A[TRT] << 2 | A[TRQ] << 3; i = borne(round(A[TRL] * 1024), 0, 65535); B[54] = i & 255; B[55] = i >> 8; B[56] = borne(round(A[TRF] / 100), 0, 255);
     for (i = 0; i < 3; i++) mettre16(B, 57 + 2 * i, A[TRX + i] * 512);
@@ -221,7 +221,7 @@
     for (i = 0; i < 4; i++) { A[COU + i] = prendre8(B, 33 + i) / 400; k = prendre8(B, 37 + i); A[GLI + i] = k === -127 ? BLOQUEE : (k < 0 ? -1 : 1) * k * k / 529.2; A[ENF + i] = (B[48 + (i >> 1)] >> 4 * (i & 1) & 15) / 50; }
     A[TOU] = B[41] * 40; A[RAP] = min(9, B[42] & 15); A[GAZ] = (B[42] >> 4) / 15; A[AVA] = prendre8(B, 43) / 100; A[COT] = prendre8(B, 44) / 100; A[DEB] = B[45] / 255; A[APP] = prendre8(B, 46) / 400;
     A[FRE] = (B[47] & 15) / 15; A[RAC] = (B[47] >> 4 & 7) / 7; A[PIED] = B[47] >> 7;
-    A[AX] = prendre8(B, 50) / 10; A[AZ] = prendre8(B, 51) / 10; A[CTC] = B[52] & 31; A[PLA] = B[52] >> 5 & 3;
+    A[AX] = prendre8(B, 50) / 10; A[AZ] = prendre8(B, 51) / 10; A[CTC] = B[52] & 31; A[PLA] = B[52] >> 5 & 3; A[MUR] = B[52] >> 7;
     if (n === LONG) { A[TRS] = borne((B[53] & 3) - 1, -1, 1); A[TRT] = B[53] >> 2 & 1; A[TRQ] = B[53] >> 3 & 7; A[TRL] = (B[54] | B[55] << 8) / 1024; A[TRF] = B[56] * 100; for (i = 0; i < 3; i++) A[TRX + i] = prendre16(B, 57 + 2 * i) / 512; }
     else for (i = TRS; i <= TRZ; i++) A[i] = 0;
     return true;
@@ -621,7 +621,7 @@
     var J = [], jetons = Object.create(null), cle = sv.cle || R.tirerCle(), jeton = sv.jeton || secret(o.jeton) || R.tirerCle(), page = R.tirerCle(), suivantJ = sv.suivantJ || 1;  /* J : les joueurs, dans l’ordre d’arrivée ; J[i].p est ce que voit le reste de l’appli */
     var version = sv.version || 0, sale = false, vieux = false, dernierDit = 0, tPublie = -1e9, premier = 0, ordre = [], portesSur = sv.sur || 0, attendus = false, tTour = 0, roule = null;  /* le cliché ; la grille ; la zone */
     var fiche = { m: sv.m || 0, n: '', v: 'sanglier', c: '#d8662c', p: 0, k: 0, d: 0, o: sv.o || 0, g: 0, t: 0, s: 0, a: null, f: 0 }, lue = 0, tFiche = 0, ficheNeuve = false;  /* ma fiche, telle que l’hôte la lira */
-    var env = { A: f64(NB), D: f64(NB), O: f64(13), B: new Uint8Array(64), n: 0, h: 0, x: 0, y: 0, z: 0, q: f64(4), saut: floor(Math.random() * 4) << 6, tCalme: 0, loin: false, a: '', par: '', pend: 0, dl: 0, K: null, id: '', images: 0, images0: -1, vides: 0, pause: false, fige: 0, gel: false, jx: 0, jz: 0, iy: 0, dx: 0, dz: 0, sx: 0, colle: -1e9, ctc: 7, gaz: 0 }, REC = f64(NB), OCT = new Uint8Array(64);
+    var env = { A: f64(NB), D: f64(NB), O: f64(13), B: new Uint8Array(64), n: 0, h: 0, x: 0, y: 0, z: 0, q: f64(4), saut: floor(Math.random() * 4) << 6, tCalme: 0, loin: false, a: '', par: '', pend: 0, dl: 0, K: null, id: '', images: 0, images0: -1, vides: 0, pause: false, fige: 0, gel: false, jx: 0, jz: 0, iy: 0, dx: 0, dz: 0, sx: 0, colle: -1e9, ctc: 7, gaz: 0, mur: false }, REC = f64(NB), OCT = new Uint8Array(64);
     var enAttente = [], tDiffuse = 0, fenetre = f64(256), nFen = 0, ditN = 1, tDits = f64(8), nDits = 0, compteur = { messages: 0, octets: 0, etats: 0 };
     var minuteurs = { bat: 0, cliche: 0, etats: 0, feu: 0, ping: 0, fiche: 0 }, tHello = 0, nHello = 0, tAppels = 0, tQuoi = 0, entendu = 0, tReveil = -1e9, tait = '', dort = false, tBat = 0, tCoupe = -1e9;
 
@@ -935,11 +935,11 @@
       env.pause = !!pause;
       if (env.id !== v.id) { env.id = v.id; env.K = null; }
       K = v._s && v._s.K || env.K || (env.K = cotes(v.id));
-      verite(v, h, K, A); elan(v, env.gaz); A[AX] = EL[0]; A[AZ] = EL[1]; A[CTC] = h - env.colle < 300 ? env.ctc : 7; A[F1] |= env.saut; if (pause && abs(A[VX]) + abs(A[VZ]) > 1) A[PLA] = 2; else if (env.gel && !A[PLA]) A[PLA] = 3;  /* arrêtée net, en roulant : personne ne doit s’y écraser (present) ; ou je sors d’un gel */
+      verite(v, h, K, A); elan(v, env.gaz); A[AX] = EL[0]; A[AZ] = EL[1]; A[CTC] = h - env.colle < 300 ? env.ctc : 7; A[MUR] = env.mur ? 1 : 0; A[F1] |= env.saut; if (pause && abs(A[VX]) + abs(A[VZ]) > 1) A[PLA] = 2; else if (env.gel && !A[PLA]) A[PLA] = 3;  /* arrêtée net, en roulant : personne ne doit s’y écraser (present) ; ou je sors d’un gel */
       A[TRQ] = v.treuil ? (n = env.a ? joueur(env.a) : null) ? n.p.casque : 7 : 0;
       calme = pause || env.tCalme > 0.25;
       if (env.n && d < BAT && !seul) {
-        autre = A[CTC] !== 7 && !calme || A[CTC] !== D[CTC] || A[CTC] !== 7 && abs(A[AX] - D[AX]) + abs(A[AZ] - D[AZ]) > 0.8 || (A[F1] ^ D[F1]) & ~POSE || (A[F2] ^ D[F2]) & ~(15 | VOL) || A[TRQ] !== D[TRQ] || A[PLA] !== D[PLA];
+        autre = A[CTC] !== 7 && !calme || A[CTC] !== D[CTC] || A[CTC] !== 7 && abs(A[AX] - D[AX]) + abs(A[AZ] - D[AZ]) > 0.8 || (A[F1] ^ D[F1]) & ~POSE || (A[F2] ^ D[F2]) & ~(15 | VOL) || A[TRQ] !== D[TRQ] || A[PLA] !== D[PLA] || A[MUR] !== D[MUR];
         if (!autre && d >= 250) autre = abs(A[BRA] - D[BRA]) > 0.1 || abs(A[TOU] - D[TOU]) > 900 || abs(A[COT] - D[COT]) + abs(A[AVA] - D[AVA]) > 0.4 || abs(A[DEB] - D[DEB]) > 0.5 || (A[FRE] > 0.05) !== (D[FRE] > 0.05) || v.treuil && (A[TRS] !== D[TRS] || abs(A[TRL] - D[TRL] - env.dl * d / 1000) > 0.03);
         if (!autre) {
           if (D[F1] & POSE) for (i = 0; i < 3; i++) O[i] = D[X + i], O[6 + i] = D[QX + i], O[9] = D[QW]; else prolonge(D, d / 1000, O);
@@ -1056,12 +1056,13 @@
      * - l’attelage : on se pousse. Chacun annonce ce qui le pousse, lui, sans compter l’autre (elan) : les deux téléphones en tirent la même accélération de l’ensemble, et la force qu’il faut à chacun
      *   pour la suivre. Ce qui reste d’erreur est rattrapé, en douceur, par un seul : celui qui est poussé suit celui qui mène. Rien ne peut donc osciller.
      * Une machine freinée à l’arrêt, ou au frein de parc, ne sent qu’un vrai choc, ou une poussée capable de la faire glisser ; elle le dit (CTC), et l’autre bute contre elle comme contre un rocher.
+     * mur : en pause, ou retenue, une fois arrêtée, rien ne la pousse ni ne la bouscule ; elle l’annonce d’avance (MUR). On ne l’emmène pas à l’eau pendant que son joueur a le dos tourné.
      */
-    function toucher(v) {
+    function toucher(v, mur) {
       var QP = GG.sim.quadPhysique, S = v && v._s, h, K = S && S.K, n = 0, i, k, j, C, w, s, x, z, dt, a, d, m = moi(), lui, tiens = false, A, e, f, tel, mene, pres = 0.3, pas1, fx = 0, fz = 0, my = 0, M, t, p, u;
       if (!QP || !K || !m) return 0;
       if (env.sx && S.jx === env.sx) { S.jx -= env.jx; S.jz -= env.jz; S.iy -= env.iy; S.dax -= env.dx; S.daz -= env.dz; } env.sx = 0;  /* pas() n’a pas suivi mon dernier appel (partie en pause) : ces poussées remplacent les autres, sans s’y ajouter */
-      h = heure(); d = age(v, h); elan(v, env.gaz); pas1 = env.h ? borne((h - env.h) / 1000, 0.004, 0.05) : 0.016; env.gaz = 0;
+      h = heure(); d = age(v, h); elan(v, env.gaz); env.mur = !!mur && v.v.x * v.v.x + v.v.z * v.v.z < 0.09; pas1 = env.h ? borne((h - env.h) / 1000, 0.004, 0.05) : 0.016; env.gaz = 0;
       if (env.a && !env.pend && !v.treuil) env.a = '';  /* lâché par la partie, ou cassé */
       for (i = 0; i < J.length; i++) {
         j = J[i]; if (j === m) continue;
@@ -1085,15 +1086,15 @@
         approche(v, K, w, j.K); x = C.nx = AP[1]; z = C.nz = AP[2]; e = -AP[0]; s = (w.v.x + C.vx - v.v.x) * x + (w.v.z + C.vz - v.v.z) * z;  /* de combien on se chevauche ; à quelle vitesse il vient sur moi */
         C.touche = e > -0.08; if (C.touche) { n++; env.gaz = max(env.gaz, A[GAZ]); }
         if (e < -0.3 - max(0, s) * pas1 || abs(v.y - w.y) > 0.9) { C.lie = 0; continue; }
-        a = v.x - w.x; k = v.z - w.z; C.dans = s < 1 && (e > (C.dans ? 0.2 : C.lie ? 0.6 : 0.5) || a * a + k * k < 0.81 || C.roc && AP[5] > 0.1);  /* dans le même axe, les coins ne disent jamais plus de quarante centimètres */
+        a = v.x - w.x; k = v.z - w.z; C.dans = s < (C.dans ? 4 : 1) && (e > (C.dans ? 0.2 : C.lie ? 0.6 : 0.5) || a * a + k * k < 0.81 || C.roc && AP[5] > 0.1);  /* dans le même axe, les coins ne disent jamais plus de quarante centimètres */
         if (C.dans) {  /* l’un dans l’autre (posé là, ou une nouvelle bien tardive) : chacun s’écarte, sans hâte, à l’opposé de l’autre (arrêtées : un demi-mètre par seconde). Deux roues lèvent : on attend, elle se coucherait */
           C.lie = 0; C.roc = false; x = v.x - w.x; z = v.z - w.z; k = sqrt(x * x + z * z); if (k < 0.05) { x = m.p.casque < j.p.casque ? 1 : -1; z = 0; k = 1; }
           C.nx = x /= k; C.nz = z /= k; a = S.auSol < 3 ? 0 : borne(30 * (0.5 - ((v.v.x - w.v.x - C.vx) * x + (v.v.z - w.v.z - C.vz) * z) / 2), 0, 14); fx += a * x; fz += a * z; continue;
         }
         M = K.M + j.K.M; t = h - 1000 * d + 500 * pas1; if (s > 1.6 && e > -0.3) C.choc = h + 100;
         tel = (A[CTC] & 7) === m.p.casque ? A[CTC] >> 3 : 0; a = EL[0] * x + EL[1] * z; p = A[AX] * x + A[AZ] * z;  /* de quoi j’accélère sans lui ; ce qui le pousse, lui, vers moi */
-        u = w.v.x + C.vx; k = w.v.z + C.vz; f = A[T] > C.choc && ((A[F1] & POSE) > 0 || tel === 3) || A[FRE] > 0.4 && s < 1.6 && u * u + k * k < 0.09 && -K.M * a < 5 * j.K.M;  /* f : un rocher ; ou il freine, et je ne pèse pas assez pour le faire glisser */
-        C.roc = s < (C.roc ? 3 : 1.6) && (v.freins > 0.4 || S.parc) && v.v.x * v.v.x + v.v.z * v.v.z < 0.09 && j.K.M * p < 5 * K.M; if (C.roc) C.lie = C.qui = 0;
+        u = w.v.x + C.vx; k = w.v.z + C.vz; f = A[MUR] > 0 || A[T] > C.choc && ((A[F1] & POSE) > 0 || tel === 3) || A[FRE] > 0.4 && s < 1.6 && u * u + k * k < 0.09 && -K.M * a < 5 * j.K.M;  /* f : un rocher ; ou il freine, et je ne pèse pas assez pour le faire glisser */
+        C.roc = env.mur || s < (C.roc ? 3 : 1.6) && (v.freins > 0.4 || S.parc) && v.v.x * v.v.x + v.v.z * v.v.z < 0.09 && j.K.M * p < 5 * K.M; if (C.roc) C.lie = C.qui = 0;
         if (-e < pres) { pres = -e; env.colle = h; env.ctc = j.p.casque | (C.roc ? 3 : C.lie ? 1 + C.qui : 0) << 3; }
         if (!C.roc && !f && e < (C.lie ? 0.8 : 0.2) && s < (C.lie ? 2.5 : 0.3) && !(A[F2] & VOL)) {  /* attelés */
           f = max(0, (K.M * a + j.K.M * p) / M - a);  /* ce qu’il m’en faut de plus, ou de moins, pour aller avec lui */

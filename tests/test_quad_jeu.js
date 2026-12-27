@@ -3,8 +3,8 @@
  *   node tests/test_quad_jeu.js [barnabe] [esterel] [esteron]      sans rien : les trois ; une demi-minute par terrain.  MACHINE=tarasque : avec une autre, pour voir
  *
  * Une ligne tient s’il existe une façon de la passer qui marche à coup sûr : au pas en courte, au trot ou lancé, sur la ligne, et 60 cm à gauche ou à droite ; dans les deux
- * sens, ou dans le seul qu’annonce la table (FRANCHIS, dans js/games/quad.js). La mare, elle, se passe lancé, arrête celui qui y entre au pas, et a de quoi accrocher le
- * treuil des deux côtés.
+ * sens, ou dans le seul qu’annonce la table (FRANCHIS, dans js/games/quad.js). La mare, elle, se passe lancé, rend celui qui y entre au pas dès qu’il ouvre les gaz, et a de
+ * quoi accrocher le treuil des deux côtés.
  *
  * Et les départs à plusieurs (docs/JEU-QUAD.md, § 8.3) : six places par départ, jamais dans un tronc, l’eau ou une pente ; « Rejoindre » pose toujours tout près, tourné vers l’ami.
  * Et l’œil du pilote (§ 6.5) : de vrais tonneaux sur le sol de l’Estérel, une vraie marche arrière.

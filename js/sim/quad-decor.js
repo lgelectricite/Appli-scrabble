@@ -788,7 +788,7 @@
     '#ifdef Q_MARES',
     '    if ( M.k >= 0 && ! vase ) {',
     '      vec4 E = uMareE[ M.k ]; float x = P.e - E.x, l = max( M.d, 0.0 );',
-    '      if ( P.d < 1.5 && abs( P.s - E.y ) < 20.0 ) { sali = qSortie( x, P.s, l, br, bf, smoothstep( 0.03, 0.10, length( dx ) + length( dy ) ) ) * pres; tra = ( 1.0 - smoothstep( 0.80, 1.35, abs( x ) + 0.8 * ( br.y - 0.5 ) ) ) * smoothstep( 0.0, 0.40, 1.15 - 0.090 * l + 0.9 * ( br.x - 0.5 ) + 0.35 * ( bf.x - 0.5 ) ) * pres; }',
+    '      if ( P.d < 1.5 && abs( P.s - E.y ) < 20.0 ) { sali = qSortie( x, P.s, l, br, bf, smoothstep( 0.03, 0.10, length( dx ) + length( dy ) ) ) * pres; tra = ( 1.0 - smoothstep( 0.80, 1.35, abs( x ) + 0.8 * ( br.y - 0.5 ) ) ) * smoothstep( 0.0, 0.40, 1.15 - 0.090 * l + 0.9 * ( br.x - 0.5 ) + 0.35 * ( bf.x - 0.5 ) ) * pres; x = 1.0 - smoothstep( 9.0, 13.5, l ); sali *= x; tra *= x; }',      /* tout a séché avant la portée de la mare : au-delà, qMare n’en dit plus rien, et le bord se verrait */
     '    }',
     '    if ( vase ) { ecart = 0.0; P.d = 99.0; P.c = - 1; }',
     '#endif',
@@ -1005,6 +1005,8 @@
     '#ifdef Q_PHOTO',
     '    tein *= grain;',
     '#endif',
+    /* l’ombre de la photo est bleue : éclaircie, elle ferait des nappes mauves sur la pierre au soleil. Un sol plus bleu que sa matière, de près, n’en garde que la clarté */
+    '    tein = mix( tein, moy.rgb * ( qClarte( tein ) / lm ), ( 1.0 - kp ) * smoothstep( 1.0, 1.3, tein.b * moy.r / max( tein.r * moy.b, 1e-4 ) ) );',
     '    if ( P.c == Q_GOUDRON ) tein *= 1.0 - 0.24 * ( 1.0 - kg ) * kv;',
     '    else if ( kt > 0.0 ) {',
     '      poli *= kt; gros *= kt; float sec = 1.0 - smoothstep( 0.25, 0.70, uReglage.y ); tein = mix( tein, P.t, 0.40 * sec * kt * ( 1.0 - smoothstep( - 0.1, 0.7, de + 0.5 * ( br.y - 0.5 ) ) ) );',        /* la poussière des bandes se pose aussi sur l’accotement */

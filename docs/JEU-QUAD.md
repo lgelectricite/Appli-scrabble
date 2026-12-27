@@ -194,7 +194,7 @@ S.objet(id) → objet posé ou roche       S.profondeur(x, z) → profondeur d�
 ```
 
 `creer` accepte aussi `degage:[{x, z, r}]` (ni roche ni plante à cet endroit), `ornieres` (blocs d’ornières gardés, 256 par défaut) et `bourbiers:[{x, z, r, L, cap, fond}]` :
-une mare de boue de 2 r de large sur L de long, dans le sens du cap, creuse de 14 à 18 cm, sans roche ni plante ; la vase y a 24 cm au large (ou `fond` : 60 cm pour la fosse des missions) et finit en mince, 15 au plus au bord. **Un chemin humide reste portant** :
+une mare de boue de 2 r de large sur L de long, dans le sens du cap, creuse de 14 à 18 cm, sans roche ni plante ; la vase y a 24 cm au large (ou `fond` : 30, 36 et 42 cm dans la mission `bourbier`, 60 dans la fosse du treuil) et finit en mince, 15 au plus au bord. **Un chemin humide reste portant** :
 de lui-même, le sol ne met de boue dans les traces que là où la carte en met sur l’axe. Une partie qui veut un passage boueux le demande. La graine se donne à `decoder` ; en donner une autre
 à `creer` refait toute la préparation d’un bloc (près d’une seconde) : jamais en jeu.
 
@@ -339,7 +339,7 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 - Limites : le Sanglier sur la terre sèche, entre 32 et 40° ; sur l’herbe détrempée, 20° en 4RM, jamais en 2RM ; sur roche sèche, 4RM bloqué et pilote penché, 38° au moins,
   et il se retourne en arrière quelque part avant 50° ; la Tarasque, 35° en 4RM, pas en 2RM ; Grillon et Sauterelle, 28° sur la terre.
 - Table basculante : le Sanglier bascule sur le côté entre 33 et 42°, plus tard si le pilote se penche vers l’amont.
-- **Croisement de ponts** (bosses alternées de 35 cm sur une montée de 8°, herbe, au pas) : bloqué en 2RM, bloqué en 4RM ouvert, **passe** avec le blocage avant.
+- **Croisement de ponts** (bosses alternées de 35 cm sur une montée de 8°, herbe trempée, humidité 0,8, au pas) : bloqué en 2RM, bloqué en 4RM ouvert, **passe** avec le blocage avant. Au sec, trois roues qui touchent suffisent à passer.
 - **Marche** au pas (pierre posée sur la terre) : 25 cm, le Sanglier passe en 4RM ; 35 cm, la Tarasque échoue en 2RM et passe en 4RM ; à 60 cm, personne.
 - **Mare de boue** (24 cm) : arrêté au milieu, gaz à fond et rien d’autre, on en sort toujours, en moins de 11 s ; lancé, on la traverse sans jamais tomber sous 15 km/h ; arrêté, rien ne tremble.
 - **Fosse** de 10 m (60 cm) : 2RM au pas s’y plante ; en 4RM, gaz ouverts, on traverse ; en courte aussi, plus lentement. Arrêté dedans, on s’enterre : le treuil sort de là en une demi-minute.
@@ -500,7 +500,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Peinture (`G_MARES`, puis « la mare de boue » dans `solF`). Dedans : ni photo, ni poussière, ni cailloux ; une vase sombre dont les mottes luisent, et l’eau brune dans les creux du relevé et dans ceux que les roues
   ouvrent. Un flanc d’ornière reste terne : il ne voit que l’autre flanc (sa pente se lit dans `nf`, la normale fine ; `Ng`, au mètre près, le rate, et l’eau y coulait comme un rideau bleu). Dehors : une frange humide
   d’un mètre et demi ; des éclaboussures, si serrées tout contre la mare qu’elles en brouillent le bord (sur une terre déjà sombre, la vase avait l’air d’une dalle posée là), puis plus rares ; enfin ce que les roues ont
-  emporté, sur une douzaine de mètres. Couleurs par terrain dans `BOUES` (vase, eau ; valeurs linéaires) : brun sombre à Barnabé, rouge-brun à l’Estérel, gris-brun à l’Estéron ; `D.monde.quad.vase` les donne aux gerbes.
+  emporté, éteint avant quatorze mètres : plus loin, le nuanceur ne connaît plus la mare (`uMareE`), et la traînée s’arrêtait net, sur un cercle. Couleurs par terrain dans `BOUES` (vase, eau ; valeurs linéaires) : brun sombre à Barnabé, rouge-brun à l’Estérel, gris-brun à l’Estéron ; `D.monde.quad.vase` les donne aux gerbes.
   À quarante mètres, une mare n’est qu’un trait de moins d’un demi-degré de haut : c’est l’éclat de l’eau qui la signale. Son reflet vise donc toujours le ciel, une vingtaine de degrés au-dessus de l’horizon au moins, sans
   chercher les arbres tout proches (vingt lectures de moins par point) ; celui de la vase et de sa frange ne dépasse pas quatre fois et demie leur propre clarté : au
   couchant, la mare devenait une dalle grise, et en économie, qui ne reflète que le ciel, un liseré violet l’entourait.
@@ -514,6 +514,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   réductions comprises ; sans ouvrier, le même travail se fait ici, par tranches. Au-delà du bord, il donne à chaque case le carreau d’en face, retourné. Un carreau par image va à la carte graphique (43 Ko), deux s’il y a du retard. Les fondus se pèsent aux sommets : un point ne lit qu’une couche, deux à la frontière.
   Le même fichier tient le relief à 50 cm (`carte.relief.fin`) : un tore de 512 m de côté (2,7 Mo) dit de combien la pente s’écarte d’un relief adouci, et ce qui dépasse ou se creuse ; dalles, murets et ravines se lisent jusqu’à 200 m.
 - Ce que la photo fine fait au sol (`Q_PHOTO`) : hors des pistes, elle place pierre, terre et herbe au point près jusqu’à 90 m, et sa clarté creuse un peu les normales jusqu’à 60 m ; au ras du sol et sur les parois, elle s’efface ; de près, un talus garde sa matière, et les galets ne font que foncer.
+  L’ombre d’une photo est bleue ; éclaircie, elle laissait des nappes mauves sur la pierre blanche au soleil : un sol plus bleu que sa matière, de près, ne garde de la photo que la clarté.
   Les matières s’arrêtent à 150 m, et le bruit se lit dans la troisième couche du semis : le nuanceur du sol a ses seize lecteurs d’images, pas un de plus (l’iPhone n’en permet pas davantage, le navigateur d’essai si : `tests/outils/limites-iphone.js` le vérifie pour tous les nuanceurs).
 - Parois (`Q_PAROI`) : au-delà de cinquante degrés, la roche porte une vraie falaise relevée au drone, sept à huit mètres d’un seul tenant (une rouge pour la rhyolite, une claire pour le
   calcaire), par-dessus le grain de son carreau de deux mètres ; plus loin que trente mètres, la même s’y ajoute trois fois plus grande. Rien de meuble ne tient à soixante degrés : terre et herbe y cèdent la place à la roche.
@@ -777,7 +778,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 - En balade, neuf endroits à franchir par terrain (`GG.byId.quad.FRANCHIS`, dans `js/games/quad.js` : une seule table pour le menu et pour le jeu ; `quadJeu.defis(carte)` : combien). La flèche va
   au plus proche, ou à celui que l’on a touché sur la carte (`balade.choisir`) jusqu’à ce qu’il soit franchi ; ailleurs sur la carte, le toucher pose un repère. Quatre fanions, le long d’une
   ligne roulée pour de bon (`cap` ; un seul sens si le drapeau est à 1) ; traversé de part en part, il est coché pour toujours (`franchis`, § 8.1). La mare de chaque terrain est
-  creusée par le jeu (`bourbiers` de `creer`, § 4) : elle rend toujours la machine, gaz ouverts, même en deux roues et au pas (demandé par le propriétaire) ; seule la fosse de la mission du treuil retient. Neuf mètres de long, trois à quatre secondes de vraie boue ; cinq au temps où les machines y restaient. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
+  creusée par le jeu (`bourbiers` de `creer`, § 4) : elle rend toujours la machine, gaz ouverts, même en deux roues et au pas (demandé par le propriétaire). Seules retiennent la fosse du treuil et, pour qui n’ouvre pas les gaz, les bourbiers de mission. Neuf mètres de long, trois à quatre secondes de vraie boue ; cinq au temps où les machines y restaient. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
 - La caméra laisse toujours les roues au-dessus du bloc des chiffres (`K.bas`, mesuré par `H.placer`), quelle que soit la pente, **sauf** quand son bras est raccourci : elle regarderait alors ses pieds.
 - **Seuls le sol, la roche et les murs raccourcissent le bras de la caméra.** Les arbres et les buissons ne le touchent plus : ils pâlissent devant la machine (§ 6.4). Un tronc derrière soi collait la caméra à deux
   mètres, et le regard tombait au sol : dans les bois de Barnabé, l’horizon sortait de l’image 59 % du temps, avec huit sauts et douze pivots en 36 secondes ; plus un seul aujourd’hui. Contre un arbre, elle ne
@@ -786,7 +787,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   l’on dessine ; iOS le fait en économie d’énergie, ou quand le téléphone chauffe). L’écran commun, qui vise 60, baissait la netteté pour rien, restait coincé au plus flou, et classait le téléphone « trop lent » pour
   sept jours. Ici, une baisse se juge sur ce qu’elle rapporte depuis son point de départ. Rien : la netteté est rendue, et l’on vise 30 images bien régulières ; de temps en temps, ou dès que des images plus vives
   reviennent, on regarde s’il sait de nouveau aller plus vite. Des images trop longues sans que la netteté y soit pour rien : c’est l’herbe et le lointain qui s’allègent (`alleger`). « Trop lent » ne se dit que si les points
-  comptent. Le régulateur de la partie prend cette méthode à sa première image ; l’avion et la voiture gardent la leur. Essais : dix téléphones imaginaires dans `tests/test_quad_jeu.js`.
+  comptent. Le régulateur de la partie prend cette méthode à sa première image ; l’avion et la voiture gardent la leur. Essais : huit téléphones imaginaires dans `tests/test_quad_jeu.js`.
 - Ce qui bouge à chaque image dans l’affichage ne bouge que par `transform`, sans ombre calculée (`filter`) : la flèche, l’ancre, le trait des pédales.
 - Un conseil (§ 5.4) fait battre son bouton, ou la pédale de frein quand il faut reculer. Toucher le bouton qui bat mène à ce que dit le conseil, pas au cran suivant. Rien où accrocher le câble, ou dix secondes
   à pousser pour rien : c’est « Repartir » qui bat. La partie en a trois à elle : `cable` (le câble tire, ou les gaz, depuis trois secondes et demie sans que rien ne vienne : le bouton devient « Décrocher »), `couche` et
@@ -988,9 +989,10 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **Il cache sa page**, ou son jeu passe sous un fondu : il le dit aussitôt (`E.pause`, `E.envoyer(v, true)` ; `PLA` : 2), sinon sa machine roulerait encore deux secondes, seule, chez les autres. Elle s’arrête là ; tant qu’il
   n’est pas revenu, ce n’est qu’une ombre : on la traverse sans choc, et elle ne retient pas un câble. À son retour, sa machine est à l’arrêt là où on l’a vue (`quadPhysique.immobiliser`), derrière le panneau de pause ; elle
   redevient solide une fois sortis l’un de l’autre, ou tous deux à l’arrêt, à moins d’un demi-mètre l’un dans l’autre (on s’était garé contre son ombre) : freins serrés, je ne bouge pas ; freins lâchés, on s’écarte doucement (`C.dans`, ci-dessous). Qui roule attend d’être séparé, pour ne pas être jeté de côté.
-- **« Pause », au milieu des autres**, laisse tourner le jeu : la machine freine, puis se tient, même nez en bas sur une forte pente (`retenir`, dans `js/sim/quad-jeu.js`). Elle se dit freinée à fond, feux éteints, et annonce au premier choc qu’elle ne bougera pas (`CTC` : 3) : c’est un mur, comme pour qui tient son frein.
-  Sans cela, on lui entrait dedans d’un mètre, en gardant les gaz.
-- **L’un dans l’autre** (posés là, ou revenu pendant que l’on était dans son ombre) : chacun s’écarte de l’autre à un demi-mètre par seconde (`C.dans`), sans se jeter ; tant que l’autre n’est chez moi qu’une ombre, je ne bouge pas : c’est lui qui sort.
+- **« Pause », au milieu des autres**, laisse tourner le jeu : la machine freine, puis se tient, même nez en bas sur une forte pente (`retenir`, dans `js/sim/quad-jeu.js`). Elle se dit freinée à fond, feux éteints, et annonce d’avance qu’elle ne bougera pas (`MUR`, le dernier bit du dernier octet ; une version
+  d’avant ne le lit pas, et tout marche comme avant) : ni les gaz tenus, ni un choc à 35 km/h, ni la Tarasque ne la déplacent d’un centimètre, et l’on ne s’y enfonce pas de plus de 25. C’est `E.toucher(v, mur)` ; de même avant le départ, et au podium.
+  Le propriétaire a voulu des machines fortes (27 décembre) : sans cela, qui gardait les gaz emmenait de cinq mètres, au besoin dans la rivière, la machine de qui a posé son téléphone. Qui tient son frein sans être en pause, lui, se laisse pousser par plus fort.
+- **L’un dans l’autre** (posés là, ou revenu pendant que l’on était dans son ombre) : chacun s’écarte de l’autre à un demi-mètre par seconde (`C.dans`, gardé jusqu’à ce qu’ils soient sortis : un instant de choc au milieu, et la Tarasque partait à 9 km/h), sans se jeter ; tant que l’autre n’est chez moi qu’une ombre, je ne bouge pas : c’est lui qui sort.
   Les coins des deux boîtes ne voient que quarante centimètres d’emboîtement quand les machines sont dans le même axe : `AP[5]` mesure le vrai. Deux roues qui lèvent : on cesse de pousser, sinon un petit quad poussé de côté se couche.
 - **En toupie** (plus de 3 rad/s et plus de 5 m/s : un choc l’a fait tourner sur elle-même), une machine se prolonge tout droit : sa route ne tourne pas avec elle. Sinon, son double, sur un réseau lent, nous frappait à des mètres de là où on la voit.
   Moins vite que cela, elle fait des ronds serrés : son double tourne avec elle.

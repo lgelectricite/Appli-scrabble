@@ -1383,8 +1383,13 @@
    * r.lent (« ce téléphone est trop lent » : une semaine un cran plus bas) ne se dit donc plus que si les points comptent vraiment. dt : des millisecondes ; rend vrai si r.v a changé.
    */
   function nettete(surPeine) {
+    var r, q, v, m, g;                                                                                    /* à part, avec ces quatre gestes : rien ne se crée à chaque image */
+    function plafonne(x) { r.plafond = max(r.min, x); q.finPlafond = q.t + q.plafond; q.plafond = min(48e4, 2 * q.plafond); }
+    function compare() { if (q.d && q.d.v > v && q.t > q.tEssai) { q.essai = { v: v, m: m }; r.v = q.d.v; } }
+    function trente() { q.but = 30; q.vif = g; q.tEssai = q.t + 3000; q.sonde = q.t + q.attend60; q.attend60 = min(24e4, 4 * q.attend60); }
+    function vain() { if (q.but > 30) { trente(); return; } q.gel = q.t + q.attend30; q.attend30 = min(48e4, 4 * q.attend30); if (m > 38 && ++q.vain > 1) { q.vain = 0; surPeine(); } }
     return function (dt) {
-      var r = this, q = r.q, v = r.v, m, g, d, k, seuil, avant;
+      var d, k, seuil, avant; r = this; q = r.q; v = r.v;
       if (!q) q = r.q = { t: 0, n: 0, somme: 0, vives: 0, passe: 0, but: 60, depart: v, d: null, sonde: 0, gel: 0, attend60: 3e4, attend30: 3e4, vif: 0, aise: 0, haut: -1e9, leve: 0, plafond: 45e3, finPlafond: 0, essai: null, tEssai: 0, dEssai: 6e3, vain: 0, m: 0 };
       if (!(dt > 0) || dt > 400) return false;                                                            /* un accroc ne compte pas */
       q.t += dt; if (q.passe > 0) { q.passe--; return false; }                                            /* changer de netteté coûte une image ou deux : elles non plus */
@@ -1411,10 +1416,6 @@
         if (q.but > 30 && m > 17.7 || q.d) q.aise = 0; else q.aise++;
         if (q.aise > 4 && v < (q.but < 60 ? min(r.plafond, q.depart) : r.plafond)) { r.v = min(r.plafond, v * 1.08); q.aise = 2; q.haut = q.t; q.leve = m; }
       }
-      function plafonne(x) { r.plafond = max(r.min, x); q.finPlafond = q.t + q.plafond; q.plafond = min(48e4, 2 * q.plafond); }
-      function compare() { if (q.d && q.d.v > v && q.t > q.tEssai) { q.essai = { v: v, m: m }; r.v = q.d.v; } }
-      function trente() { q.but = 30; q.vif = g; q.tEssai = q.t + 3000; q.sonde = q.t + q.attend60; q.attend60 = min(24e4, 4 * q.attend60); }
-      function vain() { if (q.but > 30) { trente(); return; } q.gel = q.t + q.attend30; q.attend30 = min(48e4, 4 * q.attend30); if (m > 38 && ++q.vain > 1) { q.vain = 0; surPeine(); } }
       if (abs(r.v - v) < 0.004) return false;
       q.passe = 2; return true;
     };
@@ -1889,7 +1890,7 @@
       if (P.phase === 'fin' || P.phase === 'bilan' || X && P.halte || rangee) { j.gaz = 0; j.treuil = 0; j.direction = 0; j.freins = 0.7; roule = v.vitesse > 0.8; }
       if (roule) { P.ordres = QP.aider(v, j, P.regl, d, P.ordres); q = X ? X.tient(j, d) : ''; if (q) { P.ordres.freins = 1; P.ordres.gaz = 0; P.ordres.parking = q === 'cable'; } contacts(); if (X) X.toucher(v); QP.pas(v, P.ordres, d); }
       else if (rangee && (tCale = v.vitesse < 0.05 && v.vitesse > -0.05 ? tCale + d : 0) > 1.5) v.evenements.length = 0;      /* elle ne bouge plus : on ne la calcule plus */
-      else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; if (X) { retenir(ARRET, v, tenu, d); X.toucher(v); } ARRET.neutre = P.phase === 'route' && !P.halte; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort */
+      else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; if (X) { retenir(ARRET, v, tenu, d); X.toucher(v, tenu); } ARRET.neutre = P.phase === 'route' && !P.halte; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort */
       v.feux = v.freins > 0.04; v.plante = tPlante > 2;                                                            /* le feu stop, et « il ne s’en sort pas », tels que les autres téléphones les verront (§ 8.3) ; à l’écran, quad-modeles.js allume le feu au même seuil */
       if (X) X.envoyer(v);
       if (P.essai) P.essai.maj(dt);
@@ -2618,7 +2619,7 @@
         if (a.tLache > 0 && (a.tLache -= dt) <= 0) { if (a.v.present > 0.5 && !E.mot && a.j && a.j.nouvelles > 0.5) dit(a.nom + ' a décroché', 'long'); o.bruit('crabot', { volume: 0.7 }); }      /* perdu dans une coupure, le câble n’a été décroché par personne */
       }
     };
-    X.toucher = function (v) { E.toucher(v); };
+    X.toucher = function (v, mur) { E.toucher(v, mur); };
     X.envoyer = function (v, arret) { E.envoyer(v, arret); };
     X.cache = function () { E.pause(); };      /* ma page se cache, mon image est perdue : ma machine s’arrête chez les autres, tout de suite */
     X.retenu = function () { return chrono && (!X.go || !!X.vu || X.dejaArrive); };
