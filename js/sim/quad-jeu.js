@@ -338,7 +338,7 @@
     '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['frein', 'Reculez un peu, puis reprenez avec de l’élan'],
     pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'], contourne: ['frein', 'Trop raide\u00a0: reculez, et passez ailleurs'], profond: ['frein', 'Trop profond\u00a0: reculez'],
     /* et ceux de la partie : quand rien de tout cela ne peut servir ; un câble qui tire pour rien ; à terre */
-    rien: ['redresser', 'Rien où accrocher le câble\u00a0: «\u00a0Repartir\u00a0»'], vain: ['redresser', 'Trop profond\u00a0: touchez «\u00a0Repartir\u00a0»'],
+    rien: ['redresser', 'Rien où accrocher le câble\u00a0: «\u00a0Repartir\u00a0»'], vain: ['redresser', 'Rien n’y fait\u00a0: touchez «\u00a0Repartir\u00a0»'],
     cable: ['treuil', 'Le câble n’y fait rien\u00a0: touchez «\u00a0Décrocher\u00a0»'], couche: ['redresser', 'Touchez «\u00a0Relever\u00a0»'], selle: ['redresser', 'Touchez «\u00a0En selle\u00a0»']
   }, PLANTE = /^(?:treuil|pousser|recule|contourne|profond|balancer|rien|vain|cable|couche|selle)$/;      /* bloqué : la phrase reste à l’écran tant que c’est vrai, et chaque fois que ça l’est */
 
@@ -441,7 +441,7 @@
     function passe(m) {
       if (!quatre) return;
       if (m === 'bloque' && abs(vit) > 8.2) { refuse('mode', 'BLOC\u00a0: seulement sous 30\u00a0km/h'); return; }
-      if (j.mode === m) return;
+      if (j.mode === m) { if (seule) reponds('Lancée, elle repassera en 2RM', 'etat'); return; }      /* la machine a engagé ses ponts d’elle-même : elle les rend dès que ça roule */
       j.mode = m; H.obei(/BLOC/); reponds(NOMS[m], 'etat'); if (o.fait) o.fait('mode', m);
     }
     function gamme(g) {
@@ -2094,6 +2094,7 @@
       if (v.retourne) return null;
       if (v.treuil) return tCable > 3.5 ? 'cable' : null;
       if (C.joueur.pousser) return P.secours && tPied > 10 ? 'vain' : null;
+      if (!c && !v.moteur.marche && v.eau.profondeur > 0.3) return P.secours ? 'vain' : null;                         /* noyé, et pas de treuil : il ne repartira pas dans l’eau */
       /* la boîte et les ponts : c’est au pilote de choisir en trial, à la consigne quand elle en parle déjà et que la machine avance ; et l’on ne touche à rien avec une machine au bout du câble. Ce que
          souffle la leçon passe devant, tant que l’on n’est pas planté pour de bon */
       if (BOITE.test(c) && (M && M.genre === 'trial' || K.remorque || DEJA.test(consigne()) && tPlante < 3.5) || GESTE.test(c) && (essaie || M && !P.libre && M.souffle && tPlante < 6)) return null;

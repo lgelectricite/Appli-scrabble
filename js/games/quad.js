@@ -120,7 +120,7 @@
     mission('franchir', 'pierrier-rouge', 'Le pierrier rouge', 'esterel', 'sanglier', 17.5, 'beau', 'La Cadière', 1609, 1194, 4,
       'Sous la crête de la Cadière, la pente est faite de cailloux qui roulent. Droit dedans, on glisse\u00a0; en travers, on penche\u00a0: le bon chemin zigzague entre les deux.',
       'Rester dans le couloir', 'Ne pas se retourner', 'Prenez-le en L, tout bloqué\u00a0: le moteur retient. En travers, visez un peu au-dessus\u00a0: la pente vous ramène. Si ça penche trop, braquez vers le bas.'),
-    mission('franchir', 'gue', 'Le grand gué', 'esteron', 'sanglier', 11, 'beau', 'Le grand virage', 2326, 1745, 5,
+    mission('franchir', 'gue', 'Le grand gué', 'esteron', 'sanglier', 11, 'beau', 'Le grand virage', 2326, 1745, 4,
       'L’eau arrive aux repose-pieds, et elle freine. Un petit gué pour comprendre, puis le grand\u00a0: d’une traite, sans changer d’allure, et ressortez entre les piquets.',
       'Passer les gués sans s’arrêter', 'Passer toutes les portes', 'Un gué se passe d’une traite, gaz réguliers. S’il faut s’arrêter pour regarder, c’est au sec, avant d’entrer.'),
     mission('franchir', 'bourbier', 'Les bourbiers du lac', 'esteron', 'tarasque', 14, 'pluie', 'Lac du Broc', 2085, 1797, 2,
@@ -398,7 +398,7 @@
       '<li><strong>La gamme courte (L)</strong> démultiplie\u00a0: plus de force, moins de vitesse. Pour les marches, les pierriers, et les descentes où le moteur retient la machine.</li>' +
       '<li><strong>Bloquer (BLOC)</strong> fait tourner ensemble les roues d’un même essieu. Une roue en l’air tourne dans le vide\u00a0? Bloquez, l’autre pousse. Débloquez ensuite\u00a0: la direction est lourde.</li>' +
       '<li><strong>Se pencher</strong>, toujours vers le haut de la pente. Le pilote le fait seul\u00a0; en réaliste, l’avant-arrière du téléphone peut le commander.</li>' +
-      '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez «\u00a0Treuil\u00a0»\u00a0: le câble va à l’arbre. Tenez pour enrouler, touchez pour décrocher.</li>' +
+      '<li><strong>Treuiller</strong>\u00a0: vraiment planté\u00a0? Touchez «\u00a0Treuil\u00a0»\u00a0: le câble va à l’arbre. Tenez pour enrouler, touchez pour décrocher.</li>' +
       '<li><strong>Le plan des quatre roues</strong>, près de la vitesse\u00a0: hachures orange, la roue patine\u00a0; pointillé, elle est en l’air\u00a0; barre bleue, l’essieu est bloqué.</li></ul>' +
       '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater n’est pas grave\u00a0: on repart de la dernière porte. Le temps d’or est celui d’un bon pilote, deuxième étoile et toutes les portes comprises\u00a0: pour l’honneur, sans étoile de plus.</p>' +
       '<h4>À plusieurs</h4><p><strong>Rouler ensemble</strong>, jusqu’à six, chacun sur son téléphone\u00a0: l’un crée la sortie, les autres entrent avec son code. <strong>Chacun son tour</strong>, sur un seul\u00a0: un passage chacun, un classement, et le fantôme du meilleur roule avec vous.</p>' +
@@ -957,7 +957,7 @@
   var ASTUCES = [
     'Engagez les quatre roues avant l’obstacle, pas dedans.',
     'Une roue tourne dans le vide\u00a0? Bloquez, sa voisine se remet à pousser.',
-    'Dans la boue, gardez les gaz\u00a0: une fois lancée, la machine en sort toujours.',
+    'Une mare de boue\u00a0? Gardez les gaz\u00a0: la machine en ressort toujours.',
     'En descente raide, la gamme courte freine mieux que les freins.',
     'Posez les roues sur le haut des pierres, jamais entre.',
     'Dans un gué, une allure régulière garde l’eau devant la machine.',

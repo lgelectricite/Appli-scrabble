@@ -191,6 +191,16 @@ function departs(id, S) {
     if (muet > 1.5) muets.push(d.id + ' vers ' + (d.cap + c) % 360 + '° : ' + muet.toFixed(1) + ' s sans un mot, nez à ' + v.tangage.toFixed(0) + '°');
   }
   check('tout droit dans le décor, gaz à fond : planté, il est toujours conseillé', !muets.length, muets.length ? muets.join(' ; ') : plantes + ' fois planté sur 16');
+  /* le buggy pris de biais contre un jeune tronc : ses roues ne tournent même plus ; quarante-six secondes sans un mot, avant que le conseil ne compte aussi le temps passé sur place */
+  const d = id === 'esteron' && S.departs.filter(q => q.id === 'gravieres')[0];
+  if (d) {
+    if (S.neuf) S.neuf(); S.fenetre.suivre(d.x, d.z, 1e9, 0, 0); const v = QP.creer('tarasque', S, { x: d.x, z: d.z, cap: 87 }), j = { direction: 0, gaz: 1, freins: 0, mode: '4rm', gamme: 'H', treuil: 0 }; let x = v.x, z = v.z, t0 = 0, o = null, suite = 0, pire = 0, place = 0;
+    for (let t = 0; t < 40; t += 1 / 60) {
+      o = QP.aider(v, j, R, 1 / 60, o); QP.pas(v, o, 1 / 60); S.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z); if (Math.hypot(v.x - x, v.z - z) > 1) { x = v.x; z = v.z; t0 = t; }
+      if (t - t0 > 4.5) place += 1 / 60; if (t - t0 > 4.5 && !v.conseil) { suite += 1 / 60; pire = Math.max(pire, suite); } else suite = 0;
+    }
+    check('… et le buggy, pris contre un jeune tronc, roues arrêtées : jamais plus de trois secondes sans un mot', place > 10 && pire < 3, pire.toFixed(1) + ' s au plus, ' + place.toFixed(0) + ' s sur place');
+  }
 }
 
 (async () => {

@@ -131,13 +131,13 @@ function souffles() {
     return O.mondeDe(id).then(function (S) {
       DEFS[id].etapes.forEach(function (e, i) {
         if (!e.conseils) return;
-        var d = [], lieux = [-1]; ((DEFS[id].sol || {}).bourbiers || []).forEach(function (b) { lieux.push([b, b.L / 2 + 3], [b, 0]); });      /* juste après la porte ; et, s'il y a de la vase, devant elle et dedans */
+        var d = [], lieux = [-1, -2]; ((DEFS[id].sol || {}).bourbiers || []).forEach(function (b) { lieux.push([b, b.L / 2 + 3], [b, 0]); });      /* juste après la porte, et juste avant la suivante ; et, s'il y a de la vase, devant elle et dedans */
         lieux.forEach(function (ou) { ETATS.forEach(function (E) {
           if (e.conseils.every(function (c) { return d.indexOf(c.t) >= 0; })) return;
           var M = QM.creer(id, S, { ms: 1e9 }), k = 0, v, o = {}; while (k < M.passages.length && M.passages[k].etape < i) k++;
-          M.ligne.en(ou[0] ? M.ligne.proche(S.x0 + ou[0].x, S.z0 + ou[0].z, 0, 0, 1e9) - ou[1] : k ? M.passages[k - 1].s + 4 : 4, o);
+          M.ligne.en(ou[0] ? M.ligne.proche(S.x0 + ou[0].x, S.z0 + ou[0].z, 0, 0, 1e9) - ou[1] : ou === -2 && M.passages[k] ? M.passages[k].s - 2 : k ? M.passages[k - 1].s + 4 : 4, o);
           M.retrouver({ passage: k, etape: i, temps: 1, penalites: 0, distance: 0, n: {}, reprise: { x: o.x, z: o.z, s: o.s }, etats: M.passages.map(function () { return 'avenir'; }), tenus: [null, null, null], des: [], zero: [0, 0], note: 99, charge: null });
-          v = papier(o.x, o.z, o.cap); v.vitesse = E[4]; v.boite.gamme = E[2]; v.roues.forEach(function (r) { r.patine = E[0]; });
+          v = papier(o.x, o.z, o.cap); v.vitesse = E[4]; v.boite.gamme = E[2]; v.transmission.mode = E[1]; v.roues.forEach(function (r) { r.patine = E[0]; });
           d = d.concat(attend(M, v, 9, { direction: 0, gaz: E[3], freins: 0, mode: E[1], gamme: E[2], penche: {} })); M.detruire();
         }); });
         e.conseils.forEach(function (c) { n++; if (d.indexOf(c.t) < 0) muets.push(id + ' : ' + c.t); });

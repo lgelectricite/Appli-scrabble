@@ -49,7 +49,7 @@
   var sin = Math.sin, cos = Math.cos, tan = Math.tan, atan = Math.atan, asin = Math.asin, atan2 = Math.atan2, sqrt = Math.sqrt, abs = Math.abs, max = Math.max, min = Math.min, floor = Math.floor, ceil = Math.ceil, round = Math.round, exp = Math.exp;
 
   /* ==== 1. réglages */
-  var VERSION = 1;  /* à augmenter dès que deux versions de l’appli ne se comprendraient plus, ou ne rouleraient plus sur le même terrain */
+  var VERSION = 2;  /* 2 : machines, mares et troncs du 27 décembre. À augmenter dès que deux versions de l’appli ne se comprendraient plus, ou ne rouleraient plus sur le même terrain */
   var MAX = 6;  /* joueurs, hôte compris */
   var ECART = 0.08, DEMI = cos(1.5 * RAD);  /* on envoie quand les autres se tromperaient de 8 cm ou de 3° (cosinus du demi-angle) */
   var TENDU = 0.015;  /* … ou de 1,5 cm au bout d’un câble : il est raide, et l’erreur de l’un secoue l’autre */

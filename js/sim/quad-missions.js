@@ -105,14 +105,14 @@
   var DEFS = {}, TEMPS = {}, ORS = {};
   /* TEMPS : ce que met le conducteur simulé (s) ; ORS : les temps d’or, ce que met le même quand il s’applique (« vif »), plus huit pour cent, et toujours moins que TEMPS, spéciales à part. Écrits par : node tests/outils/pilote-quad.js recaler */
   TEMPS = {
-    'premiers-tours': 56.9, 'quatre-roues': 21, 'gamme-courte': 52.6, 'ponts-croises': 45.1, treuil: 24.5, lapiaz: 72, escalier: 101.8,
-    'pierrier-rouge': 114.5, gue: 124.5, bourbier: 30.1, 'tour-plateau': 319.9, balcon: 157, remontee: 241.8, 'nuit-monges': 126.3,
-    'speciale-barnabe': 168.6, 'speciale-esterel': 169.4, 'speciale-esteron': 130.4, rivaux: 237.4, depannage: 157.3, berger: 70, citerne: 230.8,
-    colis: 168.8, 'trial-1': 70, 'trial-2': 58.9, 'trial-3': 67.1, 'trial-4': 56.4, 'trial-5': 121.1
+    'premiers-tours': 56.9, 'quatre-roues': 21, 'gamme-courte': 52.6, 'ponts-croises': 45.1, treuil: 26, lapiaz: 71.1, escalier: 101.9,
+    'pierrier-rouge': 114.4, gue: 120.9, bourbier: 30.1, 'tour-plateau': 319.8, balcon: 157, remontee: 240, 'nuit-monges': 126.2, 'speciale-barnabe': 168.6,
+    'speciale-esterel': 169.6, 'speciale-esteron': 129.2, rivaux: 233.2, depannage: 157.3, berger: 70, citerne: 230.8, colis: 168.8, 'trial-1': 70.3,
+    'trial-2': 58.2, 'trial-3': 67.1, 'trial-4': 56.4, 'trial-5': 121.8
   };
   ORS = {
-    treuil: 23.1, balcon: 149.1, remontee: 151.1, 'speciale-barnabe': 180.8, 'speciale-esterel': 183, 'speciale-esteron': 123.1, depannage: 150.3,
-    citerne: 229.1, colis: 165.4, 'trial-1': 55, 'trial-2': 47.3, 'trial-3': 55.8, 'trial-4': 44.7, 'trial-5': 97
+    treuil: 24.7, balcon: 149.1, remontee: 148.9, 'speciale-barnabe': 180.4, 'speciale-esterel': 183.2, 'speciale-esteron': 122.4, depannage: 150.3,
+    citerne: 229.1, colis: 165.4, 'trial-1': 54.7, 'trial-2': 48.1, 'trial-3': 55.5, 'trial-4': 44.7, 'trial-5': 95.9
   };
   /* FIN DES TEMPS */
   function def(id, d) { d.id = id; DEFS[id] = d; }
@@ -309,7 +309,7 @@
     sol: { bourbiers: [{ x: 2064.8, z: 1821.6, r: 2.5, L: 5, cap: 33, fond: 0.30 }, { x: 2048.3, z: 1846.6, r: 2.5, L: 6, cap: 34, fond: 0.36 }, { x: 2028.3, z: 1875.3, r: 2.5, L: 7, cap: 37, fond: 0.42 }] },
     ligne: [[2085, 1797.6], [1997.3, 1918.3]],
     objets: [
-      { forme: 'bloc', s: 42.5, e: -3.4, cap: 25, a: 1.3, b: 0.95, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'bloc', s: 73, e: -3.5, cap: 200, a: 1.4, b: 0.9, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'bloc', s: 108.5, e: -3.4, cap: 110, a: 1.3, b: 1.0, c: 1.4, nature: 4, dy: -0.15 }
+      { forme: 'arrondie', s: 42.5, e: -3.4, cap: 25, a: 1.3, b: 0.95, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'arrondie', s: 73, e: -3.5, cap: 200, a: 1.4, b: 0.9, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'arrondie', s: 108.5, e: -3.4, cap: 110, a: 1.3, b: 1.0, c: 1.4, nature: 4, dy: -0.15 }
     ],
     ancres: [{ s: 42.5, e: -3.4, dy: 0.5 }, { s: 73, e: -3.5, dy: 0.5 }, { s: 108.5, e: -3.4, dy: 0.5 }],
     etapes: [

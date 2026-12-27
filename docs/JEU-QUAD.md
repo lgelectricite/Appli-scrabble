@@ -1006,7 +1006,8 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
   résistance compte dès 0,18 km/h.
   Essais de tout cela : `node tests/test_quad_ensemble.js fige` ; dans le jeu, `node tests/browser/test_quad_partie.js a-plusieurs`.
 - **Même monde.** Même carte, même graine, mêmes objets ; les roues des autres creusent aussi notre sol quand elles sont à moins de 30 m. Un joueur qui n’a pas la carte la télécharge dans le salon.
-  Une machine de plus, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
+  Une machine de plus, ou plus forte, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
+  Elle vaut 2 depuis les machines plus fortes, les mares et les troncs refaits (27 décembre) : l’ancienne et la nouvelle auraient roulé ensemble sans un mot, l’une deux secondes plus vite sur deux cents mètres, dans des mares différentes.
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,
   chacun valide ses portes et son temps, classement en direct. **Zone** : trial à tour de rôle, les autres regardent avec la caméra du spectateur ; le classement va au moins de pénalités, le temps départage. Au départ, chacun se pose à la case de son
   `casque` (0 à 5) : elle n’est qu’à lui, et la même sur tous les téléphones.
