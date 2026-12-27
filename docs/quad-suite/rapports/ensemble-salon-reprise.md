@@ -48,7 +48,7 @@ La partie `ensemble` de l'essai navigateur donne **166 contrôles, 0 échec** (1
 
 **Crochets de `GG.byId.quad` pour l'appli**
 - `invite(code, qui)` → vrai si le menu ouvert s'en occupe.
-- `sortieGardee()` → bool : la page vient de se recharger en pleine sortie.
+- `sortieGardee()` → sa date, ou 0 : la page vient de se recharger en pleine sortie (une partie plus récente d’un autre jeu passe devant).
 - `rappel()` → `[titre, code]` ou null : la carte de l'accueil.
 - `rappelle(oui)` : y aller, ou l'oublier.
 - `enQuittant()` → question ou `''`.

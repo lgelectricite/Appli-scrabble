@@ -272,6 +272,14 @@ self.addEventListener('install', function (event) {
         }));
       })
     ]); }).then(function () {
+      return caches.open(CACHE);
+    }).then(function (cache) {
+      return cache.keys();
+    }).then(function (la) {
+      // deux publications coup sur coup : la version d'avant, qui prenait la main
+      // pendant ce temps, a pu effacer cette réserve. On ne prend pas la main avec
+      // une réserve trouée : l'installation recommencera à la prochaine ouverture
+      if (la.length < ASSETS.length) throw new Error('réserve effacée pendant l’installation');
       return self.skipWaiting();
     })
   );
@@ -281,6 +289,8 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
+        var m = /^gggames-v(\d+)$/.exec(key);
+        if (m && +m[1] > +CACHE.replace(/\D/g, '')) return null; // la version suivante s'installe déjà : sa réserve est à elle
         if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE && key !== QUAD && key !== EUROPE) return caches.delete(key);
       }));
     }).then(function () {

@@ -54,9 +54,8 @@
      la version d'avant, gardés sur le téléphone. Si elle en réclame un de plus et
      que le réseau ne répond pas, elle l'attend sans fin, toute blanche. La feuille
      de Crampons, puis ses scripts (plus bas), ne se demandent donc qu'une fois les
-     fichiers communs à jour : --crampons est dans css/style.css. Une invitation, elle,
-     a besoin du réseau : on les demande toujours. */
-  if (/[?&]jeu=quad(&|$)/.test(location.search) || getComputedStyle(document.documentElement).getPropertyValue('--crampons'))
+     fichiers communs à jour : --crampons est dans css/style.css. */
+  if (getComputedStyle(document.documentElement).getPropertyValue('--crampons'))
     document.write('<link rel="stylesheet" href="css/games/quad.css">');
   </script>
 </head>
@@ -70,15 +69,19 @@
     var qui = /[?&]de=([^&]*)/.exec(location.search), d;
     if (!/[?&]jeu=quad(&|$)/.test(location.search) || location.hash.indexOf('#c=') !== 0) return;
     try { qui = qui ? decodeURIComponent(qui[1].replace(/\+/g, ' ')).trim().slice(0, 14) : ''; } catch (e) { qui = ''; }
-    document.body.insertAdjacentHTML('afterbegin', '<div id="qd-seuil" class="qd" role="status" style="position:fixed;inset:0;z-index:9999;max-width:none;justify-content:center;align-items:center;padding:24px;text-align:center;background:linear-gradient(180deg,#2a2118,#14120e 70%)"><h2 style="margin:0 0 22px;font-size:31px;line-height:1.15"></h2><div class="qd-patience porte" style="text-align:left"><i></i><p>On ouvre Crampons…<small>Le réseau se fait attendre.</small></p></div></div>');
+    document.body.insertAdjacentHTML('afterbegin', '<div id="qd-seuil" class="qd" role="status" style="position:fixed;inset:0;z-index:9999;max-width:none;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;background:linear-gradient(180deg,#2a2118,#14120e 70%)"><h2 style="margin:0 0 22px;font-size:31px;line-height:1.15"></h2><div class="qd-patience porte" style="text-align:left"><i></i><p>On ouvre Crampons…<small style="display:block">Le réseau se fait attendre.</small></p></div></div>');
     d = document.getElementById('qd-seuil');
     d.querySelector('h2').textContent = (qui || 'On') + ' vous invite';
     document.addEventListener('DOMContentLoaded', function () { d.parentNode.removeChild(d); });
-    /* un téléphone resté à la version d'avant n'a pas encore Crampons : la neuve installée, on rouvre l'invitation, si elle est toujours à l'écran */
-    var lien = location.href, sw = navigator.serviceWorker;
-    if (sw) sw.addEventListener('controllerchange', function () {
-      if (document.querySelector('#screen-online.active #online-invit[data-jeu="quad"]:not(.hidden)')) location.replace(lien);
-    });
+    /* un téléphone resté à la version d'avant n'a pas encore Crampons : la neuve installée, on rouvre l'invitation, si elle est toujours à l'écran
+       avec son code. Un prénom que l'on tape se garde en quittant sa case : on attend jusque-là */
+    var lien = location.href, code = location.hash.slice(3).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), sw = navigator.serviceWorker;
+    function rouvre() {
+      var c = document.getElementById('online-code'), a = document.activeElement;
+      if (!document.querySelector('#screen-online.active #online-invit:not(.hidden)') || !c || c.value.toUpperCase() !== code) return;
+      if (a && a.tagName === 'INPUT' && a.offsetParent) setTimeout(rouvre, 1500); else location.replace(lien);
+    }
+    if (sw) sw.addEventListener('controllerchange', rouvre);
   })();
   </script>
 
@@ -730,7 +733,8 @@
   <script src="js/games/avion.js"></script>
   <script src="js/games/voiture.js"></script>
   <script>
-  /* Crampons : seulement avec un chargeur (js/sim/charge.js) qui le connaît (voir en haut de la page) */
+  /* Crampons : seulement avec un chargeur (js/sim/charge.js) qui le connaît (voir en haut de la page). Une invitation, elle, a besoin du réseau :
+     on les demande toujours, et la page d'attente ci-dessus dit pourquoi rien ne vient. */
   (function () {
     var c = window.GG && window.GG.sim && window.GG.sim.charge;
     if (!/[?&]jeu=quad(&|$)/.test(location.search) && !(c && c._SCRIPTS && c._SCRIPTS.quad)) return;

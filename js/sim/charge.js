@@ -75,7 +75,7 @@
   // Crampons, lui, ne montre pas les pistes d'aérodrome
   var PLUS_TARD = { voiture: /^(aero\/|sol\/[01]_)/, loin: /^(aero\/|sol\/\d|loin\.webp)/, quad: /^aero\// };
 
-  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false, sourd: false };
+  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false, sourd: false, reprises: {} };
 
   /* ---------- erreurs lisibles ---------- */
   function erreur(code, texte) {
@@ -301,6 +301,7 @@
       });
       var delai = new Promise(function (oui, non) { setTimeout(function () { non(new Error('délai')); }, garde ? 2500 : 15000); });
       return Promise.race([reseau, delai]).then(function (m) { memoire.sourd = false; return memoire.monde = memoire.monde || m; }, function () { // deux demandes se sont croisées : la même table pour tous
+        if (memoire.monde) return memoire.monde; // l'autre a eu sa réponse : le réseau n'est pas sourd
         memoire.sourd = true;
         if (garde) return garde;
         throw erreurReseau(0);
@@ -478,13 +479,17 @@
   /* ---------- images ---------- */
   function image(monde, chemin) {
     if (!monde.fichiers[chemin]) return Promise.reject(erreur('absent', 'Image absente du décor\u00a0: ' + chemin));
-    var url = versionne(monde, chemin);
-    return contenu({ chemin: chemin, url: url, octets: monde.fichiers[chemin] }, null, null, estHd(chemin)).then(function (b) {
-      return bitmap(b).catch(function (e) { // illisible : si le réseau répond, on ne la garde pas, la prochaine demande ira la reprendre
-        function relance() { throw e; }
-        return repond().then(function (oui) { return oui ? ouvreCache() : null; }).then(function (c) { return c ? c.delete(url) : null; }).then(relance, relance);
-      });
+    var f = { chemin: chemin, url: versionne(monde, chemin), octets: monde.fichiers[chemin] };
+    return contenu(f, null, null, estHd(chemin)).then(function (b) {
+      return bitmap(b).catch(function (e) { reprend(f); throw e; });
     }, function (e) { throw e && e.code ? e : erreurReseau(0); });
+  }
+  /* Une photo illisible n'est jamais jetée : une fois n'est pas perdu (la mémoire a pu manquer), et sans elle l'avion ne partirait plus hors ligne. Le réseau en rend une neuve,
+     qui prend sa place sans faire attendre personne : la prochaine demande la trouvera. S'il ne répond pas, l'ancienne reste */
+  function reprend(f) {
+    if (memoire.reprises[f.url] || horsLigne() || memoire.sourd) return;
+    memoire.reprises[f.url] = true;
+    telecharge(f, null, function () {}, true).then(function (b) { return ranger(f.url, b); }, function () { delete memoire.reprises[f.url]; });
   }
   /* telle quelle (première ligne = nord, pas de retournement, couleurs intactes) */
   function bitmap(b) {
@@ -715,7 +720,7 @@
     garder: garder, tenir: tenir, messageDe: messageDe, ceder: ceder,
     sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
-    oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
+    oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.reprises = {}; memoire.plein = false; },
     _telecharge: insiste, _repond: repond, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour les autres chargeurs, qui rangent ailleurs mais téléchargent pareil
     _liste: liste, _requis: requis, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
   };
