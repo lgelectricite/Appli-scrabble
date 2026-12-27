@@ -668,6 +668,10 @@ async function reseau(browser) {
     await q.route('**/js/sim/' + f + '.js', x => x.fulfill({ status: 404, body: '' })); await q.goto(SITE); await q.waitForSelector('#btn-secours', { state: 'attached' });
     check('sans ' + f + '.js, l’appli tient et propose de se recharger', !mal && await q.locator('.game-tile[data-g="quad"]').count() === 0 && await q.locator('#catalog .game-tile').count() > 20); await c.close();
   }
+  /* la page d’avant Crampons, que le site rend encore quelques minutes après la publication, avec les fichiers de la version neuve : rien n’est cassé, on ne propose pas de tout recharger */
+  { const c = await browser.newContext({ viewport: { width: TEL[0], height: TEL[1] }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), q = await c.newPage(); let mal = 0, ote = false; q.on('pageerror', () => { mal++; });
+    await q.route(SITE, async x => { const r = await x.fetch(), h = await r.text(), vieille = h.replace(/<script data-quad>[\s\S]*?<\/script>/, ''); ote = vieille !== h; await x.fulfill({ response: r, body: vieille }); }); await q.goto(SITE); await q.waitForSelector('#catalog .game-tile');
+    check('la page d’avant Crampons avec les fichiers de la neuve : les autres jeux sont là, sans fausse alerte', ote && !mal && await q.locator('.game-tile[data-g="quad"]').count() === 0 && await q.locator('#catalog .game-tile').count() > 20 && await q.locator('#btn-secours').count() === 0, [ote, mal, await q.locator('#btn-secours').count()]); await c.close(); }
 }
 
 /* ================================================================ 5. ce qui arrive n’est pas toujours ce que l’on attend, et rien ne vient par surprise */
