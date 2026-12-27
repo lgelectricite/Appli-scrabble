@@ -51,11 +51,21 @@ et la plupart des petits. Restent :
 - `tests/test_avion_systemes.js` mesure la mémoire au ramasse-miettes près (« moins de 600 octets » : 1092 pour la Cigale, une fois sur GitHub, sans que rien ait changé). Relancer suffit ; mais il peut retenir une publication.
 
 Vus en répétant la mise en ligne, le 27 décembre 2026 ; tous étaient déjà dans la version 77, et aucun ne touche un seul jeu :
-- `js/app.js`, `quitToHome` : la partie gardée est effacée, sans question, par « Mon profil » puis « Retour », par une invitation à laquelle on renonce, et en ouvrant la tuile d’un simulateur (`ouvreJeu`).
+- `js/app.js`, `quitToHome` : la partie gardée est effacée, sans question, par « Mon profil » puis « Retour », par une invitation à laquelle on renonce, et en ouvrant la tuile d’un simulateur ou un lien d’invitation à Crampons (`ouvreJeu`).
 - `js/app.js`, `rechargerPropre` (« Recharger l’application ») : sans réseau, l’appli s’efface et ne se rouvre plus ; avec du réseau, les décors sont à reprendre. Refuser sans réseau, et garder les réserves de décors.
 - `js/app.js`, `openReglages` : la version affichée est la dernière par ordre alphabétique (« v99 » après « v100 »), même quand son installation a échoué.
 - `sw.js`, `install` : interrompue (téléphone plein, réseau lent), elle repart de zéro ; et un fichier que le serveur rendrait encore dans sa version d’avant est gardé jusqu’à la version suivante. Vérifier le vrai site dix minutes après chaque publication.
 - Une page qui met plus de 2,5 s à venir est servie dans la version gardée : juste après une publication, une invitation à un jeu tout neuf s’y montre à l’ancienne, et il faut retoucher le lien.
+
+Vus par la dernière relecture, le même jour ; aucun n’a retenu la mise en ligne. « Essayé » : sur une copie, dans Node ou un navigateur, sans repasser toute la suite d’essais.
+- `js/sim/charge.js`, `requis()` : quand le premier téléchargement de l’avion s’arrête en route (réseau coupé, ou « Annuler »), la voiture refuse ensuite de partir sans réseau, pour des images d’aérodrome qu’elle ne montre pas ; Crampons aussi, mais il faut tomber sur une seconde précise.
+  Déjà là en 77 pour la voiture. Essayé : ne réclamer ces images qu’avec du réseau, `if (!re || !loin && !horsLigne() && …`.
+- `js/sim/charge.js`, `avec()` : sans réseau, un paquet du décor commun qui refuse deux fois de se déplier fait effacer les six, et aucun des trois jeux ne part plus avant le retour du réseau. Essayé : ne rien effacer sans réseau.
+- `js/sim/charge.js`, `reprend()` : la photo neuve est rangée sans que sa taille soit vérifiée, et si la place manque pour la ranger, le téléphone est dit « plein » alors qu’il ne manque rien. Essayé : ne ranger que si `b.size === f.octets`, et sans toucher à `memoire.plein`.
+- `js/sim/voiture-charge.js`, `lu()` : une photo de Corniche illisible est effacée avant d’être redemandée, même sans réseau (lu dans le code, pas joué). Suivre plutôt `charge.js` : garder l’ancienne tant que la neuve n’est pas là.
+- Bas de `js/app.js` : une place en ligne datée du futur (horloge avancée, puis remise à l’heure) empêche la sortie de Crampons de se rouvrir seule après un rechargement ; la tuile y ramène. Essayé : compter pour zéro une date à venir, dans cette comparaison seulement.
+  Ne pas toucher à `siegeRecent()` : un invité y perdrait sa place.
+- `sw.js`, dernière règle : un fichier absent de la réserve est attendu sans limite. Une version qui ajouterait une feuille de style ou un script resterait blanche sur un réseau connecté mais muet ; `index.html` ne s’en garde que pour les fichiers de Crampons. En faire autant pour tout nouveau fichier.
 
 ## 4. Idées, sans urgence
 Relevées par quatre relecteurs neufs ; rien n’est commencé.

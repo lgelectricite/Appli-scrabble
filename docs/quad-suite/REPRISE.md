@@ -3,11 +3,12 @@
 À lire en premier, puis `docs/JEU-QUAD.md` (le cahier : contrats entre fichiers, poids, essais), `docs/V2-GUIDE.md` et `docs/JEUX-3D.md`. Tenu à jour le 27 décembre 2026, jour de la mise en ligne.
 
 ## 1. La règle d’or : une seule session à la fois sur cette branche
-**Le jeu est en ligne depuis la version 78 de l’appli** : `main` le contient en entier. Pour le reprendre : `git fetch origin main claude/jeu-quad`, réunir d’abord `main` dans `claude/jeu-quad`, y travailler, et vérifier auprès du propriétaire que l’autre session a passé la main.
+**Le jeu est en ligne depuis la version 78 de l’appli** (27 décembre 2026, réunion `d46c9f46`) : `main` le contient en entier. Pour le reprendre : `git fetch origin main claude/jeu-quad`, réunir d’abord `main` dans `claude/jeu-quad`, y travailler, et vérifier auprès du propriétaire que l’autre session a passé la main.
 
-**Revenir à la version d’avant** (répété sur une copie avant la mise en ligne) : `git fetch origin main`, `git checkout -b retour origin/main`, `git revert -m 1 --no-edit <la réunion « Version 78 »>`, puis `CACHE` dans `sw.js` à un numéro
-plus grand que tous ceux déjà publiés (jamais 77 : les téléphones gardent la version au plus grand numéro), un commit « Version N : retour à la version 77 », `git push origin HEAD:main`. Les joueurs gardent tout, sauf le terrain de Crampons,
-à retélécharger s’il revient. Retirer Crampons seul est plus long : `tests/test_quad.js` le refuse. Et toujours avec l’accord du propriétaire.
+**Revenir à la version d’avant** (répété sur une copie, même après une version publiée depuis) : `git fetch origin main`, `git checkout -b retour origin/main`, `git read-tree -u --reset b14c5b61` (la version 77, telle quelle), puis `CACHE` dans `sw.js` à un numéro
+plus grand que tous ceux déjà publiés (jamais 77 : les téléphones gardent la version au plus grand numéro), un seul commit « Version N : retour à la version 77 », `git push origin HEAD:main`. Ce que les versions suivantes ont apporté part avec. Les joueurs gardent tout,
+sauf le terrain de Crampons, à retélécharger s’il revient. Retirer Crampons seul est plus long : `tests/test_quad.js` le refuse. Et toujours avec l’accord du propriétaire.
+Pour le remettre ensuite : réunir ce `main`-là dans une branche en efface tout Crampons. `git revert --no-edit <le commit du retour>` le ramène, sans conflit ; puis `CACHE` à un numéro plus grand encore.
 
 Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un dossier de travail : il n’existe plus. Tout ce qui sert est dans le dépôt ; les fichiers de `js/` sont la seule vraie source.
 
@@ -40,7 +41,7 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 - Node : `node tests/tout.js`, et `test_quad.js`, `test_quad_physique.js`, `test_quad_sol.js`, `test_quad_relief.js`, `test_quad_missions.js`, `test_quad_jeu.js`, `test_quad_ensemble.js`, `test_quad_maisons.js` (ou d’un coup le lot `quad` de `tests/lot.js`) ; GitHub les passe à chaque envoi.
 - Navigateur : `tests/README.md` ; `tests/browser/test_quad.js` par parties (menu, partie, tour, reseau, versions, finesse, avion, ensemble…), `test_quad_partie.js`, `test_quad_carte.js`, `test_quad_messages.js`, `test_quad_sons.js`, `test_quad_image.js` (triangles, appels, mémoire, seize images par nuanceur ; « fine » : avec la haute finesse) et `test_quad_pistes.js` (le même compte sur les 132 km de pistes).
   Sur les machines de GitHub : `[navigateur: quad quad_partie quad_image quad_pistes quad_pistes_haute quad_carte quad_messages quad_sons]` dans le message du dernier commit envoyé sur une branche `claude/…`.
-- Vrai Safari, sur les Mac de GitHub : `[safari: crampons]` dans le message du dernier commit (`[safari: crampons/iphone]` : l’iPhone simulé seulement). `tests/safari/crampons.js` joue cinq sorties : l’image et la peinture relues dans la carte graphique,
+- Vrai Safari, sur les Mac de GitHub : `[safari: crampons]` dans le message du dernier commit (`[safari: crampons/iphone]` : l’iPhone simulé seulement ; avec `enligne`, la même chose sur le vrai site). `tests/safari/crampons.js` joue cinq sorties : l’image et la peinture relues dans la carte graphique,
   un vrai doigt sur la pédale, la cadence, la mémoire, et « Rouler ensemble » avec deux amis simulés ; `crampons_lent.js` refait la rivière sur un téléphone débordé ; `crampons_puce.js` dit ce que la carte graphique d’Apple lit de nos images ; `crampons_amis.js` ne joue que « Rouler ensemble », avec ce que met chaque nouvelle à arriver. Un Mac se fait parfois attendre un quart d’heure, ou ne vient pas : relancer.
 - **Rouler ensemble : jamais d’essai sur le vrai relais de la famille**, seulement `tests/relais-local.js`.
 - À l’œil, après tout changement d’image : `node tests/outils/tour-quad.js <dossier> [mission …]` joue les missions à l’image et range quatre photos de chacune, comme le joueur les voit. Les 27 ont été regardées ainsi le 26 décembre 2026 ;

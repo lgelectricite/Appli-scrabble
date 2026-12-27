@@ -236,6 +236,7 @@ async function joue(p) {
    du dépôt, qui tourne ici, avec « ws » ; jamais celui de l’appli, qui sert à toute une famille : une page qui en chercherait un autre serait arrêtée net */
 async function ensemble(p) {
   console.log('--- rouler ensemble, qualité ' + p.qualite + ' ---');
+  if (/^https:/.test(U)) { console.log('    le vrai site est en https, le relais d’ici ne l’est pas : « Rouler ensemble » ne se joue que sur le serveur d’ici'); return; }
   const A = require('../outils/amis-quad.js'), relais = await A.relais(), lit = (m, s, d) => W.attends((m, s) => { const e = document.querySelector(s); return !!e && new RegExp(m).test(e.innerText.replace(/\s+/g, ' ')); }, d || 120000, m, s), texte = s => W.ev(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; }, s);
   /* le courrier : chaque état de machine qui part ou qui arrive, et quand ; la page et l’ami vivent sur le même ordinateur, à la même heure */
   const facteur = (l, sens, d) => { if (l.length < 6000 && String(d).indexOf('"t":"e"') > 0) { const e = JSON.parse(d).d.e; l.push([sens, Date.now(), Array.isArray(e) ? e[e.length - 1] : e]); } };
