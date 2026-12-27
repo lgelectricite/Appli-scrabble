@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GGgames</title>
-  <meta name="description" content="GGgames : 26 jeux entre amis, sur un seul téléphone ou chacun chez soi — Words, poker, quiz, Manoir, Puissance 4, bataille navale…">
+  <meta name="description" content="GGgames : 27 jeux entre amis, sur un seul téléphone ou chacun chez soi — Words, poker, quiz, Manoir, Puissance 4, bataille navale…">
   <!-- aperçu du lien d'invitation (WhatsApp, SMS, Messenger…) -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="GGgames">
   <meta property="og:title" content="🎲 On se fait une partie sur GGgames ?">
-  <meta property="og:description" content="Touchez le lien pour rejoindre la partie : 26 jeux entre amis, sans compte, sans pub.">
+  <meta property="og:description" content="Touchez le lien pour rejoindre la partie : 27 jeux entre amis, sans compte, sans pub.">
   <meta property="og:image" content="https://lgelectricite.github.io/Appli-scrabble/icons/icon-512.png">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
@@ -49,8 +49,41 @@
   <link rel="stylesheet" href="css/games/avion.css">
   <link rel="stylesheet" href="css/games/avion-console.css">
   <link rel="stylesheet" href="css/games/voiture.css">
+  <script>
+  /* Juste après une publication, cette page peut être servie avec les fichiers de
+     la version d'avant, gardés sur le téléphone. Si elle en réclame un de plus et
+     que le réseau ne répond pas, elle l'attend sans fin, toute blanche. La feuille
+     de Crampons, puis ses scripts (plus bas), ne se demandent donc qu'une fois les
+     fichiers communs à jour : --crampons est dans css/style.css. */
+  if (getComputedStyle(document.documentElement).getPropertyValue('--crampons'))
+    document.write('<link rel="stylesheet" href="css/games/quad.css">');
+  </script>
 </head>
 <body>
+
+  <!-- Un lien d'invitation de Crampons, ouvert pour la première fois sur un réseau
+       lent : on dit ce qui arrive, plutôt que de montrer l'accueil général, dont
+       les touches ne répondent pas encore. S'en va dès que l'appli est là. -->
+  <script>
+  (function () {
+    var qui = /[?&]de=([^&]*)/.exec(location.search), d;
+    if (!/[?&]jeu=quad(&|$)/.test(location.search) || location.hash.indexOf('#c=') !== 0) return;
+    try { qui = qui ? decodeURIComponent(qui[1].replace(/\+/g, ' ')).trim().slice(0, 14) : ''; } catch (e) { qui = ''; }
+    document.body.insertAdjacentHTML('afterbegin', '<div id="qd-seuil" class="qd" role="status" style="position:fixed;inset:0;z-index:9999;max-width:none;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;background:linear-gradient(180deg,#2a2118,#14120e 70%)"><h2 style="margin:0 0 22px;font-size:31px;line-height:1.15"></h2><div class="qd-patience porte" style="text-align:left"><i></i><p>On ouvre Crampons…<small style="display:block">Le réseau se fait attendre.</small></p></div></div>');
+    d = document.getElementById('qd-seuil');
+    d.querySelector('h2').textContent = (qui || 'On') + ' vous invite';
+    document.addEventListener('DOMContentLoaded', function () { d.parentNode.removeChild(d); });
+    /* un téléphone resté à la version d'avant n'a pas encore Crampons : la neuve installée, on rouvre l'invitation, si elle est toujours à l'écran
+       avec son code. Un prénom que l'on tape se garde en quittant sa case : on attend jusque-là */
+    var lien = location.href, code = location.hash.slice(3).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), sw = navigator.serviceWorker;
+    function rouvre() {
+      var c = document.getElementById('online-code'), a = document.activeElement;
+      if (!document.querySelector('#screen-online.active #online-invit:not(.hidden)') || !c || c.value.toUpperCase() !== code) return;
+      if (a && a.tagName === 'INPUT' && a.offsetParent) setTimeout(rouvre, 1500); else location.replace(lien);
+    }
+    if (sw) sw.addEventListener('controllerchange', rouvre);
+  })();
+  </script>
 
   <!-- ============ ACCUEIL : CATALOGUE ============ -->
   <section id="screen-home" class="screen active">
@@ -288,6 +321,8 @@
         et sommets © les contributeurs d’OpenStreetMap, par Overture Maps (ODbL ; data/europe/base.bin et data/europe/a,
         qui en sont tirés, sont sous la même licence) ; aéroports OurAirports, pays, frontières et mers Natural Earth
         (domaine public). Les guidages ILS et leurs fréquences sont ceux du jeu, pas ceux de la réalité.
+        Crampons, les quads et buggys : relief laser, photos aériennes et pistes de l’IGN (Licence Ouverte Etalab 2.0,
+        décembre 2026) ; matières, roches et plantes d’origine CC0.
         Le détail est dans les réglages de chaque jeu. Tout le reste : GGgames.</p>
     </details>
     <button class="btn link" data-back>← Retour</button>
@@ -697,6 +732,16 @@
   <script src="js/sim/avion-urgences.js"></script>
   <script src="js/games/avion.js"></script>
   <script src="js/games/voiture.js"></script>
+  <script data-quad>
+  /* Crampons : seulement avec un chargeur (js/sim/charge.js) qui le connaît (voir en haut de la page). Une invitation, elle, a besoin du réseau :
+     on les demande toujours, et la page d'attente ci-dessus dit pourquoi rien ne vient. data-quad dit à js/app.js que cette page connaît Crampons. */
+  (function () {
+    var c = window.GG && window.GG.sim && window.GG.sim.charge;
+    if (!/[?&]jeu=quad(&|$)/.test(location.search) && !(c && c._SCRIPTS && c._SCRIPTS.quad)) return;
+    document.write((document.querySelector('link[href="css/games/quad.css"]') ? '' : '<link rel="stylesheet" href="css/games/quad.css">') +
+      '<script src="js/sim/quad-charge.js"><\/script><script src="js/games/quad.js"><\/script>');
+  })();
+  </script>
   <script src="js/app.js"></script>
   <script>
   /* Filet ultime, volontairement placé DANS la page : si l'application ne

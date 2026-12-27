@@ -41,6 +41,15 @@ exports.telephone = function (nom) {
   return a;
 };
 
+/* un iPhone simulé qui s’allume lance cent petits programmes d’un coup (widgets, actualités…) : la machine s’essouffle, et Safari perd l’image en plein chargement.
+   On attend que sa charge retombe, huit minutes au plus (ouvrir({ calme: true })) */
+exports.calme = async function () {
+  const t = Date.now(); let c;
+  do { await attends(10000); c = parseFloat(sh('sysctl -n vm.loadavg').replace(/^[{\s]+/, '').replace(',', '.')) || 0; } while (c >= 8 && Date.now() - t < 480000);
+  const d = Math.round((Date.now() - t) / 1000) + ' s, charge ' + c;
+  console.log(c < 8 ? '    la machine s’est calmée en ' + d : '    la machine est encore débordée après ' + d + ' ; on joue quand même. Les plus gourmands :\n' + sh('ps -axo pcpu,pid,comm -r | head -8'));
+};
+
 /* un appui fait par la page : un sélecteur, ou un point de la fenêtre */
 const TOUCHE = quoi => {
   const e = typeof quoi === 'string' ? document.querySelector(quoi) : document.elementFromPoint(quoi[0], quoi[1]); if (!e) throw new Error('rien à toucher : ' + quoi);
@@ -99,7 +108,7 @@ exports.toilesDeLecture = force => {
 };
 exports.ouvrir = async function (o) {
   const iphone = o.sur === 'iphone', port = o.port || 4455, tel = iphone ? exports.telephone(o.appareil) : null, dit = [];
-  if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); }
+  if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); if (o.calme) await exports.calme(); }
   let D = null;
   const lance = () => { const x = D = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] }); x.stdout.on('data', q => dit.push(String(q))); x.stderr.on('data', q => dit.push(String(q))); x.on('exit', (c, sig) => { dit.push('safaridriver sorti (' + c + ', ' + sig + ')\n'); if (D === x) D = null; }); };
   function demande(m, u, corps, delai) {
@@ -135,8 +144,9 @@ exports.ouvrir = async function (o) {
     const va = async () => demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
     try { return await va(); } catch (e) { if (!/intercept/.test(e.message)) throw e; await W.ev(sel => { document.querySelector(sel).scrollIntoView({ block: 'center' }); return 1; }, sel); await attends(400); return va(); }      // il était sous l’en-tête
   };
-  /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms */
-  W.doigt = (x, y, ms) => iphone ? W.ev(TOUCHE, [x, y]) : demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
+  /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms ; vraiDoigt : par le pilote toujours, même sur l’iPhone, une fois la bulle fermée */
+  W.doigt = (x, y, ms) => iphone ? W.ev(TOUCHE, [x, y]) : W.vraiDoigt(x, y, ms);
+  W.vraiDoigt = (x, y, ms) => demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
   W.image = async f => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     if (iphone) { sh('xcrun simctl io ' + tel.id + ' screenshot ' + JSON.stringify(f)); if (fs.existsSync(f)) return; }      // tout l’écran, barres de Safari comprises

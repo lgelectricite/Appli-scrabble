@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         # la liste des suites de chaque lot : tests/lot.js
-        lot: [appli, relais, avion, pilote, europe, route, corniche]
+        lot: [appli, relais, avion, pilote, europe, route, corniche, quad]
     steps:
       - uses: actions/checkout@v4
         with:

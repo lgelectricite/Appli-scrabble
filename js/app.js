@@ -2174,12 +2174,31 @@
     });
   }
 
+  /* Crampons, à plusieurs : une invitation reçue pendant un autre jeu, ou une
+     sortie que le téléphone a fermée. Dix minutes au plus : elle passe devant,
+     sauf si l'on a joué à autre chose « depuis ». */
+  function renderRappelSortie(box, depuis) {
+    var quad = window.GG.byId.quad;
+    var r = quad && quad.rappel ? quad.rappel() : null;
+    if (!r || r[2] < depuis) return false;
+    box.innerHTML = '<div class="reprise" data-jeu="quad" role="button" tabindex="0" id="btn-reprise">' +
+      '<span class="rp-ic">' + catInfo('quad').icone + '</span>' +
+      '<span class="rp-tx"><span class="rp-t">' + window.GG.esc(r[0]) + '</span>' +
+      '<span class="rp-s">Crampons · code ' + window.GG.esc(r[1]) + '</span></span>' +
+      '<span class="rp-go">Y aller ▶</span></div>' +
+      '<button class="rp-x" id="btn-reprise-x" aria-label="Oublier cette sortie">✕</button>';
+    $('btn-reprise').addEventListener('click', function () { quad.rappelle(true); ouvreJeu('quad'); });
+    $('btn-reprise-x').addEventListener('click', function () { quad.rappelle(false); renderReprise(); });
+    return true;
+  }
+
   function renderReprise() {
     var box = $('home-reprise');
     if (!box) return;
     var sv = lisSauvegarde();
+    var sg = sv ? null : siegeRecent();
+    if (renderRappelSortie(box, (sv || sg || { ts: 0 }).ts)) return;
     if (!sv) {
-      var sg = siegeRecent();
       if (sg) renderRepriseInvite(box, sg); else box.innerHTML = '';
       return;
     }
@@ -2484,7 +2503,7 @@
     { id: 'classiques', titre: 'Grands classiques', ic: '🎲', jeux: ['p4', 'morpion', 'bataille', 'yams', 'cochon', 'memory'] },
     { id: 'reflexion', titre: 'Réflexion', ic: '🧩', jeux: ['sudoku', 'bonbons'] },
     { id: 'soiree', titre: 'Soirée entre amis', ic: '🎉', jeux: ['imposteur', 'manoir', 'quiz', 'proche', 'chat'] },
-    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion', 'voiture'] }
+    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion', 'voiture', 'quad'] }
   ];
   var FILTRES = [
     { id: 'tous', t: '✨ Tous' },
@@ -2504,8 +2523,11 @@
     return window.GG.byId[id];
   }
 
+  // m.ensemble : à combien l'on joue au plus par le salon du jeu lui-même
+  // (Crampons) ; le salon commun, lui, ne regarde que min et max
   function playersLabel(m) {
-    return m.min + (m.max > m.min ? '–' + m.max : '') + ' joueur' + (m.max > 1 ? 's' : '');
+    var n = m.ensemble || m.max;
+    return m.min + (n > m.min ? '–' + n : '') + ' joueur' + (n > 1 ? 's' : '');
   }
 
   function tuileHtml(m, i) {
@@ -2520,7 +2542,7 @@
 
   function correspond(m, filtre) {
     if (filtre === 'tous') return true;
-    if (filtre === 'plusieurs') return m.max > 1;
+    if (filtre === 'plusieurs') return (m.ensemble || m.max) > 1;
     if (filtre === 'solo') return m.max === 1 || !!m.bot;
     return false;
   }
@@ -2577,7 +2599,11 @@
     function tuiles(ids) {
       var h = '';
       ids.forEach(function (id) {
-        if (id !== 'mots' && !window.GG.byId[id]) { if (manquants.indexOf(id) === -1) manquants.push(id); return; }
+        if (id !== 'mots' && !window.GG.byId[id]) {
+          // la page d'avant Crampons, servie encore quelques minutes après la publication, ne le connaît pas : rien n'est cassé, il viendra avec la neuve
+          if (manquants.indexOf(id) === -1 && (id !== 'quad' || document.querySelector('script[data-quad]'))) manquants.push(id);
+          return;
+        }
         try { h += tuileHtml(catInfo(id), idx++); poses++; } catch (e) { manquants.push(id); }
       });
       return h;
@@ -3862,7 +3888,15 @@
       if (msg.refus && !gameStarted()) {
         if (guestNet) { try { guestNet.close(); } catch (e) {} guestNet = null; }
         if (netKind === 'online') {
+          var crampons = window.GG.byId.quad, sonCode = onlineCode;
           onlineFerme();
+          if (/Crampons/.test(motif) && crampons && crampons.invite && sonCode) {
+            // le code d'une sortie de Crampons, tapé ici : son salon s'en occupe
+            mode = null;
+            crampons.invite(sonCode, '');
+            ouvreJeu('quad');
+            return;
+          }
           showError('online-error', motif);
           $('online-step-lobby').classList.add('hidden');
           $('online-step-code').classList.remove('hidden');
@@ -5066,6 +5100,8 @@
     });
     $('btn-menu-quit').addEventListener('click', function () {
       showOverlay('overlay-menu', false);
+      var ouverte = miniMod && miniMod.enQuittant ? miniMod.enQuittant() : ''; // une sortie de Crampons ouverte à d'autres
+      if (ouverte) { askConfirm('Quitter Crampons', ouverte, quitToHome); return; }
       if (rienAReprendre()) { quitToHome(); return; }
       askConfirm('Quitter la partie', 'La partie en cours sera perdue. Continuer ?', quitToHome);
     });
@@ -5103,6 +5139,15 @@
           if (q.get('jeu') || q.get('de')) invit = { jeu: q.get('jeu') || '', de: (q.get('de') || '').slice(0, 14) };
         } catch (e) {}
         history.replaceState(null, '', location.pathname);
+        // un jeu qui a son propre salon (Crampons) reçoit lui-même ses invités,
+        // même si son menu est déjà ouvert
+        var hote = court && invit && window.GG.byId[invit.jeu];
+        if (hote && hote.invite) {
+          if (hote.invite(court, invit.de)) return;
+          if (!gameStarted()) ouvreJeu(hote.id);
+          else toast((invit.de || 'On') + ' vous invite dans ' + hote.nom + '\u00a0: finissez votre partie, l’invitation vous y attend.');
+          return;
+        }
         if (gameStarted() || !court) return;
         showOnlineJoin(court, invit);
         return;
@@ -5129,6 +5174,9 @@
     if (reprise && window.GG.byId[reprise] && !gameStarted()) {
       ouvreJeu(reprise);
       toast('Nouvelle version installée\u00a0: vous pouvez reprendre');
+    } else if (!gameStarted() && $('screen-home').classList.contains('active') && window.GG.byId.quad && window.GG.byId.quad.sortieGardee &&
+        window.GG.byId.quad.sortieGardee() > (lisSauvegarde() || siegeRecent() || { ts: 0 }).ts) {
+      ouvreJeu('quad'); // la page s'est rechargée au milieu d'une sortie de Crampons : son salon y reprend sa place, sauf si l'on a joué à autre chose depuis
     }
 
     // Service worker (fonctionnement hors ligne + mise à jour automatique)

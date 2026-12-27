@@ -19,15 +19,19 @@
      reprendre). Ne changer le nom du cache que si sa forme change.
    - Corniche (data/corniche/) a le sien, CORNICHE, rempli de la même façon par
      js/sim/voiture-charge.js, d'après data/corniche/corniche.json.
+   - Crampons (quads et buggys) aussi : ses terrains et ses véhicules (data/quad/,
+     table quad.json) vont dans QUAD, rempli par js/sim/quad-charge.js.
    - L'Europe du jeu d'avion (data/europe/) a le sien, EUROPE. js/sim/europe.js
      y range et en retire lui-même (il tient un plafond) : ici, on n'y écrit rien. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
-var CACHE = 'gggames-v77';
+var CACHE = 'gggames-v78';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 var CORNICHE = 'gggames-corniche-1';
 var CORNICHE_RE = /\/data\/corniche\/.+/;
+var QUAD = 'gggames-quad-1';
+var QUAD_RE = /\/data\/quad\/.+$/;
 var EUROPE = 'gggames-europe-1';
 var EUROPE_RE = /\/data\/europe\/.+/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
@@ -85,7 +89,37 @@ var LEGERS = [
   'img/avion-ch-ligne.webp',
   'img/avion-ch-imprevus.webp',
   'img/avion-ch-urgences.webp',
-  'img/avion-ch-maitrise.webp'
+  'img/avion-ch-maitrise.webp',
+  // Crampons : les mêmes noms que dans IMAGES de js/games/quad.js, et des fichiers présents (tests/test_quad.js le vérifie dans les deux sens)
+  'img/quad-tuile.webp',
+  'img/quad-affiche.webp',
+  'img/quad-barnabe.webp',
+  'img/quad-esterel.webp',
+  'img/quad-esteron.webp',
+  'img/quad-sanglier.webp',
+  'img/quad-grillon.webp',
+  'img/quad-sauterelle.webp',
+  'img/quad-tarasque.webp',
+  'js/sim/quad-relief.js',
+  'js/sim/quad-images.js',
+  'js/sim/quad-sol.js',
+  'js/sim/quad-physique.js',
+  'js/sim/quad-fenetre.js',
+  'js/sim/quad-ponts.js',
+  'js/sim/quad-maisons.js',
+  'js/sim/quad-ciel.js',
+  'js/sim/quad-photo.js',
+  'js/sim/quad-decor.js',
+  'js/sim/quad-effets.js',
+  'js/sim/quad-nature.js',
+  'js/sim/quad-modeles.js',
+  'js/sim/quad-missions.js',
+  'js/sim/quad-carte.js',
+  'js/sim/quad-sons.js',
+  'js/sim/quad-ensemble.js',
+  'js/sim/quad-salon.js',
+  'js/sim/quad-finesse.js',
+  'js/sim/quad-jeu.js'
 ];
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];
@@ -132,6 +166,8 @@ var ASSETS = [
   'css/games/avion.css',
   'css/games/avion-console.css',
   'css/games/voiture.css',
+  'css/games/quad.css',
+  'css/games/quad-salon.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
   'vendor/fonts/nunito-latin-var.woff2',
@@ -180,6 +216,8 @@ var ASSETS = [
   'js/sim/charge.js',
   'js/games/avion.js',
   'js/games/voiture.js',
+  'js/sim/quad-charge.js',
+  'js/games/quad.js',
   'js/app.js',
   'icons/favicon.png',
   'icons/icon-192.png',
@@ -243,7 +281,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE && key !== EUROPE) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE && key !== QUAD && key !== EUROPE) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -295,11 +333,11 @@ self.addEventListener('fetch', function (event) {
   }
   // jeux 3D : le chargeur (js/sim/charge.js) range lui-même ce qu'il télécharge,
   // on ne touche pas à ses demandes ; pour les autres, son cache d'abord
-  var corniche = CORNICHE_RE.test(url.pathname), europe = EUROPE_RE.test(url.pathname);
-  if (url.origin === self.location.origin && (corniche || europe || TROISD_RE.test(url.pathname))) {
+  var corniche = CORNICHE_RE.test(url.pathname), quad = QUAD_RE.test(url.pathname), europe = EUROPE_RE.test(url.pathname);
+  if (url.origin === self.location.origin && (corniche || quad || europe || TROISD_RE.test(url.pathname))) {
     if (event.request.headers.get('x-gg-charge')) return;
-    event.respondWith(caches.open(corniche ? CORNICHE : europe ? EUROPE : TROISD).then(function (cache) {
-      var table = /\/(monde|poids|corniche|europe)\.json$/.test(url.pathname);
+    event.respondWith(caches.open(corniche ? CORNICHE : quad ? QUAD : europe ? EUROPE : TROISD).then(function (cache) {
+      var table = /\/(monde|poids|corniche|quad|europe)\.json$/.test(url.pathname);
       return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
         if (hit && !table) return hit;
         return fetch(event.request).then(function (resp) {

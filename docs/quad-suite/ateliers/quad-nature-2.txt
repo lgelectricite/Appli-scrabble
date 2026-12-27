@@ -1,0 +1,79 @@
+export const meta = {
+  name: 'quad-nature-2',
+  description: 'Des pins qui ressemblent à des pins : port, aiguilles, feuilles à leur vraie taille à mi-distance, couleurs relevées sur la photo aérienne, budget tenu',
+  phases: [
+    { title: 'Écrire', detail: 'feuillages à mi-distance, ports et couleurs des arbres' },
+    { title: 'Critiquer', detail: 'forestier, photographe et ingénieur' },
+    { title: 'Reprendre', detail: 'corrections et livraison' },
+  ],
+}
+
+const TETE = `Tu fais partie d’une équipe qui fabrique un vrai simulateur de tout-terrain pour iPhone (quads et buggys 4×4), au rendu hyper réaliste, dans de vrais paysages de la Côte d’Azur.
+Lis d’abord /home/user/atelier/CONSIGNES.md en entier, la partie « Nature » et la fin de /home/user/atelier/RESTES.md, puis docs/JEU-QUAD.md dans /home/user/appli-scrabble (§ 6.1, 6.2 et 6.4),
+l’en-tête de js/sim/quad-nature.js et celui d’outils/quad/plantes.py ; dans /home/user/atelier/rapports/ : plantes.md, plantes-et-affichage-reprise.md, nature-affichage.md et nature-critique.md (défaut « Entre 5 et 40 m, les pins se
+lisent comme des érables ou des thuyas » : c’est lui qui reste).
+`
+
+const MISSION = `
+TA MISSION : les arbres vus entre 10 et 150 m. Fichiers à toi seul : js/sim/quad-nature.js, outils/quad/plantes.py, data/quad/nature/plantes.bin, plantes.webp, plantes-relief.webp (personne d’autre n’y touche en ce moment). Dossier : /home/user/atelier/nature/passe3/. Port : 8841.
+Tes outils existent déjà : /home/user/atelier/nature/affichage/ (essai.html, outils/banc.js, niveaux.js, tailles.js, jardin.py…), /home/user/atelier/photos/photo.js (photos dans le jeu, sans affichage, à un endroit et sous un angle donnés : exemples dans /home/user/atelier/photos/vues-menu-2.json).
+POURQUOI. Photos du jeu prises ce matin en qualité haute : /home/user/atelier/photos/menu2/esterel-cadiere.png, esterel-roc.png, esterel-est.png ; agrandissements feuilles.png et feuilles2.png. Regarde-les d’abord.
+Les pins maritimes de l’Estérel y ont l’air de jeunes peupliers : une colonne feuillue de haut en bas, vert citron, découpée en larges feuilles plates ; l’arbousier a des feuilles deux ou trois fois trop grandes. Le sous-bois de chênes de Barnabé, lui, est très réussi (feuilles3.png, bas) : ne le perds pas.
+CE QU’IL FAUT.
+1. LE PORT. Pin maritime de l’Estérel : 8 à 16 m, tronc nu sur la moitié aux deux tiers de sa hauteur, souvent un peu courbé ou penché par le vent, écorce en grosses plaques brun violacé qui rosissent au soleil ; cime irrégulière, ouverte, faite de quelques étages ou de bouquets portés au bout de branches
+   montantes, avec du ciel au travers ; branches mortes et chicots sous la cime ; jeunes sujets en pointe, plus fournis. Pin d’Alep : plus tortu, cime légère vert clair tirant sur le jaune-gris, écorce grise puis rousse. Pin sylvestre de Barnabé : fût rose orangé dans le haut, cime bleutée en nuages plats. Pin parasol :
+   vraie ombrelle au-dessus d’un grand fût. Une silhouette noire de chacun doit suffire à le nommer. Quelques variantes de plus dans l’Estérel si le poids le permet : une forêt où l’on reconnaît trois fois le même arbre dans l’image n’en est pas une.
+2. LA MATIÈRE DU FEUILLAGE À MI-DISTANCE. Aucune feuille ne doit paraître plus grande qu’une vraie, à aucune distance. Aujourd’hui le niveau moyen remet « moins de rameaux, plus grands » : la feuille grandit avec eux ; puis les réductions de l’image soudent les aiguilles en plaques lobées que le seuil d’opacité découpe net.
+   Mets côte à côte, au même endroit et à la même lumière, au moins deux façons de faire avant de choisir, par exemple : (a) des « grappes » : une planche où huit à douze vrais rameaux sont photographiés ensemble, à leur vraie taille, portée par des plaques arquées au niveau moyen et lointain (de grandes plaques plates ont
+   déjà été essayées et se voyaient : il faut du creux, des normales propres et des bords déchiquetés) ; (b) des rameaux à leur vraie taille, plus nombreux près de l’enveloppe et presque absents dedans, avec un cœur sombre ; (c) des réductions qui gardent la part de ciel (opacité recalée niveau par niveau), un grain fin
+   ajouté à l’échelle de l’écran là où les aiguilles ne se résolvent plus, un bord adouci par l’anticrénelage plutôt que tranché. Un pin à 30 m se lit comme des pinceaux d’aiguilles, sombres au cœur, piqués de clair au bout ; à 80 m, comme des touffes veloutées ; jamais comme des feuilles.
+   Rien ne doit scintiller en roulant : juge sur des rafales.
+3. LA COULEUR. Trop de vert citron. Mesure la vraie couleur des cimes par essence sur les photos aériennes brutes à 20 cm (/home/user/atelier/finesse/ortho20, /home/user/atelier/finesse/*.png ; corrige l’exposition en te calant sur les pistes et la roche, dont les couleurs vraies sont dans data/quad/matieres/matieres.json) et cale les
+   tiennes dessus, au soleil comme à l’ombre. La lumière qui traverse les feuilles à contre-jour reste, mais moins vive pour les aiguilles. Une cime n’a pas une seule teinte : jeunes pousses, vieilles aiguilles rousses au cœur, un arbre sur trente roussi ou sec.
+4. LE BUDGET, contrainte dure : le jeu dépasse aujourd’hui 350 000 triangles par image en qualité haute. La nature doit tenir, ombres non comprises, dans 80 000 triangles en haute, 75 000 en normale, 40 000 en éco ; ses ombres dans 40 000 ; 10 appels au plus ; 15 Mo de textures au plus (12 à 14 aujourd’hui) ; 0,9 Mo à
+   télécharger pour plantes.bin et ses deux images ; n.maj sous 0,5 ms (médiane) ; aucune allocation. Recale CLARTES (la clarté d’un arbre ne change pas quand il change de niveau).
+5. RELECTURE « VRAI IPHONE », à poser EN PREMIER (une heure, sûr, sans rapport avec l’image), avec les remèdes écrits et vérifiés dans /home/user/atelier/jeu/revue-iphone/ : memoire.md § 2 (compile-nature-sans-limite ; annuler-non-transmis, ligne de quad-nature.js ; minuteries-bridees), duree.md point 1 (alleger : l’herbe d’abord, en
+   douceur, quand le téléphone a chaud), puce.md (traces-herbe-envoient-tout). node /home/user/atelier/controle/cles-iphone.js dit ce qui manque. Jamais de « flat » de plus dans un nuanceur, jamais d’écriture partielle dans un grand tampon (RESTES.md, « Leçon du vrai iPhone »).
+6. Tout le reste demeure : fondus, ouverture du feuillage devant l’œil, herbe couchée, ombres des machines, pays, interface. Aucune image extérieure à part les sources CC0 déjà citées. Un atelier voisin (« jeu : image ») travaille dans les autres fichiers du décor : ne touche pas aux siens.
+CONTRÔLE. Aux mêmes endroits, avant et après : les trois vues de /home/user/atelier/photos/vues-menu-2.json à l’Estérel, deux à l’Estéron et deux à Barnabé, à 8 h 30, 13 h et 17 h ; une allée de pins de chaque essence à 10, 20, 40, 80 et 150 m ; des rafales de dix images à 0,1 s en roulant. Détoure des cimes sur le ciel et regarde le
+contour : pour les pins, plus aucun contour lobé. REGARDE-LES toi-même, recommence jusqu’à ce qu’un forestier nomme chaque arbre et qu’un photographe hésite.
+Puis node tests/test_syntaxe.js, node tests/test_quad.js, et python3 outils/quad/table.py si un poids a changé.
+La machine est très chargée : rendus Blender à deux fils, « nice -n 10 », une chose lourde à la fois.`
+
+const CONSTAT = {
+  type: 'object',
+  properties: {
+    note: { type: 'number', description: 'Réalisme des arbres sur 10, sans complaisance' },
+    avis: { type: 'string' },
+    defauts: { type: 'array', items: { type: 'object', properties: {
+      quoi: { type: 'string' }, preuve: { type: 'string', description: 'image (chemin absolu), mesure, fichier:ligne' }, remede: { type: 'string', description: 'précis et faisable' },
+      poids: { type: 'string', enum: ['décisif', 'visible', 'détail'] } }, required: ['quoi', 'preuve', 'remede', 'poids'] } },
+  },
+  required: ['note', 'avis', 'defauts'],
+}
+
+phase('Écrire')
+const jet = await agent(TETE + MISSION + `\nCompte rendu : ce qui a changé et pourquoi, façons comparées (images côte à côte), mesures avant et après (appels, triangles par qualité, ombres, mémoire, poids, temps), captures à regarder (chemins absolus), limites franches.`, { label: 'nature : feuillages', phase: 'Écrire' })
+
+phase('Critiquer')
+const avis = await agent(TETE + `
+Tu es à la fois FORESTIER de l’Office des forêts, qui a marqué des pins dans l’Estérel et sur les plateaux de l’arrière-pays niçois pendant vingt ans, PHOTOGRAPHE et INGÉNIEUR WebGL. Tu découvres le travail d’un autre. Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/nature/critique3/ (port 8842).
+--- sa mission ---
+${MISSION}
+--- son compte rendu ---
+${jet}
+---
+Fais TES captures (qualités haute et normale, 844×390, échelle 2), dans des endroits qu’il n’a pas montrés autant que dans les siens : pinèdes de l’Estérel, versants d’Alep à l’Estéron, pins sylvestres et chênes de Barnabé ; matin, midi, soir ; à contre-jour ; en roulant (rafales). Nomme chaque arbre à sa seule silhouette, sans regarder
+la réponse, et dis ce qui t’a trompé. Compare la couleur des cimes à la photo aérienne brute. Mesure triangles, appels, ombres, mémoire, temps, allocations, et les clartés d’un niveau à l’autre. Vérifie que ce qui était réussi l’est resté (sous-bois de Barnabé, oliviers, herbe, fondus).
+Dis ce qui trahit encore le faux, du plus décisif au plus petit, avec un remède précis.`, { label: 'nature : œil du forestier', phase: 'Critiquer', schema: CONSTAT })
+
+phase('Reprendre')
+const fin = await agent(TETE + MISSION + `
+---
+DEUXIÈME PASSE. Un premier auteur a tout fait ; son compte rendu :
+${jet}
+Un forestier a jugé :
+${JSON.stringify(avis, null, 1)}
+Lis le code, regarde les images, corrige tout ce qui est décisif ou visible, sans hésiter à refaire une partie ratée. Refais les images et les mesures aux mêmes endroits. Compte rendu final : ce qui a changé, cahier mis à jour (§ 6.4), mesures, captures à regarder (chemins absolus), limites franches.`, { label: 'nature : reprise', phase: 'Reprendre' })
+
+return { jet, avis, fin }
