@@ -100,8 +100,15 @@ GG.sim.charge.ceder(suite)                                       (entre deux tra
                                                                   jamais dans une boucle qui ne fait qu’attendre des photos, elle tournerait à vide)
 ```
 Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise rejetée avec un message en français.
+« Tout garder » (`hd`, et `toutGarder` des autres chargeurs) va chercher des compléments : de quoi jouer est souvent déjà là. S’il perd le réseau, il dit de le
+relancer quand il sera revenu (rien ne reprend tout seul), jamais que le décor manque.
 Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
 survit aux mises à jour de l’appli.
+
+**Un fichier rangé abîmé** (vide, coupé, illisible) ne doit ni bloquer un jeu ni se perdre hors ligne. À la lecture, sa taille est comparée à celle de la
+table ; si elle ne va pas, on demande au réseau s’il répond vraiment (`charge._repond()` : une page de connexion d’hôtel ne compte pas), et seulement alors
+un fichier neuf prend sa place. Sans réseau, celui que l’on a sert tel quel : le jeu a presque toujours un repli. Même règle dans `voiture-charge.js`,
+`quad-charge.js` et `europe.js`. Une photo du sol qui arrive mauvaise après quatre essais n’est plus redemandée : le forfait du joueur n’est pas à nous.
 
 **Une nouvelle version pendant qu’on est dans le menu.** L’appli se met à jour en arrière-plan : le menu ouvert est alors l’ancien, et les scripts chargés
 au moment de décoller seraient les nouveaux. `charge.js` ne les marie pas : `GG.versionNeuve` le lui dit, et `GG.recharger(id)` (js/app.js) recharge la page,
@@ -165,10 +172,16 @@ e.capture() → dataURL ; e.fermer(enchaine)      enchaine : on rouvre dans la f
 e.repos()      la partie est finie, sa carte est à l’écran : le téléphone a le droit de s’éteindre jusqu’au prochain bouton touché
 e.repos(false) le jeu repart sans que cet écran ait été touché (un autre joueur a repris) : l’écran est de nouveau tenu allumé
 GG.sim.retour() → true si le bouton retour d’Android a été traité (pause au lieu de quitter)
+GG.sim.ecran.tenir(nom, bool)      hors d’une partie : l’écran reste allumé tant qu’une raison au moins le veut ; une partie ouverte décide seule
 ```
 Toujours en paysage : plein écran + `screen.orientation.lock` si possible, sinon le conteneur est tourné de 90° en CSS.
 Verrou d’écran allumé (`wakeLock`) pendant la partie seulement : rendu en pause, derrière une carte de panne, sur la carte de fin (`e.repos()`) et
-en quittant, jamais demandé deux fois à la fois. Pause automatique quand l’appli passe en arrière-plan, encoches
+en quittant, jamais demandé deux fois à la fois. Hors d’une partie aussi, le temps d’un téléchargement que l’on attend ou d’un salon : tout passe par
+`GG.sim.charge.eclaire(nom, bool)`, qui va chercher `ecran.js` s’il n’est pas là (`tenir(promesse)` et `jeu()` le font d’eux-mêmes ; `tenir(promesse, true)`
+pour ce que personne n’attend). Ne jamais appeler `navigator.wakeLock` ailleurs : l’iPhone d’avant iOS 18.4, appli posée sur l’écran d’accueil, l’accorde sans
+rien tenir, et c’est `ecran.js` qui a le petit film. Ce film a une piste son : en partant il met en pause la musique du menu (règle de WebKit), que
+`GG.sfx.unlock()` relance ; et il ne part que d’un geste : appeler `tenir(promesse)` dans le toucher lui-même, avant toute réponse du réseau.
+Essai : `tests/browser/test_veille.js`. Pause automatique quand l’appli passe en arrière-plan, encoches
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
@@ -236,6 +249,8 @@ GG.sim.sons.rendre(scenario, secondes) → Promise<AudioBuffer>     hors ligne, 
 ```
 Les avions sont entièrement calculés. Les voitures de « Corniche » jouent de vrais enregistrements (`docs/JEU-VOITURE.md`, § 8.6) ; paquet absent,
 abîmé ou refusé par le téléphone : le moteur calculé prend sa place, sans erreur ni silence. `maj()` ne crée ni nœud ni objet en régime établi.
+**iPhone en silencieux** : Web Audio seul s’y tait. D’ordinaire un lecteur `<audio>` qui a déjà joué suffit (`js/sfx.js`), mais un appel reçu l’efface :
+`creer()` met donc `navigator.audioSession.type` sur `playback` quand le son naît, et sur `auto` quand le dernier est détruit ou que l’on coupe nos sons.
 Tests : `tests/test_sim_sons.js` (Node, un Web Audio de papier : `tests/outils/faux-audio.js`) et `tests/browser/test_sim_sons.js` (le vrai).
 
 ### 4.7 `GG.sim.vol` (js/sim/avion-vol.js) — pur calcul

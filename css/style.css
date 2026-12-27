@@ -464,6 +464,7 @@ textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-we
 .reprise .rp-tx { flex: 1; min-width: 0; }
 .reprise .rp-t { display: block; font-family: var(--f-titre); font-size: 18px; font-weight: 600; }
 .reprise .rp-s { display: block; font-size: 13px; opacity: .9; font-weight: 700; }
+.reprise .rp-n { display: block; font-size: 12px; opacity: .8; font-weight: 700; margin-top: 1px; }
 .reprise .rp-go {
   font-family: var(--f-titre); font-weight: 600; font-size: 15px;
   background: rgba(255, 255, 255, .22); border-radius: 999px; padding: 8px 14px;

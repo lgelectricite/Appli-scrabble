@@ -36,6 +36,9 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
      (sauf ce qui est volontairement rogné par un parent « overflow: hidden »,
      comme les nuages qui traversent la scène du Pendu) */
   async function debordement(p) {
+    // au repos : un mot trouvé grossit un instant (.mel-word.pop), et au bord de l’écran il en sort d’un cheveu
+    await p.waitForFunction(() => !document.querySelector('#mini-area').getAnimations({ subtree: true })
+      .some(a => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity), null, { timeout: 4000 }).catch(() => {});
     return p.evaluate(() => {
       const W = window.innerWidth;
       if (document.documentElement.scrollWidth > W + 1) return 'page ' + document.documentElement.scrollWidth;

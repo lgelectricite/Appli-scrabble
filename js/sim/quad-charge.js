@@ -511,9 +511,11 @@
         function pese(l) { return { octets: total(l), manquants: du(l, deja) }; }
         function part(q) {                                     /* ce qui ne sert qu’à une carte, ou à une machine. Hors ligne, la version d’avant vaut la neuve si elle est entière */
           function a(f) { return famille(f.chemin) === q; }
-          var p = pese(liste(t, null, null, hd).filter(a)), l = v && p.manquants ? liste(v, null, null, hd).filter(a) : [];
+          var p = pese(liste(t, null, null, hd).filter(a)), l = v ? liste(v, null, null, hd).filter(a) : [], la = l.length > 0 && !manque(l, deja).length;
           p.entame = p.manquants > 0 && p.manquants < p.octets;
-          p.avant = l.length > 0 && !manque(l, deja).length;
+          p.du = p.manquants;                                  /* ce que la version neuve demanderait encore */
+          p.avant = p.manquants > 0 && la;                     /* entière dans la version d’avant seulement… */
+          p.neuve = !!v && p.octets > 0 && !p.manquants && !la;       /* … ou dans la neuve seulement : un terrain de l’une et une machine de l’autre ne font pas un départ */
           if (seul && p.avant) p.manquants = 0;
           return p;
         }
@@ -530,7 +532,7 @@
 
   /* ---------- charger ---------- */
   var enRoute = 0;                                             /* chargements en cours ; tenir : l’appli attend leur fin avant de se recharger (js/sim/charge.js) */
-  function compte(p) { function fini() { enRoute--; } var c = GG.sim.charge; enRoute++; p.then(fini, fini); return c && c.tenir ? c.tenir(p) : p; }
+  function compte(p, fond) { function fini() { enRoute--; } var c = GG.sim.charge; enRoute++; p.then(fini, fini); return c && c.tenir ? c.tenir(p, fond) : p; }      /* fond : personne ne l’attend, l’écran peut s’éteindre */
   function jeu(o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal, carte = o.carte, vehicules = o.vehicules;
@@ -578,7 +580,7 @@
       });
     }
     return essaie(true).then(function (p) {
-      if (o.suite !== false) memoire.minuteur = setTimeout(function () { compte(suite({ accord: o.accord })).catch(function () {}); }, DELAIS.suite);
+      if (o.suite !== false) memoire.minuteur = setTimeout(function () { compte(suite({ accord: o.accord }), true).catch(function () {}); }, DELAIS.suite);
       return p;
     });
   }
@@ -683,7 +685,7 @@
 
   var quadCharge = {
     base: '', CACHE: CACHE, VEHICULES: VEHICULES,
-    poids: poids, jeu: depart, suite: function (o) { return compte(suite(o)); }, jeter: jeter, effacer: effacer,
+    poids: poids, jeu: depart, suite: function (o) { return compte(suite(o), !(o && o.force)); }, jeter: jeter, effacer: effacer,
     plein: plein, occupe: function () { return enRoute > 0; }, mo: mo,
     oublier: function () { arreteSuite(); vierge(); },
     /* pour js/sim/quad-finesse.js, et les bancs d’essai */

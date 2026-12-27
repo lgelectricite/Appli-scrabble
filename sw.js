@@ -25,7 +25,7 @@
      y range et en retire lui-même (il tient un plafond) : ici, on n'y écrit rien. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
-var CACHE = 'gggames-v79';
+var CACHE = 'gggames-v80';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 var CORNICHE = 'gggames-corniche-1';
@@ -75,6 +75,7 @@ var LEGERS = [
   'js/sim/voiture-missions.js',
   'js/sim/voiture-jeu.js',
   'img/avion-tuile.webp',
+  'img/voiture-tuile.webp',
   'img/avion-haut.webp',
   'img/avion-titre.webp',
   'img/avion-cigale.webp',
@@ -237,24 +238,29 @@ function pasEnArriere() {
   });
 }
 
+// remplir la réserve de cette version. Interrompue (réseau trop lent, appli
+// refermée), l'installation reprend où elle en était : ce qui est déjà rangé l'a
+// été par cette même version. cache:'reload' contourne le cache HTTP du
+// navigateur : elle embarque toujours des fichiers frais, jamais d'anciens
+function remplir(liste, facultatif) {
+  return caches.open(CACHE).then(function (cache) {
+    return Promise.all(liste.map(function (u) {
+      return cache.match(u).then(function (deja) {
+        if (deja) return null;
+        return fetch(new Request(u, { cache: 'reload' })).then(function (r) {
+          if (r.ok) return cache.put(u, r);
+          if (!facultatif || r.status !== 404) throw new Error(u + ' : ' + r.status);
+        });
+      });
+    }));
+  });
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
     pasEnArriere().then(function () { return Promise.all([
-      caches.open(CACHE).then(function (cache) {
-        // cache:'reload' contourne le cache HTTP du navigateur : la nouvelle
-        // version embarque toujours des fichiers frais, jamais d'anciens
-        return cache.addAll(ASSETS.map(function (u) {
-          return new Request(u, { cache: 'reload' });
-        }));
-      }),
-      caches.open(CACHE).then(function (cache) {
-        return Promise.all(LEGERS.map(function (u) {
-          return fetch(new Request(u, { cache: 'reload' })).then(function (r) {
-            if (r.ok) return cache.put(u, r);
-            if (r.status !== 404) throw new Error(u + ' : ' + r.status);
-          });
-        }));
-      }),
+      remplir(ASSETS),
+      remplir(LEGERS, true),
       caches.open(AUDIO).then(function (cache) {
         return Promise.all(AUDIO_URLS.map(function (u) {
           return cache.match(u).then(function (deja) {
@@ -285,6 +291,11 @@ self.addEventListener('install', function (event) {
   );
 });
 
+// « quelle version sert cette page ? » (js/app.js, versionServie)
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.t === 'version' && event.ports[0]) event.ports[0].postMessage(CACHE);
+});
+
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
@@ -302,6 +313,16 @@ self.addEventListener('activate', function (event) {
 function estLaPage(url) {
   return url.origin === self.location.origin &&
     (url.pathname.slice(-1) === '/' || /\/index\.html$/.test(url.pathname));
+}
+
+// Un fichier de l'appli absent de sa réserve (la page est déjà celle de la version suivante, qui en a ajouté un) : sur un réseau connecté mais
+// muet, un script ou une feuille de style attendus sans limite laisseraient l'écran blanc. Dix secondes sans un mot, et la page s'en passe.
+function bientot(demande, url) {
+  if (url.origin !== self.location.origin) return fetch(demande);
+  return new Promise(function (oui, non) {
+    var t = setTimeout(function () { non(new Error('réseau muet : ' + url.pathname)); }, 10000);
+    fetch(demande).then(function (r) { clearTimeout(t); oui(r); }, function (e) { clearTimeout(t); non(e); });
+  });
 }
 
 self.addEventListener('fetch', function (event) {
@@ -394,7 +415,7 @@ self.addEventListener('fetch', function (event) {
     caches.open(CACHE).then(function (cache) {
       return cache.match(event.request, { ignoreSearch: true }).then(function (cached) {
         if (cached) return cached;
-        return fetch(event.request).then(function (resp) {
+        return bientot(event.request, url).then(function (resp) {
           // Met en cache les ressources de même origine récupérées en ligne
           if (resp.ok && url.origin === self.location.origin) cache.put(event.request, resp.clone());
           return resp;

@@ -29,7 +29,7 @@ pose('caches', {
     var c = magasin[nom] = magasin[nom] || new Map();
     return Promise.resolve({
       match: function (u) { var b = c.get(url(u)), rate = function () { return Promise.reject(new Error('lecture')); }; return Promise.resolve(!b ? undefined : b.mort ? { blob: rate, arrayBuffer: rate } : new Response(b)); },        // mort : la réponse est là, son contenu ne vient plus
-      put: function (u, r) { if (plein) return Promise.reject(new Error('QuotaExceededError')); return r.blob().then(function (b) { c.set(url(u), b); }); },
+      put: function (u, r) { if (plein.call ? plein(url(u)) : plein) return Promise.reject(new Error('QuotaExceededError')); return r.blob().then(function (b) { c.set(url(u), b); }); },
       keys: function () { return Promise.resolve(Array.from(c.keys()).map(function (k) { return { url: k }; })); },
       delete: function (u) { return Promise.resolve(c.delete(url(u))); }
     });
@@ -58,7 +58,7 @@ var scripts = [];
 pose('document', { baseURI: SITE + 'index.html', createElement: function () { return {}; }, head: { appendChild: function (s) {
   var f = new URL(s.src).pathname.slice(1); scripts.push(f);
   setTimeout(function () {
-    if (/three\.min/.test(f)) { globalThis.THREE = {}; s.onload(); return; }
+    if (/three\.min/.test(f)) { var rang = magasin['gggames-3d-1'] && magasin['gggames-3d-1'].get(s.src); if (!rang || rang.size === charge.TROIS.octets && !rang.casse) globalThis.THREE = {}; s.onload(); return; }        // rangé abîmé, il se charge sans rien faire
     if (!/outils|voiture-(route|missions|conduite)\.js/.test(f)) { if (fs.existsSync(path.join(RACINE, f))) s.onload(); else s.onerror(); return; }        // le reste ne sert pas ici
     try { require(path.join(RACINE, f)); s.onload(); } catch (e) { s.onerror(); }
   }, 0);
@@ -167,6 +167,8 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(await C.pret({ mission: CLES }), 'prête sans réseau');
   x = await C.jeu({ mission: CLES }); verifie(x.corniche.parcours.long > 2590 && net.recu === 0, 'elle se lance sans un octet de réseau');
   e = await erreurDe(C.jeu({ mission: TOUR })); verifie(e && e.code === 'hors-ligne', 'une mission trop lointaine : refus poli', e && e.message);
+  vus = []; for (x of [C.toutGarder({ force: true }), charge.hd({ force: true })]) { e = await erreurDe(x); vus.push(e && e.code + ' ' + e.message); }
+  verifie(vus.every(function (m) { return /^hors-ligne .*déjà arrivé est gardé/.test(m) && !/pas encore/.test(m); }), '« Tout garder » sans réseau, quand de quoi jouer est là : on ne dit pas que cela manque', vus.join(' / '));
   neuf(); net.enLigne = false; vus = []; for (x of [C.jeu({ mission: CLES }), C.poids({ mission: CLES }), C.etat(), C.toutGarder({ force: true })]) { e = await erreurDe(x); vus.push(e && e.code + ' ' + e.message); }
   verifie(vus.every(function (m) { return /^hors-ligne /.test(m) && !/voler|hangar|avion/.test(m); }), 'téléphone neuf et pas de réseau : on parle de route, pas de vol', vus[0]);
   neuf(); vus = {}; await C.jeu({ mission: CLES, progres: function (part, texte) { vus[texte] = 1; } }); verifie(!Object.keys(vus).some(function (m) { return /hangar|vol/.test(m); }), 'les mots de la barre aussi', Object.keys(vus).join(' '));
@@ -185,6 +187,12 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   var u = Array.from(magasin[C.CACHE].keys()).filter(function (k) { return /reseau\.bin/.test(k); })[0];
   magasin[C.CACHE].set(u, new Blob([new Uint8Array(IDX.fichiers['reseau.bin'])])); C.oublier();
   x = await C.ouvrir({ mission: CLES }); verifie(x && x.reseau.xm && magasin[C.CACHE].get(u).size === IDX.fichiers['reseau.bin'], 'un fichier abîmé sur le téléphone est repris tout seul');
+  /* un fichier vide ou coupé, dont la lecture ne s’aperçoit pas (un .bin brut : la circulation) : toutes les missions refusaient, et « Recharger l’application » n’y pouvait plus rien */
+  async function circule() { C.oublier(); charge.oublier(); var d = await C.jeu({ mission: CLES }); return (await d.corniche.lire('voitures/circulation.bin', 'bin')).byteLength; }
+  u = Array.from(magasin[C.CACHE].keys()).filter(function (k) { return /circulation\.bin/.test(k); })[0]; n = IDX.fichiers['voitures/circulation.bin']; magasin[C.CACHE].set(u, new Blob([]));
+  net.enLigne = false; var sans = [await circule(), magasin[C.CACHE].get(u).size].join(); net.enLigne = true; var avec = [await circule(), magasin[C.CACHE].get(u).size].join();
+  net.demandes = []; await circule(); x = net.demandes.filter(function (d) { return !/\.json$/.test(d.nom); }).length;
+  verifie(sans === '0,0' && avec === [n, n].join() && !x, 'un fichier gardé vide : il reste là sans réseau, un neuf prend sa place dès que le réseau répond, et rien n’est redemandé ensuite', [sans, avec, x].join(' / '));
   /* un fichier illisible une seule fois (la mémoire manquait) n’est pas jeté si rien ne peut le remplacer : ni sans réseau, ni sur un Wi-Fi qui ne mène nulle part (le téléphone se croit en ligne). Un paquet du
      décor commun (js/sim/charge.js), puis un de la route (js/sim/voiture-charge.js), reconnu à sa taille : l’ordre de lecture change d’une machine à l’autre */
   neuf(); await C.jeu({ mission: CLES });
@@ -213,6 +221,45 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   neuf(); plein = true;
   x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, 'téléphone plein : on joue quand même');
   e = await erreurDe(C.toutGarder({ force: true })); verifie(e && e.code === 'place', 'mais on le dit quand on veut tout garder', e && e.message);
+  /* presque plein : une mise à jour de la route, ses fichiers tiennent, sa table non. Le ménage jetait quand même ceux d’avant, et la route ne s’ouvrait plus sans réseau */
+  neuf(); await C.jeu({ mission: CLES }); net.change['data/corniche/corniche.json'] = Buffer.from(JSON.stringify(Object.assign({}, IDX, { version: IDX.version + 1 }))); relance(); plein = function (u) { return /corniche\.json/.test(u); };
+  x = await C.jeu({ mission: CLES }); await pause(300); plein = false; n = noms().filter(function (c) { return c.indexOf('?v=' + (IDX.version + 1) + '-') > 0; }).length; relance(); net.enLigne = false; e = await C.jeu({ mission: CLES }).catch(function (z) { return z; });
+  verifie(x && x.corniche.route && n > 20 && e && e.corniche && e.corniche.route, 'plus de place pour la table neuve de la route : celle d’avant reste, avec ses fichiers, et la route s’ouvre sans réseau', n + ' fichiers neufs ; ' + (e && e.message || 'la route s’ouvre'));
+
+  var vraies = globalThis.caches; neuf(); pose('caches', { open: function () { return Promise.reject(new Error('The operation is insecure.')); }, delete: vraies.delete });
+  x = await C.jeu({ mission: CLES }).catch(function (z) { return z; }); e = await erreurDe(C.toutGarder({ force: true }));
+  verifie(x && x.corniche && charge.plein() && C.plein() && e && e.code === 'place', 'un navigateur qui refuse d’ouvrir sa réserve : on roule, le menu sait que rien n’est gardé, et « tout garder » le dit', e && e.message);
+  pose('caches', vraies);
+
+  /* le premier téléchargement de l’avion s’est arrêté en route (réseau coupé, « Annuler ») : une photo d’aérodrome est là, les autres non. La voiture, qui ne les montre pas, refusait de partir sans réseau */
+  neuf(); await C.jeu({ mission: CLES }); x = charge._liste(monde, false).filter(function (f) { return /^aero\//.test(f.chemin); });
+  magasin['gggames-3d-1'].set(x[0].url, new Blob([new Uint8Array(x[0].octets)])); n = x.length - 1;
+  relance(); net.enLigne = false; vus = await C.pret({ mission: CLES }); x = await C.jeu({ mission: CLES }).catch(function (z) { return z; });
+  verifie(n > 0 && vus && x && x.corniche, 'l’avion arrêté en plein téléchargement : la voiture part quand même sans réseau', n + ' photos d’aérodrome manquent ; ' + (x && x.message || 'la route s’ouvre'));
+  relance(); pose('fetch', function () { return new Promise(function () {}); }); x = await C.jeu({ mission: CLES }).catch(function (z) { return z; }); pose('fetch', vraiReseau);
+  verifie(x && x.corniche, '… sur un Wi-Fi muet aussi', x && x.message || 'la route s’ouvre');
+  relance(); await C.jeu({ mission: CLES }); verifie(net.demandes.filter(function (q) { return /cote-azur\/aero\//.test(q.nom); }).length === n, '… et avec du réseau, elle prend celles qui manquent : la prochaine mise à jour ne les retirera pas à l’avion', n);
+
+  /* une photo du décor qui se lit mal : le réseau en rend une neuve, sans faire attendre personne. Elle ne prend la place de l’ancienne que si c’est bien elle, et une réserve pleine n’est pas le signe qu’il manque quelque chose */
+  neuf(); d = await charge.jeu('voiture'); t = magasin['gggames-3d-1']; u = Array.from(t.keys()).filter(function (k) { return /cote-azur\/loin\.webp/.test(k); })[0]; n = t.get(u).size;
+  pose('createImageBitmap', function () { return Promise.reject(new Error('illisible')); }); pose('Image', function () { var i = this; setTimeout(function () { i.onerror(); }, 0); });
+  var redemande = async function () { charge.oublier(); net.demandes = []; await erreurDe(d.image('loin.webp')); await jusqua(function () { return net.demandes.length; }); await pause(60); return net.demandes.length; }, tete = async function () { return Buffer.from(await t.get(u).arrayBuffer()).toString('latin1', 0, 4); };
+  net.change['data/cote-azur/loin.webp'] = Buffer.from('<html>la page de connexion de l’hôtel</html>'); x = await redemande(); verifie(x >= 1 && t.get(u).size === n && await tete() === 'RIFF', 'une photo du décor illisible : une page à sa place ne la remplace pas', x + ' demande(s), ' + n + ' octets');
+  net.change = {}; t.set(u, new Blob([new Uint8Array(n)])); plein = true; await redemande(); verifie(await tete() !== 'RIFF' && !charge.plein(), '… la réserve pleine : l’ancienne reste, et le téléphone n’est pas dit plein');
+  plein = false; await redemande(); verifie(await tete() === 'RIFF' && t.get(u).size === n, '… et la vraie prend sa place');
+  pose('createImageBitmap', lit);
+
+  console.log('--- L’écran reste allumé tant que l’on attend un téléchargement ---');
+  neuf(); var ecran = GG.sim.ecran, veille = []; GG.sim.ecran = { tenir: function (nom, oui) { veille.push(nom + (oui ? ' oui' : ' non')); } };
+  await C.jeu({ mission: CLES }); await pause(20); verifie(veille[0] === 'decor oui' && veille[veille.length - 1] === 'decor non' && veille.filter(function (x) { return / oui/.test(x); }).length <= 2, 'de « Partir » à la route, puis plus', veille.join(', '));
+  veille = []; net.enLigne = false; C.oublier(); await erreurDe(C.jeu({ mission: TOUR })); await pause(20); verifie(!veille.length || veille[veille.length - 1] === 'decor non', 'un départ raté rend l’écran aussi', veille.join(', '));
+  net.enLigne = true; veille = []; var lache, attente = charge.tenir(new Promise(function (oui) { lache = oui; })), aussi = charge.tenir(Promise.reject(new Error('coupé'))); await erreurDe(aussi); await pause(20); x = veille.join(); lache(); await attente; await pause(20);
+  verifie(x === 'decor oui' && veille.join() === 'decor oui,decor non', 'deux téléchargements à la fois : l’écran attend le dernier', veille.join(', '));
+  veille = []; await charge.tenir(Promise.resolve(), true); await pause(20); verifie(!veille.length, 'un téléchargement que personne n’attend laisse le téléphone s’éteindre', veille.join(', '));
+  /* un chargeur tout neuf : celui-ci a déjà demandé tous ses scripts */
+  delete GG.sim.ecran; var clefC = require.resolve('../js/sim/charge.js'); delete require.cache[clefC]; var neufC = require(clefC); GG.sim.charge = charge; scripts.length = 0;
+  GG.versionNeuve = true; await neufC.tenir(pause(5)); await pause(30); x = scripts.join(); delete GG.versionNeuve; await neufC.tenir(pause(5)); await pause(30);
+  verifie(!x && scripts.join() === 'js/sim/ecran.js', 'la pièce qui tient l’écran vient d’elle-même, mais jamais d’une version plus neuve que celle-ci', scripts.join()); if (ecran) GG.sim.ecran = ecran;
 
   console.log('--- Toute la côte ---');
   neuf(); await C.jeu({ mission: CLES }); n = 0; x = await C.toutGarder({ force: true, progres: function (part) { if (part >= n) n = part; else n = 9; } });
@@ -368,6 +415,18 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   relance(); net.enLigne = false; x = await charge.jeu('avion'); verifie(x.monde.version === monde.version && !x.partiel, '… et l’on vole toujours ici sans réseau, avec l’ancien');
   relance(); x = await charge.jeu('avion'); n = 0; await jusqua(function () { return Array.from(magasin['gggames-3d-1'].keys()).every(function (k) { return !/cote-azur\/.+\?v=/.test(k) || k.indexOf('?v=' + m2.version + '-') > 0; }) || n++ > 200; });
   verifie(x.monde.version === m2.version && n <= 200, 'le nouveau arrive en entier au premier vol d’ici, et l’ancien s’en va');
+
+  /* le moteur 3D rangé abîmé : il se charge sans une erreur, et le jeu partait sans lui, à chaque fois ; « Recharger l’application » garde le décor, donc lui aussi */
+  delete net.change['data/cote-azur/monde.json']; neuf(); await charge.jeu('avion', { loin: true }); var cleTrois = SITE + charge.TROIS.url + '?v=' + charge.TROIS.v;
+  var abime = function (b) { relance(); magasin['gggames-3d-1'].set(cleTrois, b || new Blob(['var THREE'])); delete globalThis.THREE; };
+  abime(); net.enLigne = false; e = await erreurDe(charge.jeu('avion', { loin: true }));
+  verifie(e && e.code === 'script' && magasin['gggames-3d-1'].has(cleTrois), 'moteur 3D abîmé, sans réseau : on le dit, et rien n’est jeté', e && e.message);
+  abime(); x = await charge.jeu('avion', { loin: true }).catch(function (y) { return y; });
+  verifie(!!x.monde && !!globalThis.THREE && magasin['gggames-3d-1'].get(cleTrois).size === charge.TROIS.octets, '… avec du réseau : un neuf prend sa place, et l’on part', x.code);
+  x = new Blob([new Uint8Array(charge.TROIS.octets)]); x.casse = true; abime(x); net.enLigne = false; e = await erreurDe(charge.jeu('avion', { loin: true })); abime(x);
+  x = await charge.jeu('avion', { loin: true }).catch(function (y) { return y; });
+  verifie(e && e.code === 'script' && !!x.monde && !!globalThis.THREE && !magasin['gggames-3d-1'].has(cleTrois), 'de la bonne taille, mais illisible : pareil, il laisse la place à un neuf', x.code);
+  relance(); await charge.jeu('avion', { loin: true }); verifie(magasin['gggames-3d-1'].get(cleTrois).size === charge.TROIS.octets, '… gardé pour la suite');
 
   console.log('--- Une nouvelle version de l’appli, pendant que l’on est dans le menu ---');
   var R = GG.sim.route, pas = [];

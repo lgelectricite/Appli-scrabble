@@ -1038,10 +1038,12 @@
 
   /* ce qu’il reste à télécharger pour un départ : n en octets (-1 : pas encore pesé) ; avant : ce n’est qu’une mise à jour, la version d’avant est entière */
   function reste(carte, machines) {
-    var w = D.w, n = 0, avant = true;
+    var w = D.w, n, avant, l;
     if (!w || !w.cartes[carte]) return { n: -1, avant: false };
-    [{ manquants: w.base, avant: w.baseAvant }, w.communs, w.cartes[carte]].concat((machines || []).map(function (v) { return w.machines[v]; })).forEach(function (x) { if (x && x.manquants) { n += x.manquants; avant = avant && !!x.avant; } });
-    return { n: n, avant: n > 0 && avant };
+    l = [w.communs, w.cartes[carte]].concat((machines || []).map(function (v) { return w.machines[v]; })).filter(Boolean); n = w.base || 0;
+    avant = l.every(function (x) { return x.avant || !x.manquants && !x.neuve; });      // la version d’avant a tout ce départ, pas un morceau
+    l.forEach(function (x) { n += !avant && x.du || x.manquants; });
+    return { n: n, avant: n > 0 && avant && (!w.base || !!w.baseAvant) };
   }
   function manquePour(carte, machines) { return reste(carte, machines).n; }
   function horsLigne() { return root.navigator.onLine === false; }
@@ -1068,8 +1070,8 @@
   }
   function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
     var e = enjeu(), q = reste(e[0], e[1]);
-    if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent avec Internet' + uneFois() + '.' : '';
-    if (q.n) return horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : ensuite();
+    if (q.n < 0 && !perdu()) return '';
+    if (q.n) return q.avant ? 'La version d’avant est toujours là' + (horsLigne() ? '.' : ', si vous préférez.') : horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : ensuite();
     return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone ne peut pas garder le terrain.' : 'Tout est sur ce téléphone' + (D.w.base + D.w.reste ? ' pour cette sortie' : '') + '\u00a0: jouable sans Internet.';
   }
 
@@ -1127,10 +1129,12 @@
     return h.join('') + bas(go('En route', 'partir', m.id, sousGo()));
   }
   /* la petite ligne de la grande touche : le poids à télécharger s’il en manque, sinon ce que la page a à dire */
+  function perdu() { return D.muet && horsLigne(); }      // rien sur ce téléphone, pas même de quoi compter ce qui manque
   function poidsGo() {
     var e = enjeu(), q = reste(e[0], e[1]), h = fin('apres', e[0], e[1]);      // h : la haute finesse qui suivra, si le joueur l’a voulue
+    if (q.n < 0 && perdu()) return 'Hors ligne\u00a0: il manque le terrain';
     if (q.n <= 0 || q.avant && D.avant) return (V.sinon || '') + (h ? (V.sinon ? ' · ' : '') + 'puis ' + mo(h) + ' en fond' : '');
-    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : (q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger') + (h ? ', puis ' + mo(h) + ' en fond' : q.avant ? '' : uneFois());
+    return horsLigne() ? (q.avant ? 'Jouable sans Internet' : 'Hors ligne\u00a0: il manque ' + mo(q.n)) : (q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger') + (h ? ', puis ' + mo(h) + ' en fond' : q.avant ? '' : uneFois());
   }
   function sousGo(sinon) { V.sinon = sinon || ''; return '<span class="qd-poids-go">' + poidsGo() + '</span>'; }
   function blocAide() {
@@ -1481,9 +1485,9 @@
   var peseeBase = null;
   function peseBase() { // le décor commun, les scripts, l’affichage 3D ; deux questions en même temps n’en font qu’une
     if (!peseeBase) {
-      var p = peseeBase = Promise.all([GG.sim.charge.poids('quad'), GG.sim.charge.pret('quad')]).then(function (x) {
-        var n = x[0].manquants, avant = n > 0 && x[1];         // une version neuve est en ligne, celle d’avant est entière
-        return { octets: x[0].octets, manquants: avant && horsLigne() ? 0 : n, avant: avant, vide: x[0].vide && !x[1] };
+      var p = peseeBase = GG.sim.charge.poids('quad').then(function (x) {
+        var n = x.manquants, avant = n > 0 && !!x.avant;       // une version neuve est en ligne, celle d’avant est entière
+        return { octets: x.octets, manquants: avant && horsLigne() ? 0 : n, avant: avant, vide: x.vide && !x.avant };
       }), fini = function () { if (peseeBase === p) peseeBase = null; };
       p.then(fini, fini);
     }
@@ -1578,7 +1582,7 @@
     V.cible = c; V.erreur = '';
     D.attend = c;
     fige(true);
-    peser(c.carte, c.vehicules).then(function (w) {
+    GG.sim.charge.tenir(peser(c.carte, c.vehicules)).then(function (w) { // l’écran se garde dès ce geste : un vieil iPhone n’accepte qu’un doigt posé à l’instant
       var lente = GG.sim.charge.connexionLente();
       if (w.manquants > 0 && horsLigne()) { D.w = D.w || w; throw erreurDe('hors-ligne'); } // rien à proposer : autant le dire ici
       if (!attendu(c)) return;
@@ -1604,7 +1608,7 @@
 
   /* Un téléchargement arrêté peut mettre un moment à répondre (un script ne se coupe pas en route). On n’attend pas : l’écran répond tout de suite,
      et chaque téléchargement a son numéro, pour que la réponse tardive de l’ancien ne touche pas au nouveau. */
-  function abandonne() { if (D.stop) D.stop.abort(); D.stop = null; D.occupe = false; D.fois++; veille(false); }
+  function abandonne() { if (D.stop) D.stop.abort(); D.stop = null; D.occupe = false; D.fois++; }
   function repese(c) { // après un arrêt ou une panne : ce qui est déjà arrivé n’est plus à prendre
     peser(c.carte, c.vehicules).then(null, function () {}).then(function (w) {
       if (V.vue !== 'prep' || D.occupe || D.pret || V.cible !== c) return;
@@ -1613,14 +1617,7 @@
       montre(true);
     });
   }
-  var eveil = null;
-  function veille(oui) { // l’écran ne s’éteint pas pendant un téléchargement que l’on regarde
-    try {
-      if (eveil && eveil.released) eveil = null;                  // l’appli quittée un instant : le téléphone a repris la main
-      if (oui && !eveil && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (D.occupe && !eveil) eveil = w; else w.release(); }, function () {});
-      else if (!oui && eveil) { eveil.release(); eveil = null; }
-    } catch (e) {}
-  }
+  function veille(oui) { GG.sim.charge.eclaire('salon', oui); }       // l’écran allumé : le salon le demande ; les téléchargements, js/sim/charge.js s’en charge
   function apporte(c, w, s, avance) { // le terrain d’abord : c’est lui que l’on voit se dessiner ; puis l’horizon et le moteur du jeu, communs à tous les terrains
     return GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, suite: false, progres: function (fait, tout, txt) { avance(fait, tout ? txt : ''); } }).then(function () {
       return GG.sim.charge.jeu('quad', { signal: s, progres: function (part, txt, o) { avance(w.terrain + (o ? Math.min(w.base, o.octets) : part > 0.8 ? w.base : 0), o || part <= 0.8 ? 'L’horizon, la mer et le ciel…' : 'On vérifie les outils…'); } });
@@ -1636,21 +1633,21 @@
     D.stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     V.erreur = '';
     montre(true);
-    arreteTout(); veille(true);
+    arreteTout();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
     var s = D.stop && D.stop.signal;
     function avance(recu, txt) { if (n !== D.fois) return; var r = Math.min(D.total, D.deja + recu); if (r > D.recu) D.vu = Date.now(); D.recu = r; D.part = D.total ? D.recu / D.total : 1; if (txt) D.txt = txt; majPrep(); }
     apporte(c, w, s, avance).then(function () {
       pesons();
       if (n !== D.fois) return;
-      D.occupe = false; D.pret = true; D.part = 1; veille(false);
+      D.occupe = false; D.pret = true; D.part = 1;
       if (V.vue !== 'prep') return;
       if (ici()) { son('notify'); vibre('success'); }
       montre(true);
     }, function (e) {
       pesons();
       if (n === D.fois) { // une vraie panne, pas un arrêt voulu
-        D.occupe = false; veille(false);
+        D.occupe = false;
         D.aReprendre = !!e && (e.code === 'reseau' || e.code === 'hors-ligne');                               // le réseau revenu, il repart tout seul
         V.erreur = messageDe(e);
         if (V.vue === 'prep' && ici()) son('error');
@@ -1752,8 +1749,8 @@
   /* hors ligne : ce qui manque pour ce départ, et ce qui se joue en attendant */
   function messageHorsLigne(c) {
     function garcon(v) { return v === 'sanglier' || v === 'grillon'; }
-    var terrains = Object.keys(CARTES).filter(function (q) { return manquePour(q) === 0; }), machines = QUATRE.filter(function (v) { var x = D.w && D.w.machines[v]; return x && x.octets && !x.manquants; }),
-      la = !!c && terrains.indexOf(c.carte) !== -1, h = 'Vous êtes hors ligne, et ' + (la ? 'cette machine' : 'ce terrain') + ' n’est pas encore sur ce téléphone. ',
+    var terrains = Object.keys(CARTES).filter(function (q) { return manquePour(q) === 0; }), la = !!c && terrains.indexOf(c.carte) !== -1,
+      machines = QUATRE.filter(function (v) { var x = D.w && D.w.machines[v]; return x && x.octets && (la ? [c.carte] : terrains).some(function (q) { return !manquePour(q, [v]); }); }), h = 'Vous êtes hors ligne, et ' + (la ? 'cette machine' : 'ce terrain') + ' n’est pas encore sur ce téléphone. ',
       noms = enumere(machines.map(function (v) { return (garcon(v) ? 'le ' : 'la ') + MACHINES[v].court; }));
     if (!terrains.length || !machines.length) return h + (sansPlace() ? 'Reconnectez-vous un instant.' : 'Tout se télécharge une seule fois\u00a0: reconnectez-vous un instant.');
     if (la) return h + 'En attendant, ' + noms + (machines.length < 2 ? ' est là.' : machines.some(garcon) ? ' sont prêts.' : ' sont prêtes.');
@@ -1767,7 +1764,7 @@
     if (k === 'reseau') return avant ? 'Internet ne répond pas. Vérifiez votre connexion, puis réessayez.' : 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.';
     if (k === 'script') { if (x.quoi) console.warn('Crampons, scripts absents\u00a0: ' + x.quoi.join(', ')); return 'Il manque un morceau du jeu sur ce téléphone. Ouvrez l’appli avec Internet, puis réessayez.'; }
     if (k === 'abime' && x.chemin) return horsLigne() ? 'Un fichier du terrain ne se lit pas. Reconnectez-vous un instant, puis réessayez.' : 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
-    if (k && typeof k === 'string' && x.message) return x.message;         // nos erreurs portent un mot et une phrase ; celles du navigateur un nombre ou rien, et un texte en anglais qui n’aide personne
+    if (k && typeof k === 'string' && x.message) return x.message;         // celles du navigateur portent un nombre ou rien, et un texte en anglais
     return 'Le jeu n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
   }
   function copieRes(c, res) {
@@ -1860,7 +1857,7 @@
     function dit(n) { D.toutRecu = Math.min(D.toutTotal, n); if (Date.now() - vu > 200) { vu = Date.now(); majTout(); } }
     (w.base ? GG.sim.charge.jeu('quad', { signal: s, progres: function (p, t, o) { if (o) dit(Math.min(w.base, o.octets)); } }) : Promise.resolve()).then(function () {
       return GG.sim.quadCharge.suite({ force: true, signal: s, progres: function (fait) { if (depart < 0) depart = fait; dit(w.base + fait - depart); } });
-    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = messageDe(e); }).then(function () {
+    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = e.code === 'hors-ligne' ? 'Le réseau s’est coupé\u00a0: relancez le téléchargement quand il sera revenu. Ce qui est déjà arrivé est gardé.' : messageDe(e); }).then(function () {
       D.tout = false; D.toutStop = null;
       return peser().catch(function () {});
     });
@@ -2119,9 +2116,8 @@
       GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil' && V.onglet === 'missions') return false; if (V.vue === 'accueil' && !V.sur) change('missions'); else revient(); return true; });
       var relit = function () { if (!document.hidden) V.prog = lisProgres(); };                        // des étoiles gagnées dans une autre fenêtre : ce menu-ci ne les efface pas avec sa vieille copie
       root.addEventListener('storage', relit); document.addEventListener('visibilitychange', relit);
-      document.addEventListener('visibilitychange', function () { if (!document.hidden && D.occupe) veille(true); });
       root.addEventListener('online', function () { if (D.aReprendre && V.vue === 'prep' && visible() && !pris()) { telecharger(); return; } if (visible() && !D.occupe) pesons(); });
-      root.addEventListener('offline', function () { if (visible()) majPoids(); });
+      root.addEventListener('offline', function () { if (visible()) pesons(); });      // la pesée faite avec du réseau ne vaut plus : la version d’avant suffit peut-être
       ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, rendPlein); });
       // l’écran 3D et ses commandes sont légers : prêts d’avance, le geste « En route » ouvre aussitôt le plein écran
       setTimeout(function () { GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); brancheFin(); }, 400);

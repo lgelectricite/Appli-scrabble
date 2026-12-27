@@ -324,7 +324,7 @@ check('leur cache est le même des deux côtés, et conservé', sw.indexOf("var 
 const src = fs.readFileSync(path.join(ROOT, 'js/sim/charge.js'), 'utf8');
 const besoin = charge._SCRIPTS.avion.map(n => 'js/sim/' + n + '.js');
 check('tous les scripts du simulateur sont gardés avec l’appli', besoin.every(f => sw.indexOf("'" + f + "'") !== -1), besoin.filter(f => sw.indexOf("'" + f + "'") === -1));
-check('un serveur qui flanche ne laisse pas une version à trous', /if \(r\.status !== 404\) throw/.test(sw));
+check('un serveur qui flanche ne laisse pas une version à trous (joué dans test_service_worker.js)', /if \(!facultatif \|\| r\.status !== 404\) throw/.test(sw));
 const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), rang = f => page.indexOf('src="' + f + '"');
 const credits = mod._html(mod._vide(), 'reglages'), licences = page.slice(page.indexOf('class="licences"'), page.indexOf('Tout le reste'));
 check('sources de données citées à l’accueil et dans le jeu', ['IGN', 'Etalab 2.0', 'décembre 2026', 'COPERNICUS', 'EOX', 'CC BY 4.0', 'Open-Meteo', 'Three.js'].every(x => licences.indexOf(x) !== -1 && credits.indexOf(x) !== -1) && /assemblées, réduites et retouchées/.test(credits));

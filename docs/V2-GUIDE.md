@@ -207,6 +207,12 @@ Exigences :
 - L'hôte de retour attend les bonjours ; à qui se tait, il demande `{t:'qui'}`
   au bout de 1,2 s, et l'invité redit `hello`. Seul un `hello` fait reconnaître
   un siège : un coup joué ne dit pas de qui il vient.
+- Une place gardée dont l'hôte n'est plus là : le relais répond « inconnu ».
+  L'invité attend quand même (l'hôte peut rouvrir son code), l'écran dit « L’hôte
+  n’est pas là… », et au bout de la patience « Aucune partie sur ce code » ou, en
+  pleine partie, « L’hôte a quitté la partie. » : jamais « vérifiez Internet ».
+  `onErreur(texte, definitif, 'inconnu')` met alors la place derrière les parties d'ici
+  (`gg-siege.parti`), sans l'oublier : l'hôte peut encore rouvrir la sienne.
 - La même partie ouverte deux fois sur un appareil : le relais ferme la plus
   ancienne connexion (code 4005). Trois fois en une minute sans qu'on ait
   regardé la page, et elle s'arrête (« continue sur un autre écran »).
@@ -237,6 +243,32 @@ Exigences :
   « Reprendre »), par exemple sur la carte des mondes de Bonbons.
 - `enPlan(state)` → `true` (jeu à un joueur) : la tuile de l’accueil reprend
   la partie commencée au lieu d’en ouvrir une neuve.
+- Les parties en cours se gardent seules (`gg-partie`, la dernière jouée ;
+  `gg-parties`, trois autres mises de côté). Ouvrir un autre jeu, « Mon
+  profil » ou un simulateur n'en efface aucune : seules la fin, « Quitter »
+  et le ✕ de la carte le font (`effaceSauvegarde` ne retire que la partie de
+  cette page, reconnue à sa marque `p`). Une seule partie par jeu à jetons
+  (`cashout`) ou à étapes (`enPlan`) : la plus récente chasse l'autre. Test :
+  `tests/browser/test_parties.js`.
+- Une partie que l'on ne sait pas reprendre aujourd'hui (plus de deux semaines,
+  ou un jeu dont le fichier n'est pas venu) ne se montre pas, mais reste
+  rangée, derrière les autres (`rangees` ; `parties` ne rend que celles que l'on
+  propose) : une horloge avancée puis remise à l'heure n'efface rien. Elle s'en
+  va quand il faut sa place.
+- Une table à jetons que l'on ne reprendra plus (oubliée, chassée, trop
+  vieille : au lancement) se règle comme si l'on s'en levait : `regleTable` appelle `cashout`,
+  toujours **après** avoir retiré la partie de la liste. `cashout` doit donc
+  pouvoir être rappelé sans rien rendre deux fois, et ne toucher qu'à **sa**
+  table : au poker la marque `gg-poker-open`, au blackjack un compte par table
+  dans `gg-bj-compte`.
+- Un jeu qui a besoin du dictionnaire passe par `dicoIci(besoin, deja)` : au bout
+  de 0,7 s on dit qu'il se charge, et si l'on a quitté l'écran entre-temps, même
+  pour y revenir, la réponse est « non » et rien ne s'ouvre par-dessus.
+- En ligne, l'hôte qui relance ou change de jeu (`hostRejoue`) attend le
+  dictionnaire **avant** de fermer l'écran de fin et de compter les joueurs (un
+  ami perdu pendant cette attente garde sa place) ; il en faut deux, même à un
+  jeu qui se joue seul (Pendu, Yams, Quiz) : sinon l'écran de fin reste, et dit
+  qui n'est plus là.
 - `bilan(state)` → `{id, issue: 'gagne'|'perdu'}` : pour les jeux sans fin,
   chaque étape terminée compte une fois dans les statistiques du profil.
 - Écran de fin : « 👀 Voir le jeu » laisse admirer le plateau final.

@@ -89,8 +89,9 @@
   }
   function ranger(url, blob) {
     return ouvreCache().then(function (c) {
-      return c ? c.put(url, new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } })) : null;
-    }).catch(function () { M.plein = true; });                     // plus de place : on joue quand même, sans garder
+      if (!c) throw new Error('réserve refusée');
+      return c.put(url, new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } })).then(function () { return true; });
+    }).catch(function () { M.plein = true; return false; });       // plus de place : on joue quand même, sans garder
   }
   function manque(idx, l, deja) { return l.filter(function (c) { return !deja[adresse(idx, c)]; }); }
   /* une voiture ou son poste, d’avant la mise à jour : sans rapport avec les tronçons, il sert tant que le nouveau n’est pas arrivé */
@@ -106,7 +107,7 @@
     Object.keys(idx.fichiers).forEach(function (c) { bons[adresse(idx, c)] = true; });
     bons[table] = true;
     M.garde = idx;
-    return ranger(table, new Blob([JSON.stringify(idx)], { type: 'application/json' })).then(ouvreCache).then(function (c) {
+    return ranger(table, new Blob([JSON.stringify(idx)], { type: 'application/json' })).then(function (ok) { return ok ? ouvreCache() : null; }).then(function (c) { // la table n’a pas tenu : celle d’avant sert encore, et ses fichiers avec
       return c ? c.keys().then(function (ks) {
         var la = {}; ks.forEach(function (k) { la[k.url] = true; });
         function attend(u) { u = u.split('?')[0].split(DOSSIER)[1]; return facultatif(u) && idx.fichiers[u] && !la[adresse(idx, u)]; }
@@ -153,14 +154,21 @@
         throw e;
       });
     }
-    var p = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) {
-      if (r) return r.blob().catch(function () { return new Blob([]); });      /* son contenu ne vient plus : vide, donc abîmé, et traité comme tel */
-      if (horsLigne()) return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); });
-      return ch()._telecharge({ url: url, octets: octets }, o.signal, o.surOctets || rien, o.douce).then(function (b) {
+    function neuf(dit) {
+      return ch()._telecharge({ url: url, octets: octets }, o.signal, dit, o.douce).then(function (b) {
         // le site vient d’être mis à jour pendant que l’on jouait : ce fichier n’est plus de la même version que les autres
         if (b.size !== octets) throw erreur('change', 'La route a été mise à jour. Relancez la partie pour en profiter.');
         return ranger(url, b).then(function () { return b; });
-      }, function (e) { if (e && e.code) throw e; return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); }); });
+      });
+    }
+    function dAvant() { return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); }); }
+    var p = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) {
+      if (!r) return horsLigne() ? dAvant() : neuf(o.surOctets || rien).catch(function (e) { if (e && e.code) throw e; return dAvant(); });
+      /* Rangé abîmé : il n’a plus sa taille, ou son contenu ne vient plus. Un neuf prend sa place si le réseau peut le rendre ; sinon il sert tel quel, et « lu » le dit */
+      return r.blob().catch(function () { return new Blob([]); }).then(function (b) {
+        if (b.size === octets) return b;
+        return (ch()._repond ? ch()._repond() : Promise.resolve(!horsLigne())).then(function (oui) { return oui ? neuf(rien) : b; }).catch(function (e) { if (e && e.code === 'annule') throw e; return b; });
+      });
     });
     M.enCours[url] = p;
     function fini() { delete M.enCours[url]; }
@@ -507,6 +515,7 @@
         texte: !m.length && !socle.manquants ? 'Toute la côte est sur ce téléphone.' : 'Hors ligne\u00a0: ' + (f < n || !m.length ? f + (f > 1 ? ' secteurs sur ' : ' secteur sur ') + n : 'toutes les routes, mais ' + (m.every(bruits) ? 'pas encore les vrais bruits de toutes les voitures' : 'pas encore toutes les voitures')) };
     });
   }
+  function tient() { if (M.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour garder toute la côte.'); }
   function toutGarder(o) {
     o = o || {};
     if (!o.force && ch().connexionLente()) return etat().then(function (e) { return { faits: e.secteurs.faits, total: e.secteurs.total, attend: true }; });
@@ -517,11 +526,11 @@
       // le socle d’abord : sans lui, aucune route ne s’ouvre
       return (socle ? ch().garder('voiture', { signal: o.signal, progres: function (k) { s += k; dit(Math.min(s, socle)); } }) : Promise.resolve()).then(function () {
         return lot(idx, reste, o.force ? 3 : 1, { signal: o.signal, surOctets: function (recu) { dit(socle + recu); }, douce: true });
-      }).then(function () {
-        if (M.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour garder toute la côte.');
-        return adopte(idx);
-      }).then(function () { return { faits: n, total: n }; });
-    }).catch(function (e) { throw e && e.code ? e : manqueReseau(0); });
+      }).then(tient).then(function () { return adopte(idx); }).then(tient).then(function () { return { faits: n, total: n }; });
+    }).catch(function (e) { // de quoi rouler est souvent déjà là : on ne dit pas que la route manque
+      if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Le réseau s’est coupé\u00a0: relancez le téléchargement quand il sera revenu. Ce qui est déjà arrivé est gardé.');
+      throw e && e.code ? e : manqueReseau(0);
+    });
   }
   /* pendant que l’on roule : un fichier à la fois, et seulement quand rien d’urgent n’est demandé. Safari ne dit pas si l’on est en Wi-Fi :
      sans l’accord du joueur, on s’en tient alors au trajet et à ses alentours */

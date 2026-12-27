@@ -325,6 +325,15 @@ function pic(d, fe, a, b, pas) {
     await p.context().close();
   }
   {
+    /* iPhone en silencieux : Web Audio ne s’entend que si l’appli se dit lecteur, et après un appel reçu js/sfx.js n’y suffit plus */
+    const p = await telephone({});
+    await p.evaluate(() => { let t = 'auto'; Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { get type() { return t; }, set type(v) { t = v; } } }); });
+    await p.mouse.click(5, 5);
+    const r = await p.evaluate(() => { const S = GG.sim.sons, r = [], dit = () => r.push(navigator.audioSession.type), a = S.creer(); a.moteur('piston'); dit(); GG.reglages.set('son', false); dit(); GG.reglages.set('son', true); dit(); const b = S.creer(); b.moteur('jet'); a.detruire(); dit(); b.detruire(); dit(); return r; });
+    check('un jeu 3D ouvert : l’appli se dit lecteur, le temps de la partie, et seulement si nos sons sont mis', r.join() === 'playback,auto,playback,playback,auto', r);
+    await p.context().close();
+  }
+  {
     const p = await telephone({ nue: true });
     await p.mouse.click(5, 5);
     await p.evaluate(() => { window.s = GG.sim.sons.creer(); s.moteur('piston'); });
