@@ -35,6 +35,7 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
   Quand un téléphone s’est figé un instant : un câble tendu entre les deux donne une petite secousse à la reprise ; son image, si elle devait nous traverser, s’efface trois dixièmes de seconde ; en plein tête-à-queue, elle s’efface aussi.
   Si tous les téléphones ne font que 5 à 10 images par seconde, les chocs secouent un peu plus.
   Poussé par le flanc, freins serrés, par une machine plus lourde gaz à fond, un petit quad se couche deux fois sur cent ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
+  En « Réaliste », sans frein, si l’on s’est arrêté contre l’ombre d’un ami, son retour écarte notre machine en douceur (2 km/h d’ordinaire, 4 au pire). Dans la caillasse, un ami qui revient au milieu de notre machine peut rester accroché à elle, et osciller, tant que personne ne redonne des gaz.
 - Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
