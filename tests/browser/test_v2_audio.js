@@ -256,6 +256,13 @@ function familles(src, nomVar) {
     await p.click('#btn-menu-quit');
     await p.click('#btn-confirm-yes');
 
+    /* une partie 3D prend le silence, puis le rend en se fermant (js/sim/sons.js, puis js/sim/ecran.js) : la musique du menu repartait, et se taisait une demi-seconde après */
+    await p.waitForFunction(() => GG.musique.etat().lecture, null, { timeout: 8000 }).catch(() => {}); const jouait = (await etat(p)).lecture;
+    await p.evaluate(() => { GG.musique.ambiance('silence'); GG.sfx.partager(true, true); }); await pause(1500); const taite = !(await etat(p)).lecture;
+    await p.evaluate(() => { GG.sfx.partager(false); GG.musique.ambiance('avion'); }); await pause(2500);
+    check('une partie 3D se ferme : la musique du menu revient, et reste', jouait && taite && (await etat(p)).lecture, [jouait, taite, await etat(p)]);
+    await p.evaluate(() => GG.reglages.set('musique', false)); await pause(700); check('… et la couper l’arrête toujours', !(await etat(p)).lecture, await etat(p)); await p.evaluate(() => GG.reglages.set('musique', true));
+
     /* sur un iPhone en silencieux, les bruitages ne s'entendent que si un lecteur <audio> a joué : le premier geste les prépare aussi quand la musique est coupée */
     await p.evaluate(() => GG.reglages.set('musique', false)); await p.reload(); await p.waitForSelector('#catalog .game-tile');
     await p.click('#btn-reglages'); await p.waitForFunction(() => GG.sfx.etat() === 'running', null, { timeout: 8000 }).catch(() => {}); await pause(300);

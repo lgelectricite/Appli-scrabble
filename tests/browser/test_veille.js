@@ -20,8 +20,9 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_4 like Mac OS X) AppleWebK
     p.setDefaultTimeout(60000);
     p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
     await ctx.addInitScript(vieux => {
+      let doigt = -1e9; ['pointerup', 'touchend', 'click'].forEach(n => addEventListener(n, e => { if (e.isTrusted) doigt = performance.now(); }, true)); window.__sansDoigt = () => performance.now() - doigt > 5000;
       window.__allume = window.__demandes = 0; const tenus = []; window.__lache = () => tenus.splice(0).forEach(w => w.release());
-      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { window.__demandes++; return new Promise(f => setTimeout(() => {
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { window.__demandes++; if (window.__doigt && performance.now() - doigt > 5000) return Promise.reject(new DOMException('Sans un doigt, non', 'NotAllowedError')); return new Promise(f => setTimeout(() => {
         let tenu = true, dit = null; const w = { addEventListener(n, g) { dit = g; }, release() { if (tenu) { tenu = false; window.__allume--; if (dit) dit(); } return Promise.resolve(); } }; window.__allume++; tenus.push(w); f(w); }, 40)); } } });
       if (vieux) { Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }); Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'iPhone' }); }
       localStorage.setItem('gg-bienvenue-vu', 'true');
@@ -61,6 +62,13 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_4 like Mac OS X) AppleWebK
     check('… tout est là : le téléphone peut de nouveau s’éteindre', await T.allume(0), await T.combien());
     await T.ctx.close();
   }
+
+  if (!process.env.GG_SEUL || process.env.GG_SEUL === 'quad') { /* iOS 16 : le verrou ne se donne qu’à un doigt posé à l’instant. Crampons prend son terrain, puis le décor commun : rien ne se rend entre les deux */
+    const T = await telephone(), p = T.p, terrain = []; let garde = true; await T.ctx.route(/\/data\/quad\/.*cartes\/.*-photo/, r => { if (garde) terrain.push(r); else r.continue(); }); await p.evaluate(() => { window.__doigt = true; });
+    await JEUX.quad.demande(p); await enRoute(T); const tenu = await T.allume(1); await attends(6000); const sansDoigt = await p.evaluate(() => window.__sansDoigt()), premier = [terrain.length > 0, T.retenus.length]; garde = false; terrain.splice(0).forEach(r => r.continue().catch(() => 0));
+    for (let i = 0; i < 300 && !T.retenus.length; i++) await attends(200); await attends(3000); const second = await T.combien(), encore = await p.evaluate(() => GG.sim.charge.occupe());
+    check('le quad, son terrain puis le décor commun, sur un iPhone qui ne redonne rien sans un doigt : allumé d’un bout à l’autre', tenu && sansDoigt && premier.join() === 'true,0' && T.retenus.length > 0 && encore && second.join() === '1,1', [tenu, sansDoigt, premier, T.retenus.length, encore, second]);
+    T.laisse(); await JEUX.quad.pret(p); await fini(T); check('… puis il s’éteint', await T.allume(0), await T.combien()); await T.ctx.close(); }
 
   console.log('--- Annulé, ou laissé là ---');
   { const T = await telephone(), p = T.p; await JEUX.avion.demande(p); await enRoute(T); await T.allume(1);

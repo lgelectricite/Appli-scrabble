@@ -215,8 +215,9 @@
     };
   }
   /* Hors d'une partie aussi, l'écran reste allumé le temps qu'il faut : un téléchargement que l'on attend, un salon où l'on s'attend. Chacun dit son
-     nom et sa raison ; le jeu 3D, tant qu'il est ouvert, s'en charge seul */
-  var raisons = {}, menus = null;
+     nom et sa raison ; le jeu 3D, tant qu'il est ouvert, s'en charge seul. On ne rend qu'au bout de deux secondes : un téléchargement se fait souvent en
+     plusieurs temps, et un iPhone en iOS 16 ne redonne rien sans un doigt posé à l'instant */
+  var raisons = {}, menus = null, repit = 0;
   function attendu() { return !courant && Object.keys(raisons).length > 0; }
   function tenir(nom, oui) {
     if (oui) raisons[nom] = true; else delete raisons[nom];
@@ -225,7 +226,8 @@
       document.addEventListener('visibilitychange', menus.tiens);
       ['click', 'pointerup', 'touchend'].forEach(function (n) { document.addEventListener(n, menus.encore); });
     }
-    if (menus) { if (attendu()) menus.tiens(); else menus.lache(); }
+    clearTimeout(repit);
+    if (menus) { if (attendu()) menus.tiens(); else repit = setTimeout(function () { if (!attendu()) menus.lache(); }, 2000); }
   }
 
   /* ================================================================

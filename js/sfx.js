@@ -1270,7 +1270,10 @@
     mus.demande = '';
     mus.lecteurs.forEach(function (l) {
       rampe(l.g.gain, 0, fondu);
-      setTimeout(function () { try { l.el.pause(); } catch (e) {} }, fondu * 1000 + 120);
+      setTimeout(function () {
+        if (mus.piste && lecteurActif() === l) return; // relancée entre-temps, sur ce lecteur : au retour d'une partie 3D, l'arrêt et la reprise se suivent
+        try { l.el.pause(); } catch (e) {}
+      }, fondu * 1000 + 120);
     });
     mus.piste = '';
   }
