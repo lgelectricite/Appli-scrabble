@@ -732,9 +732,9 @@
   <script src="js/sim/avion-urgences.js"></script>
   <script src="js/games/avion.js"></script>
   <script src="js/games/voiture.js"></script>
-  <script>
+  <script data-quad>
   /* Crampons : seulement avec un chargeur (js/sim/charge.js) qui le connaît (voir en haut de la page). Une invitation, elle, a besoin du réseau :
-     on les demande toujours, et la page d'attente ci-dessus dit pourquoi rien ne vient. */
+     on les demande toujours, et la page d'attente ci-dessus dit pourquoi rien ne vient. data-quad dit à js/app.js que cette page connaît Crampons. */
   (function () {
     var c = window.GG && window.GG.sim && window.GG.sim.charge;
     if (!/[?&]jeu=quad(&|$)/.test(location.search) && !(c && c._SCRIPTS && c._SCRIPTS.quad)) return;

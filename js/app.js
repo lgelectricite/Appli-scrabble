@@ -2613,10 +2613,8 @@
       var h = '';
       ids.forEach(function (id) {
         if (id !== 'mots' && !window.GG.byId[id]) {
-          // la page d'avant Crampons, servie encore quelques minutes après la publication, ne l'a pas demandé : rien n'est cassé, il viendra avec la neuve.
-          // Sans js/sim/charge.js, si : la mise à jour s'est coupée en route
-          var charge = window.GG.sim && window.GG.sim.charge;
-          if (manquants.indexOf(id) === -1 && (id !== 'quad' || !charge || document.querySelector('script[src="js/games/quad.js"]'))) manquants.push(id);
+          // la page d'avant Crampons, servie encore quelques minutes après la publication, ne le connaît pas : rien n'est cassé, il viendra avec la neuve
+          if (manquants.indexOf(id) === -1 && (id !== 'quad' || document.querySelector('script[data-quad]'))) manquants.push(id);
           return;
         }
         try { h += tuileHtml(catInfo(id), idx++); poses++; } catch (e) { manquants.push(id); }
