@@ -2117,7 +2117,7 @@
       var relit = function () { if (!document.hidden) V.prog = lisProgres(); };                        // des étoiles gagnées dans une autre fenêtre : ce menu-ci ne les efface pas avec sa vieille copie
       root.addEventListener('storage', relit); document.addEventListener('visibilitychange', relit);
       root.addEventListener('online', function () { if (D.aReprendre && V.vue === 'prep' && visible() && !pris()) { telecharger(); return; } if (visible() && !D.occupe) pesons(); });
-      root.addEventListener('offline', function () { if (visible()) majPoids(); });
+      root.addEventListener('offline', function () { if (visible()) pesons(); });      // la pesée faite avec du réseau ne vaut plus : la version d’avant suffit peut-être
       ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, rendPlein); });
       // l’écran 3D et ses commandes sont légers : prêts d’avance, le geste « En route » ouvre aussitôt le plein écran
       setTimeout(function () { GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); brancheFin(); }, 400);

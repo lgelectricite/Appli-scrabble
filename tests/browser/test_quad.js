@@ -592,6 +592,14 @@ async function reseau(browser) {
   await T.touche('[data-a="balade"]'); await p.waitForSelector('.qd-erreur');
   check('… puis dit pourquoi, et nomme les terrains qui sont prêts', /Vous êtes hors ligne, et ce terrain n’est pas encore sur ce téléphone\. En attendant, Saint-Barnabé et l’Estérel sont prêts/.test(await T.texte('.qd-erreur')), await T.texte('.qd-erreur'));
   await T.coupe(false);
+  /* l’avion s’est arrêté en route : une photo d’aérodrome sur deux. Avec du réseau, on prend d’abord l’autre ; sans, le quad s’en passe, et le menu ouvert ne doit plus dire « il manque » */
+  await T.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]');
+  await p.evaluate(async () => { const C = GG.sim.charge, f = C._liste(await (await fetch('data/cote-azur/monde.json')).json(), false).find(x => x.chemin === 'aero/nice.webp'), b = await caches.open(C.CACHE); await b.put(f.url, await fetch(f.url)); C.oublier(); });
+  await T.onglet('reglages'); await T.onglet('libre'); await p.waitForFunction(() => /Mo à télécharger/.test((document.querySelector('.qd-poids-go') || {}).textContent || '')); const avec = await T.texte('.qd-poids-go');
+  await T.coupe(true); await p.waitForFunction(() => !(document.querySelector('.qd-poids-go') || {}).textContent, null, { timeout: 6000 }).catch(() => 0);
+  check('le réseau tombe, le menu ouvert : il recompte, et ne réclame plus des photos dont la sortie se passe', !(await T.texte('.qd-poids-go')), [avec, await T.texte('.qd-poids-go')]);
+  r = await T.roule('[data-a="balade"]', { quitte: true }); check('… et la sortie part', r.libre.carte === 'esterel', r);
+  await T.coupe(false); await T.roule('[data-a="balade"]', { quitte: true }); await T.touche('[data-a="libre"][data-c="carte"][data-v="esteron"]');
 
   /* une coupure pendant l’écran de chargement */
   const n3 = await T.lances(); panne = /esteron-sol/; await T.touche('[data-a="balade"]'); await p.waitForFunction(() => document.getElementById('sim-plein')); await p.waitForFunction(() => !document.getElementById('sim-plein'), null, { timeout: 20000 }); await p.waitForSelector('.qd-erreur');
@@ -1104,7 +1112,8 @@ async function ensemble(browser) {
     delai.grace = 1500; await H.ctx.close(); amis.splice(amis.indexOf(H), 1); await B.voit('le téléphone de Mamie s’éteint pour de bon : le relais cesse de l’attendre, Tom l’apprend d’une phrase, qui ne l’accuse pas d’être partie', 'Mamie n’a pas retrouvé le réseau\\. Sa sortie est gardée : reprenez-la dès son retour\\.', '.o-plusieurs .qd-vue', 60000); check('… avec de quoi repartir', await b.locator('.o-plusieurs [data-a="s-creer"]').count() === 1); }
   await C.touche('[data-a="s-quitter"]'); check('quitter se confirme, et le code reste bon', /Quitter la sortie \? Le code reste bon pour revenir\. Quitter Rester/.test(await C.texte('.qd-bas')), await C.texte('.qd-bas')); await C.touche('[data-a="s-quitter-oui"]'); await A.voit('Zoé s’en va', '^(?!.*Zoé)', '.qd-ligne');
   check('… et le code reste bon : une touche pour revenir', /Reprendre la sortie .*avec Léa Créer une sortie Avec un code/.test(await C.texte('.qd-bas')), await C.texte('.qd-bas')); await C.partout('cette page', ['.qd-bas .qd-go', '[data-a="s-creer"]', '[data-a="s-code"]', '[data-a="chacun"]']); await C.touche('[data-a="s-reprendre"]'); await A.voit('… elle revient', 'Zoé se prépare', '.qd-ligne'); await C.touche('[data-a="s-quitter"]'); await C.touche('[data-a="s-quitter-oui"]'); await A.voit('… et repart', '^(?!.*Zoé)', '.qd-ligne');
-  await A.touche('[data-a="s-quitter"]'); check('Léa, seule, mais son invitation court encore : elle est prévenue', /Votre invitation ne marchera plus. Fermer la sortie \? Fermer Rester/.test(await A.texte('.qd-bas')), await A.texte('.qd-bas')); await A.touche('[data-a="s-quitter-oui"]'); await a.waitForSelector('.o-plusieurs'); await attends(700);
+  await A.touche('[data-a="s-quitter"]'); check('Léa, seule, mais son invitation court encore : elle est prévenue', /Votre invitation ne marchera plus. Fermer la sortie \? Fermer Rester/.test(await A.texte('.qd-bas')), await A.texte('.qd-bas')); await A.touche('[data-a="s-quitter-oui"]'); await a.waitForSelector('.o-plusieurs');
+  await attends(2700);                                         // l’écran des menus ne se rend que deux secondes après la dernière raison (js/sim/ecran.js)
   for (const [n, T] of [['Léa', A], ['Tom', B], ['Zoé', C], ['Hugo', Z]]) { x = await T.repos(); check('après la sortie, chez ' + n + ' : plus un lien ouvert, rien de gardé, et le téléphone peut se mettre en veille', JSON.stringify(x) === JSON.stringify(paisible), x); }
   for (const T of amis) await T.ctx.close(); await relais.arreter();
 }
