@@ -24,6 +24,7 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
       try {
         localStorage.setItem('gg-bienvenue-vu', 'true'); localStorage.setItem('gg-relais', url);
         if (!localStorage.getItem('gg-jetons')) localStorage.setItem('gg-jetons', JSON.stringify({ n: 10000, ts: Date.now(), vu: Date.now(), demi: 0 }));
+        const jours = +(localStorage.getItem('essai-jours') || 0), vrai = Date.now; if (jours) Date.now = () => vrai.call(Date) + jours * 86400000;
       } catch (e) {}
     }, relais.url);
     return page(ctx);
@@ -135,6 +136,27 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await p.context().close();
   }
 
+  /* le téléphone vit `jours` plus tard (l'horloge avancée à la main), et le fichier de ce jeu ne vient pas : les deux, jusqu'à nouvel ordre */
+  const rouvrir = async p => { await p.reload(); await p.waitForSelector('#catalog .game-tile', { state: 'attached' }); await pause(300); };
+  const avance = async (p, jours) => { await p.evaluate(j => localStorage.setItem('essai-jours', j), jours); await rouvrir(p); };
+  const sansFichier = async (p, jeu, oui) => { const u = '**/js/games/' + jeu + '.js*'; if (oui) await p.context().route(u, r => r.abort()); else await p.context().unroute(u); await rouvrir(p); };
+
+  if (partie('accueil')) {
+    console.log('--- Une partie que l’on ne sait pas montrer aujourd’hui n’est pas perdue ---');
+    const p = await telephone(), pareil = async g => { await p.click('#btn-reprise'); await p.waitForSelector('.p4-cell'); await pause(500); const r = await jetons4(p); await rouvrir(p); return r === g; };
+    await p4(p); await pause(900); await rouvrir(p); const grille = await jetons4(p);
+    await sansFichier(p, 'p4', true); const sans = await carte(p); await morpion(p); await pause(700); const pendant = await garde(p);
+    await sansFichier(p, 'p4', false); const avec = await carte(p); await p.click('#btn-reprise'); await p.waitForSelector('#screen-mini.active'); await quitter(p);
+    check('le fichier d’un jeu n’est pas venu, une seule fois : sa partie attend, même si l’on joue à autre chose, et revient au lancement suivant', !sans && JSON.stringify(pendant) === '{"la":"morpion","cote":["p4"]}' && /Morpion/.test(avec) && /Une autre partie attend/.test(avec) && /Puissance 4/.test(await carte(p)) && await pareil(grille), [sans, pendant, avec, await carte(p)]);
+    await avance(p, 15); const loin = await carte(p); await morpion(p); await pause(700); const la = await garde(p);
+    await avance(p, 0); await p.click('#btn-reprise'); await p.waitForSelector('#screen-mini.active'); await quitter(p);
+    check('l’horloge avancée de quinze jours, puis remise à l’heure : la partie n’était que cachée, elle revient telle quelle', !loin && JSON.stringify(la) === '{"la":"morpion","cote":["p4"]}' && /Puissance 4/.test(await carte(p)) && await pareil(grille), [loin, la, await carte(p)]);
+    /* celles que l’on ne montre pas passent derrière : elles ne chassent personne */
+    await p.evaluate(() => { const une = (jeu, jours) => ({ v: 2, type: 'mini', jeu, bots: 0, state: GG.byId[jeu].create(['Léa', 'Marc']), me: 0, ts: Date.now() - jours * 86400000 }); localStorage.setItem('gg-partie', JSON.stringify(une('yams', 15))); localStorage.setItem('gg-parties', JSON.stringify([une('memory', 16), une('cochon', 1), une('bataille', 2)])); });
+    await rouvrir(p); await p4(p); check('trop vieille, une partie laisse sa place la première', await attendGarde(p, 'p4', ['cochon', 'bataille', 'yams']), await garde(p));
+    await p.context().close();
+  }
+
   if (partie('jetons')) {
     console.log('--- Une table de poker : les jetons sont comptés une fois ---');
     const p = await telephone(412, 780);
@@ -164,6 +186,15 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await p.click('#btn-reprise-x'); await p.click('#btn-confirm-yes'); await pause(300);
     check('oubliée depuis un accueil ouvert avant les derniers coups : la pile rendue est celle d’à présent', (await solde(p)) === la + 340 && !(await carte(p)), [await solde(p), la]);
     await p.context().close();
+
+    /* une table que l'on ne sait pas montrer : ses jetons ne sont ni perdus, ni rendus deux fois */
+    const q = await telephone(); await q.click('.game-tile[data-g="poker"]'); await q.click('#btn-mini-solo'); await q.click('#btn-msolo-start'); await q.waitForSelector('.pk-modes'); await q.locator('.pk-modes .btn').first().click(); await q.waitForSelector('.pk-actions', { timeout: 30000 }); await attendGarde(q, 'poker'); await pause(400); await rouvrir(q);
+    const poche = await solde(q); await sansFichier(q, 'poker', true); const p1 = await solde(q), c1 = await carte(q); await sansFichier(q, 'poker', false);
+    check('le fichier du poker n’est pas venu, une seule fois : la table revient au lancement suivant, sans un jeton de plus ni de moins', poche === 9900 && p1 === poche && !c1 && /Poker/.test(await carte(q)) && (await solde(q)) === poche, [poche, p1, c1, await solde(q), await carte(q)]);
+    await avance(q, 15); const p2 = await solde(q); await avance(q, 0);
+    // quinze jours plus tard, la recharge de la semaine a d'abord remis la cagnotte à 10 000
+    check('l’horloge avancée de quinze jours : la table est réglée, une fois ; remise à l’heure, elle ne revient pas en plus', p2 > 10000 && p2 <= 10100 && (await solde(q)) === p2 && !(await carte(q)), [poche, p2, await solde(q), await carte(q)]);
+    await q.context().close();
   }
 
   if (partie('jetons')) {

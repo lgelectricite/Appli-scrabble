@@ -2156,17 +2156,20 @@
       if (Date.now() - sv.ts > 2 * 3600000 || !sv.code || !sv.cle) return null;
       if (sv.jeu !== 'mots' && !window.GG.byId[sv.jeu]) return null;
     }
-    if (!sv.p) sv.p = 'a' + sv.ts; // enregistrée par une version d'avant les marques
     return sv;
   }
-  /* toutes les parties gardées, de la dernière jouée à la plus ancienne */
-  function rangees() { var l = lis(COTE_CLE, []); return [lis(SAUVE_CLE, null)].concat(Array.isArray(l) ? l : []); }
-  function parties() {
-    var vues = {};
-    return rangees().filter(function (x) {
-      return bonneSauvegarde(x) && !vues[x.p] && (vues[x.p] = true);
+  /* Toutes les parties gardées, de la dernière jouée à la plus ancienne. Celles que l'on ne propose pas viennent derrière : trop vieilles, ou d'un jeu
+     dont le fichier n'est pas venu cette fois-ci. Une horloge avancée puis remise à l'heure, un lancement raté : elles reviennent d'elles-mêmes. */
+  function rangees() {
+    var l = lis(COTE_CLE, []), vues = {};
+    l = [lis(SAUVE_CLE, null)].concat(Array.isArray(l) ? l : []).filter(function (x) {
+      if (!x || x.v !== 2 || !x.state) return false;
+      if (!x.p) x.p = 'a' + x.ts; // enregistrée par une version d'avant les marques
+      return !vues[x.p] && (vues[x.p] = true);
     });
+    return l.filter(bonneSauvegarde).concat(l.filter(function (x) { return !bonneSauvegarde(x); }));
   }
+  function parties() { return rangees().filter(bonneSauvegarde); }
   function lisSauvegarde() { return parties()[0] || null; }
   function rangeDeCote(l) {
     if (l.length) ecris(COTE_CLE, l.slice(0, COTE_MAX));
@@ -2179,12 +2182,16 @@
     var mod = x.type === 'mots' ? null : window.GG.byId[x.jeu];
     if (mod && mod.cashout) { try { mod.cashout(x.state, x.me || 0); } catch (e) {} updateWallet(); }
   }
-  /* avant de réécrire la liste sans celles qui ont fait leur temps ; jamais celle que l'on joue ici, même après une longue pause */
+  /* Une table à jetons qui a fait son temps rend ses jetons ; jamais celle que l'on joue ici, même après une longue pause. Les autres parties trop
+     vieilles restent rangées, sans se montrer : elles s'en vont quand il faut leur place. */
   function oubliePerimees() {
-    var l = rangees().filter(function (x) { return x && x.v === 2 && x.state && x.p !== maPartie && !bonneSauvegarde(x); });
-    if (!l.length) return;
-    rangeParties(parties()); // d'abord sorties de la liste : jamais réglées deux fois
-    l.forEach(regleTable);
+    var l = rangees(), finies = l.filter(function (x) {
+      var mod = window.GG.byId[x.jeu];
+      return x.p !== maPartie && mod && mod.cashout && !bonneSauvegarde(x);
+    });
+    if (!finies.length) return;
+    rangeParties(l.filter(function (x) { return finies.indexOf(x) < 0; })); // d'abord sorties de la liste : jamais réglées deux fois
+    finies.forEach(regleTable);
   }
   function rangeParties(l) {
     if (l.length) ecris(SAUVE_CLE, l.shift());
@@ -2198,7 +2205,7 @@
     if (la && la.p === maPartie) return; // à chaque coup : c'est déjà elle
     oubliePerimees();
     var quittees = [];
-    rangeDeCote(parties().filter(function (x) {
+    rangeDeCote(rangees().filter(function (x) {
       var mod = x.type === 'mots' ? null : window.GG.byId[x.jeu];
       if (x.p === maPartie) return false;
       if (mod && x.jeu === currentGame && (mod.cashout || mod.enPlan)) { quittees.push(x); return false; }
@@ -2212,7 +2219,7 @@
   function retirePartie(marque) {
     if (!marque) return;
     oubliePerimees();
-    rangeParties(parties().filter(function (x) { return x.p !== marque; }));
+    rangeParties(rangees().filter(function (x) { return x.p !== marque; }));
   }
   function effaceSauvegarde() {
     clearTimeout(sauveMinuteur);
@@ -4912,7 +4919,7 @@
       try { oubliePerimees(); } catch (e) {}
       try {
         var orphan = JSON.parse(localStorage.getItem('gg-poker-open') || 'null');
-        var memeTable = orphan && parties().some(function (x) { return x.state.gameId === orphan.gameId; });
+        var memeTable = orphan && rangees().some(function (x) { return x.state.gameId === orphan.gameId; });
         if (orphan && orphan.invested && !memeTable) {
           window.GG.wallet.add(orphan.invested);
           localStorage.removeItem('gg-poker-open');

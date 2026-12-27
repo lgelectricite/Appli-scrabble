@@ -244,13 +244,18 @@ Exigences :
   la partie commencée au lieu d’en ouvrir une neuve.
 - Les parties en cours se gardent seules (`gg-partie`, la dernière jouée ;
   `gg-parties`, trois autres mises de côté). Ouvrir un autre jeu, « Mon
-  profil » ou un simulateur n'en efface aucune : seules la fin, « Quitter »,
-  le ✕ de la carte ou deux semaines le font (`effaceSauvegarde` ne retire que
-  la partie de cette page, reconnue à sa marque `p`). Une seule partie par
-  jeu à jetons (`cashout`) ou à étapes (`enPlan`) : la plus récente chasse
-  l'autre. Test : `tests/browser/test_parties.js`.
+  profil » ou un simulateur n'en efface aucune : seules la fin, « Quitter »
+  et le ✕ de la carte le font (`effaceSauvegarde` ne retire que la partie de
+  cette page, reconnue à sa marque `p`). Une seule partie par jeu à jetons
+  (`cashout`) ou à étapes (`enPlan`) : la plus récente chasse l'autre. Test :
+  `tests/browser/test_parties.js`.
+- Une partie que l'on ne sait pas reprendre aujourd'hui (plus de deux semaines,
+  ou un jeu dont le fichier n'est pas venu) ne se montre pas, mais reste
+  rangée, derrière les autres (`rangees` ; `parties` ne rend que celles que l'on
+  propose) : une horloge avancée puis remise à l'heure n'efface rien. Elle s'en
+  va quand il faut sa place.
 - Une table à jetons que l'on ne reprendra plus (oubliée, chassée, trop
-  vieille) se règle comme si l'on s'en levait : `regleTable` appelle `cashout`,
+  vieille : au lancement) se règle comme si l'on s'en levait : `regleTable` appelle `cashout`,
   toujours **après** avoir retiré la partie de la liste. `cashout` doit donc
   pouvoir être rappelé sans rien rendre deux fois, et ne toucher qu'à **sa**
   table : au poker la marque `gg-poker-open`, au blackjack un compte par table
