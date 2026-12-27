@@ -58,7 +58,7 @@ var scripts = [];
 pose('document', { baseURI: SITE + 'index.html', createElement: function () { return {}; }, head: { appendChild: function (s) {
   var f = new URL(s.src).pathname.slice(1); scripts.push(f);
   setTimeout(function () {
-    if (/three\.min/.test(f)) { globalThis.THREE = {}; s.onload(); return; }
+    if (/three\.min/.test(f)) { var rang = magasin['gggames-3d-1'] && magasin['gggames-3d-1'].get(s.src); if (!rang || rang.size === charge.TROIS.octets) globalThis.THREE = {}; s.onload(); return; }        // rangé abîmé, il se charge sans rien faire
     if (!/outils|voiture-(route|missions|conduite)\.js/.test(f)) { if (fs.existsSync(path.join(RACINE, f))) s.onload(); else s.onerror(); return; }        // le reste ne sert pas ici
     try { require(path.join(RACINE, f)); s.onload(); } catch (e) { s.onerror(); }
   }, 0);
@@ -403,6 +403,15 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   relance(); net.enLigne = false; x = await charge.jeu('avion'); verifie(x.monde.version === monde.version && !x.partiel, '… et l’on vole toujours ici sans réseau, avec l’ancien');
   relance(); x = await charge.jeu('avion'); n = 0; await jusqua(function () { return Array.from(magasin['gggames-3d-1'].keys()).every(function (k) { return !/cote-azur\/.+\?v=/.test(k) || k.indexOf('?v=' + m2.version + '-') > 0; }) || n++ > 200; });
   verifie(x.monde.version === m2.version && n <= 200, 'le nouveau arrive en entier au premier vol d’ici, et l’ancien s’en va');
+
+  /* le moteur 3D rangé abîmé : il se charge sans une erreur, et le jeu partait sans lui, à chaque fois ; « Recharger l’application » garde le décor, donc lui aussi */
+  delete net.change['data/cote-azur/monde.json']; neuf(); await charge.jeu('avion', { loin: true }); var cleTrois = SITE + charge.TROIS.url + '?v=' + charge.TROIS.v;
+  var abime = function () { relance(); magasin['gggames-3d-1'].set(cleTrois, new Blob(['var THREE'])); delete globalThis.THREE; };
+  abime(); net.enLigne = false; e = await erreurDe(charge.jeu('avion', { loin: true }));
+  verifie(e && e.code === 'script' && magasin['gggames-3d-1'].has(cleTrois), 'moteur 3D abîmé, sans réseau : on le dit, et rien n’est jeté', e && e.message);
+  abime(); x = await charge.jeu('avion', { loin: true }).catch(function (y) { return y; });
+  verifie(!!x.monde && !!globalThis.THREE && !magasin['gggames-3d-1'].has(cleTrois), '… avec du réseau : il laisse la place à un neuf, et l’on part', x.code);
+  relance(); await charge.jeu('avion', { loin: true }); verifie(magasin['gggames-3d-1'].get(cleTrois).size === charge.TROIS.octets, '… gardé pour la suite');
 
   console.log('--- Une nouvelle version de l’appli, pendant que l’on est dans le menu ---');
   var R = GG.sim.route, pas = [];
