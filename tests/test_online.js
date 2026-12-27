@@ -4,7 +4,8 @@
  *   deux pages du même téléphone à la même place ne se la prennent pas sans fin ;
  *   une seule reprise, ou un réseau haché, ne chassent personne ;
  *   deux onglets que l’on regarde tour à tour : celui que l’on regarde a la place ;
- *   l’hôte a repris la partie dans une autre page : l’ancienne, qui a vieilli, ne revient pas.
+ *   l’hôte a repris la partie dans une autre page : l’ancienne, qui a vieilli, ne revient pas ;
+ *   l’hôte revient trop tard : l’invité a lu « L’hôte a quitté la partie. », l’avis et « Reconnecter » restent.
  *
  *   node tests/test_online.js
  *   GG_ONLINE=/chemin/online.js …    essayer une autre version du module
@@ -21,7 +22,7 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { if (c()) return true; await pause(20); } return !!c(); }
 
 (async () => {
-  const relais = await demarrer(0, { grace: 20000 });
+  let relais = await demarrer(0, { grace: 20000 });
   /* jamais le vrai relais : seulement celui de cet essai */
   let ouvertes = 0;
   const muets = new Set();
@@ -146,6 +147,18 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   const revenu = await jusqua(() => H.lien.appel !== avantFin, 6000);
   H.lien.close();
   check('sa question ne partira pas : aucune minuterie ne reste derrière lui', revenu && !!H.lien.appel && H.lien.appel._destroyed === true, [revenu, !!H.lien.appel]);
+
+  console.log('--- L’hôte revient trop tard ---');
+  {
+    const long = relais; relais = await demarrer(0, { grace: 300 });
+    let h = hote(); await jusqua(() => h.code, 5000); const c = h.code, k = h.lien.cle, Z = invite('Zoé', c);
+    await jusqua(() => h.noms.length === 1, 3000); h.lien.ferme = true; h.lien._arreter(); h.lien.ws.terminate();
+    check('il n’est pas revenu à temps : l’invitée le lit', await jusqua(() => Z.fin, 4000) && /a quitté/.test(Z.fin), Z.fin);
+    const n = Z.etats.length, b = Z.bonjours; h = hote(c, k); await jusqua(() => h.lien.estOuvert(), 3000); await pause(1800);
+    check('… il revient quand même : l’avis reste, elle a « Reconnecter » pour retrouver sa place', Z.etats.length === n && Z.bonjours === b && !Z.lien.ws, [Z.etats.slice(n), Z.bonjours - b, !!Z.lien.ws]);
+    const Z2 = invite('Zoé', c, Z.lien.cle); check('… et le toucher la lui rend', await jusqua(() => h.noms.includes('Zoé'), 4000), h.noms);
+    for (const t of [Z, Z2, h]) t.lien.close(); await relais.arreter(); relais = long;
+  }
 
   for (const ws of muets) ws.terminate();
   for (const t of [H, H3, A, A2, B].concat(onglets.map(o => o.t))) if (t) t.lien.close();

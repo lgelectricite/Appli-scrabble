@@ -376,6 +376,7 @@
 
   Lien.prototype._fin = function (txt) {
     this.ferme = true;
+    this._lacher(); // un mot de l'hôte revenu trop tard effacerait l'avis et « Reconnecter », sans rendre la place
     this._arreter();
     this._tousPerdus();
     if (this.o.onErreur) this.o.onErreur(txt, true);

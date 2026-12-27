@@ -203,7 +203,7 @@
     if (mode === 'local') return true;
     if (state.current !== myFixedIndex) return false;
     if (mode === 'guest') return !!(guestNet && guestNet.isOpen());
-    return true; // hôte : autoritaire, peut toujours jouer son tour
+    return !partieAilleurs(); // hôte : autoritaire, peut toujours jouer son tour… sur l'écran qui tient la partie
   }
 
   /* =================================================================
@@ -2142,6 +2142,7 @@
   }
   function effaceSauvegarde() {
     clearTimeout(sauveMinuteur);
+    if (partieAilleurs()) return; // celle-ci est à l'autre écran, qui la joue encore
     try { localStorage.removeItem(SAUVE_CLE); } catch (e) {}
   }
   /* On renonce à reprendre : une table à jetons rend d'abord la pile. */
@@ -2284,6 +2285,8 @@
       hostName = sv.hote || monNom('Joueur 1');
       pendingGame = currentGame = sv.jeu;
       revanches = [];
+      // « Reconnecter » : les minuteurs de la partie d'avant couperaient celle que l'on reprend (la manche du Petit Bac, un tour de poker…)
+      clearTimeout(miniTimer); clearTimeout(miniBotTimer); clearTimeout(robotMotsMinuteur);
       hostPeers = (sv.sieges || []).map(function (x) {
         return { net: NET_ABSENT, name: x.nom, nomTape: x.nomTape || '', jeton: x.jeton || '',
           playerIndex: x.i, connected: false };
@@ -2890,7 +2893,7 @@
      dès qu'il revient. */
   function indicesRobots() {
     if (mode === 'local') return indicesBots();
-    if (mode !== 'host') return [];
+    if (mode !== 'host' || partieAilleurs()) return [];
     return hostPeers.filter(function (p) { return p.robot && p.playerIndex; })
       .map(function (p) { return p.playerIndex; });
   }
@@ -2927,11 +2930,11 @@
   var robotMotsMinuteur = null;
   function planifieRobotMots() {
     clearTimeout(robotMotsMinuteur);
-    if (mode !== 'host' || currentGame !== 'mots' || !state || state.over) return;
+    if (mode !== 'host' || currentGame !== 'mots' || !state || state.over || partieAilleurs()) return;
     var absent = hostPeers.filter(function (p) { return p.robot && p.playerIndex === state.current; })[0];
     if (!absent) return;
     robotMotsMinuteur = setTimeout(function () {
-      if (mode !== 'host' || !state || state.over || state.current !== absent.playerIndex || !absent.robot) return;
+      if (mode !== 'host' || !state || state.over || state.current !== absent.playerIndex || !absent.robot || partieAilleurs()) return;
       var res = S.passTurn(state, absent.playerIndex);
       if (!res || !res.ok) return;
       broadcastState();
@@ -3063,6 +3066,9 @@
   }
 
   function miniApplyAuthority(player, action, peer) {
+    /* la partie continue sur un autre écran : ici plus rien ne se joue, pas même un minuteur. Au poker, au blackjack, la mise et le gain
+       partiraient une seconde fois de la même cagnotte */
+    if (partieAilleurs()) { if (player !== -1 && !peer) toast('Cette partie continue sur un autre écran.'); return false; }
     var res = miniMod.apply(miniState, player, action, { dict: dict, mode: mode });
     if (!res.ok) {
       if (peer) peer.net.send({ t: 'err', msg: res.error });
@@ -3107,7 +3113,7 @@
     tachesLancees[t.cle] = miniState;
     var etat = miniState, jeu = miniMod;
     function rendre(action) {
-      if (!action || miniState !== etat || miniMod !== jeu) return;
+      if (!action || miniState !== etat || miniMod !== jeu || partieAilleurs()) return;
       var res = null;
       try { res = jeu.apply(miniState, -1, action, { dict: dict, mode: mode }); } catch (e) { res = null; }
       if (res && res.ok) miniAfterChange();
@@ -3893,12 +3899,13 @@
 
   /* La même partie revient de chez l'hôte (coup d'un autre, connexion rétablie) :
      mon chevalet reste rangé comme je l'ai rangé. Vrai si rien n'a été joué
-     entre-temps : les lettres que j'avais posées peuvent alors rester posées. */
+     entre-temps : les lettres que j'avais posées peuvent alors rester posées.
+     (Un hôte tué net peut revenir un coup plus tôt et en jouer un autre : le compte y est, pas le plateau.) */
   function gardeMesLettres(avant) {
     var moi = state.players[myFixedIndex], moiAvant = avant && avant.id === state.id && avant.players[myFixedIndex];
     if (!moi || !moiAvant || moi.rack.slice().sort().join() !== moiAvant.rack.slice().sort().join()) return false;
     moi.rack = moiAvant.rack;
-    return avant.history.length === state.history.length;
+    return avant.history.length === state.history.length && JSON.stringify(avant.board) === JSON.stringify(state.board);
   }
 
   function guestHandleMessage(msg) {
@@ -4508,6 +4515,7 @@
         if (!definitif) { toast(txt); return; }
         if (gameStarted()) {
           setNetBanner(true, txt);
+          renderBadgesSafe(); // Words : les touches s'éteignent si la partie continue ailleurs
           return;
         }
         showError('host-error', txt);
