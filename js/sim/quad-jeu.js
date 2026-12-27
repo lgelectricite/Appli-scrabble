@@ -1785,8 +1785,8 @@
       if (vivant) dessiner(dt);
       if (!vivant || !(dt > 0)) return;
       peine(dt);
-      /* une carte oubliée une minute : seul, l’écran s’arrête ; à plusieurs l’image continue, mais le téléphone peut s’éteindre. On roule de nouveau, par un bouton, une manette ou parce que l’hôte repart : il reste allumé */
-      if (!P.panneau && !P.essai && !P.halte) { tCarton = 0; if (oubli) { oubli = false; e.repos(false); } }
+      /* une carte oubliée une minute : seul, l’écran s’arrête ; à plusieurs l’image continue, mais le téléphone peut s’éteindre. On roule de nouveau, par un bouton, une manette ou parce que l’hôte repart, ou un ami arrive chez l’hôte : il reste allumé */
+      if (!P.panneau && !P.essai && !P.halte || oubli && porteLesAutres()) { tCarton = 0; if (oubli) { oubli = false; e.repos(false); } }
       else if ((tCarton += dt) > 60) { tCarton = 0; if (!X) e.pause(true, 'carton'); else if (!porteLesAutres()) { oubli = true; e.repos(); } }
     }
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
@@ -2032,16 +2032,27 @@
     /* planté sans avoir roulé : le chemin le plus proche, dans le sens où l’on regardait ; si l’on y est déjà, huit mètres plus loin */
     function voisine() {
       var v = moi.v, r = S.pistePres(v.x, v.z, 150, {}), k, q; if (!r) return null;
-      k = cos((r.cap - v.cap) * RAD) >= 0 ? 1 : -1; q = abs(r.ecart) < 5 ? S.surPiste(r.piste, r.s + 8 * k, {}) : r; if (!q) return null;
+      k = cos((r.cap - v.cap) * RAD) >= 0 ? 1 : -1; q = abs(r.ecart) < 5 ? S.surPiste(r.piste, r.s + 8 * k, {}) : r; if (!q || S.bord(q.x, q.z) < 2) return null;      /* des chemins sortent du terrain */
       return { x: q.x, z: q.z, cap: (q.cap + (k > 0 ? 0 : 180)) % 360, vitesse: 0 };
     }
     /* couché, là où le sol le permet : sur ses roues, sur place ; sinon, et planté : au dernier endroit où elle roulait bien ; en mission, faute de mieux, au dernier passage. La mission le voit
-       sous le voile : si elle repose la machine ailleurs (deux chutes au même endroit), cela ne se remarque pas. Au même endroit une deuxième fois : douze mètres plus tôt ; une troisième : au dernier passage, ou, en sortie libre, sur le chemin le plus proche (le « dernier passage » y est le départ, à des kilomètres peut-être) */
-    var dega = { x: 0, z: 0, t: -99, n: 0 };                                                              /* où l’on a dégagé la dernière fois ; n : combien de fois de suite au même endroit (quinze mètres, une minute) */
+       sous le voile : si elle repose la machine ailleurs (deux chutes au même endroit), cela ne se remarque pas. Encore planté au même piège : douze mètres plus tôt, pour l’élan ; puis vingt-cinq ; puis au dernier passage, ou, en sortie libre, sur le chemin le plus proche (le
+       « dernier passage » y est le départ, à des kilomètres peut-être). Un autre piège compte pour lui-même, si proche soit-il : qui avance d’obstacle en obstacle ne refait que quatre mètres à chaque fois */
+    var pieges = [];                                                                                      /* ceux des deux dernières minutes : x, z ; la : où l’on a été reposé ; n : combien de fois de plus */
+    function loinDe(v, q) { return sqrt((v.x - q.x) * (v.x - q.x) + (v.z - q.z) * (v.z - q.z)); }
+    function piege(v) {
+      var i, p; for (i = pieges.length; i--;) { p = pieges[i]; if (tRoute - p.t > 120) pieges.splice(i, 1); else if (loinDe(v, p) < 5 || p.la && loinDe(v, p.la) < 3) { p.n++; return p; } }
+      pieges.push(p = { x: v.x, z: v.z, la: null, n: 0, t: 0 }); return p;
+    }
     function degager() {
-      var v = moi.v, ici, q, n = dega.n = abs(tRoute - dega.t) < 60 && (v.x - dega.x) * (v.x - dega.x) + (v.z - dega.z) * (v.z - dega.z) < 225 ? dega.n + 1 : 0; dega.x = v.x; dega.z = v.z; dega.t = tRoute;
-      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : n && (n < 2 && miette(12) || (P.libre ? voisine() : M && M.reprise)) || miette(4) || miette(2) || (M ? M.reprise : voisine());
-      if (q && q.i) { iMi = (iMi + 25 - q.i) % 24; nMi -= q.i - 1; } else if (q) nMi = iMi = 0;             /* les miettes plus fraîches que l’endroit où l’on repart mènent au piège : on les oublie */
+      var v = moi.v, ici, q = null, p, r;
+      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5;
+      if (!ici) {
+        p = piege(v); p.t = tRoute; r = P.libre || !M ? voisine() : M.reprise;
+        q = p.n > 2 ? r && loinDe(v, r) > 8 && r || miette(25) || miette(12) : p.n ? miette(p.n > 1 ? 25 : 12) : miette(4) || miette(2);
+        q = q || r || miette(4) || miette(2) || (M ? M.reprise : null);
+        if (q) { p.la = { x: q.x, z: q.z }; r = q.i ? q : miette(loinDe(v, q)); if (r) { iMi = (iMi + 25 - r.i) % 24; nMi -= r.i - 1; } else nMi = iMi = 0; }      /* les miettes plus fraîches que l’endroit où l’on repart mènent au piège : on les oublie */
+      }
       sauter(function () { if (X) X.lacher(v); else if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, X && M && q === M.reprise && X.decale(q) || q); else QP.redresser(v); if (M) M.maj(v, C.joueur, 0); });
     }
     /* à plusieurs : ma machine ailleurs, le câble lâché des deux bouts, le chemin neuf */
@@ -2090,7 +2101,7 @@
         efface(); o.garde = null; if (M) { M.detruire(); nouvelleMission(); }
         if (S.neuf) S.neuf(); d = depart(); S.fenetre.suivre(d.x, d.z, 60, 0, 0); moi.v = OT.v = naitre(d);      /* un essai neuf part d’un terrain sans ornières */
         if (M) { poser(); for (i = 0; i < M.autres.length; i++) P.machines[k++].v = M.autres[i].v; if (P.charge) P.charge.recharge(M.charge); }
-        if (P.balade) { P.balade.v = moi.v; P.balade.neuf(); } tRoute = 0; pres = false; C.oublie(); K.remorque = null;
+        if (P.balade) { P.balade.v = moi.v; P.balade.neuf(); } tRoute = 0; pieges.length = 0; pres = false; C.oublie(); K.remorque = null;
         nMi = iMi = 0; P.nTrace = 0; pasT = 6; P.phase = 'route'; P.ralenti = 1; P.tFin = 0; P.res = P.note = null; P.noteFaite = false; P.ordres = undefined; P.but = null; tVib = 0;
         K.film(''); K.choisir(K.nom); C.neuf(d.mode, d.gamme); C.cmd.visible(true); P.neutre = P.arret = true; H.visible(true); H.neuf(); if (P.rec) P.rec.neuf(null); G.vider(); if (D.ombresFixes) D.ombresFixes(); references();
       });

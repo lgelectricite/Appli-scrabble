@@ -28,11 +28,12 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
 async function menu(browser) {
   console.log('--- Le menu, téléphone tenu droit ---');
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage();
-  let meteo = 0, fines = 0;
+  let meteo = 0, fines = 0, lache; const tenues = new Promise(ok => { lache = ok; });
   p.setDefaultTimeout(60000);
   /* comme Safari : le téléphone ne dit rien de sa connexion */
   await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => undefined, configurable: true }));
-  await p.route(/\/sol\/hd\//, async r => { fines++; await attends(120); return r.continue().catch(() => 0); });
+  /* les photos fines s’arrêtent en chemin tant qu’on ne les lâche pas : sur une machine lente, elles arrivaient toutes entre deux regards */
+  await p.route(/\/sol\/hd\//, async r => { const n = ++fines; await attends(120); if (n > 13) await tenues; return r.continue().catch(() => 0); });
   p.on('pageerror', e => { failures++; console.log('  FAIL JS (menu): ' + e.message); });
   await p.route(/open-meteo\.com/, r => { meteo++; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current: { time: '2026-06-22T18:45', temperature_2m: 24.3, relative_humidity_2m: 58, precipitation: 0, weather_code: 2, cloud_cover: 40, wind_speed_10m: 6, wind_direction_10m: 110, wind_gusts_10m: 9 }, hourly: { visibility: [30000], cloud_cover_low: [30], cloud_cover_mid: [10], cloud_cover_high: [0], freezing_level_height: [3600] } }) }); });
   const lis = () => p.evaluate(() => JSON.parse(localStorage.getItem('gg-avion') || '{}'));
@@ -123,10 +124,10 @@ async function menu(browser) {
   await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
   await onglet('missions'); await p.waitForSelector('button.az-fines');
   check('photos fines : proposées avec leur poids, aucune prise sans demander', /Ajouter les photos fines \(16\s*Mo\)/.test(await texte('.az-fines')) && fines === 0, [fines, await texte('.az-fines')]);
-  await p.click('button.az-fines'); await p.waitForFunction(() => /[1-9]\d?\s*sur|[1-9],\d\s*Mo sur/.test((document.querySelector('.az-fines b') || {}).textContent || ''));
+  await p.click('button.az-fines'); await p.waitForFunction(() => { const b = ((document.querySelector('.az-fines b') || {}).textContent || '').split(' sur '); return b.length === 2 && /[1-9]/.test(b[0]); });
   check('… touchées, elles arrivent et l’accueil dit où elles en sont', /Mo sur 16\s*Mo/.test(await texte('.az-fines')) && fines > 0, await texte('.az-fines'));
   o = await vole('.az-hero [data-a="partir"]'); await onglet('missions'); await attends(300);
-  check('… un vol peut partir au milieu, sans message d’erreur, et le oui est retenu', !!o.m.id && (await lis()).reglages.fines === true && await p.locator('.az-erreur, .az-fines').count() === 0 && fines < 27, [fines, await p.locator('.az-erreur, .az-fines').count()]);
+  check('… un vol peut partir au milieu, sans message d’erreur, et le oui est retenu', !!o.m.id && (await lis()).reglages.fines === true && await p.locator('.az-erreur, .az-fines').count() === 0 && fines < 27, [fines, await p.locator('.az-erreur, .az-fines').count()]); lache();
 
   /* les urgences */
   await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');

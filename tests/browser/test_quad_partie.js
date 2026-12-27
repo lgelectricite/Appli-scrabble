@@ -279,9 +279,10 @@ function consignes() {
     const d = Math.hypot(r.apres.x - r.avant.x, r.apres.z - r.avant.z); check('… et l’on est reposé quelques mètres en arrière  (' + d.toFixed(1) + ' m)', d > 1.5 && d < 25, r);
     /* encore planté au même endroit : le reposer quatre mètres en arrière le remettrait dans le même piège, sans fin */
     const encore = () => p.evaluate(async () => { const P = B.jeu(), a = B.releve(P); P.secours = true; P.redresser(); await B.attendre(() => !P.fige, 30); const b = B.releve(P), q = P.M.reprise; return { loin: Math.hypot(b.x - a.x, b.z - a.z), porte: Math.hypot(b.x - q.x, b.z - q.z), passage: b.passage === a.passage, penalites: b.penalites === a.penalites }; });
-    const deux = await encore(), trois = await encore();
+    const deux = await encore(), trois = await encore(), quatre = await encore();
     check('« Repartir » une deuxième fois au même endroit : douze mètres plus tôt  (' + deux.loin.toFixed(1) + ' m)', deux.loin > 11 && deux.loin < 25 && deux.passage && deux.penalites, deux);
-    check('… une troisième : à la dernière porte franchie', trois.porte < 3 && trois.passage && trois.penalites, trois);
+    check('… une troisième : vingt-cinq  (' + trois.loin.toFixed(1) + ' m)', trois.loin > 24 && trois.loin < 45 && trois.passage && trois.penalites, trois);
+    check('… une quatrième : à la dernière porte franchie', quatre.porte < 3 && quatre.passage && quatre.penalites, quatre);
     /* une étoile tombée se reconnaît à la pause ; « Quitter » : plus rien à reprendre */
     r = await p.evaluate(async () => {
       const o = {}, P = B.jeu(), q = P.M.objectifs; GG.sim.test.geler(false); q[1].tenu = false; q[2].tenu = null; P.e.pause(true); await B.attendre(() => document.querySelector('#sim-plein .qj-pause .qj-obj li'), 10);
@@ -293,7 +294,13 @@ function consignes() {
     r = await p.evaluate(async g => { localStorage.setItem('gg-quad-mission', JSON.stringify({ t: Date.now(), m: g.m, a: g.a, n: g.n, g: g.g })); const o = { e: await B.lancer({ mission: 'speciale-esteron', connue: true, garde: g.g }) }; o.r = B.releve(B.jeu()); B.jeu().quitter(); await B.dort(400); o.apres = B.gardee(); return o; }, g);
     check('la mission rangée reprend à la même porte, au même temps, sans carton ; quittée, elle s’efface', r.e === null && r.r.passage === g.passage && Math.abs(r.r.temps - g.temps) < 1.5 && r.r.phase === 'route' && !r.r.carton && r.apres === null, [r, g.passage, g.temps]);
     r = await p.evaluate(async g => { g.g.etats.push('avenir'); localStorage.setItem('gg-quad-mission', JSON.stringify({ t: Date.now(), m: g.m, a: g.a, n: g.n + 1, g: g.g })); const o = { e: await B.lancer({ mission: 'speciale-esteron', connue: true, garde: g.g }) }; o.r = B.releve(B.jeu()); o.apres = B.gardee(); B.jeu().quitter(); return o; }, g);
-    check('… un parcours qui a changé depuis : on repart du départ, et elle s’efface', r.e === null && r.r.passage === 0 && r.r.temps < 2 && r.apres === null, r); await p.context().close();
+    check('… un parcours qui a changé depuis : on repart du départ, et elle s’efface', r.e === null && r.r.passage === 0 && r.r.temps < 2 && r.apres === null, r);
+    /* deux pièges à onze mètres l’un de l’autre : le second compte pour lui-même (compté pour le même, il renvoyait derrière le premier). La partie recommencée ne se souvient pas des pièges de la précédente */
+    r = await p.evaluate(async () => {
+      await B.dort(400); const o = [await B.lancer({ mission: 'lapiaz', connue: true })], P = B.jeu(), va = async m => { await B.conduire(P => P.M.avance > m, 60); GG.sim.test.geler(true); const a = B.releve(P); P.secours = true; P.redresser(); await B.attendre(() => !P.fige, 30); const b = B.releve(P); o.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(1)); };
+      await va(30); await va(41); for (let k = 0; k < 2; k++) { P.recommencer(); await B.attendre(() => !P.fige && P.M.avance < 20, 30); await va(41); } P.quitter(); return o;
+    });
+    check('un autre piège, onze mètres plus loin, ou une partie recommencée : quelques mètres seulement  (' + r.slice(1).join(', ') + ' m)', r[0] === null && r.length === 5 && r.slice(1).every(m => m > 1.5 && m < 9), r); await p.context().close();
   }
 
   if (veut('citerne')) {
@@ -410,8 +417,10 @@ function consignes() {
     /* « Pause » oubliée une minute : l’hôte porte la sortie, son écran reste allumé tant qu’un autre roule ; plus personne en piste, il peut s’éteindre. On repart sans toucher l’écran (une manette, un clavier) : il reste allumé */
     const minute = () => p.evaluate(async () => { const P = B.jeu(); if (!P.halte) { P.e.pause(true); await B.dort(100); } for (let k = 0; k < 620; k++) { B.image(0.1); if (k % 40 === 0) await B.dort(0); } await B.dort(50); return [P.halte, B.verrous]; });
     const avec = await minute(); tom.E.revenir(); await voit(() => B.E.joueurs.every(j => j.moi || j.ou !== 'sortie'), 20); const sans = await minute();
-    r = await p.evaluate(async () => { const P = B.jeu(); P.e.pause(false); await B.attendre(() => B.verrous > 0, 5); return [P.halte, B.verrous]; });
-    check('« Pause » oubliée : l’écran de l’hôte reste allumé tant qu’un autre roule, puis il peut s’éteindre ; on repart, il est de nouveau tenu', avec.join() === 'true,1' && sans.join() === 'true,0' && r.join() === 'false,1', { avec, sans, r });
+    tom.entre(); x = await voit(() => B.E.joueurs.some(j => !j.moi && j.ou === 'sortie'), 20) && await p.evaluate(async () => { const P = B.jeu(); for (let k = 0; k < 5; k++) B.image(0.1); await B.attendre(() => B.verrous > 0, 5); return [P.halte, B.verrous].join(); });
+    check('… il l’attend, le code affiché : un ami arrive en piste, l’écran est de nouveau tenu, sans rien toucher', x === 'true,1', x); tom.E.revenir(); await voit(() => B.E.joueurs.every(j => j.moi || j.ou !== 'sortie'), 20); await minute();
+    r = await p.evaluate(async () => { const P = B.jeu(), la = B.verrous; P.e.pause(false); await B.attendre(() => B.verrous > 0, 5); return [la, P.halte, B.verrous]; });
+    check('« Pause » oubliée : l’écran de l’hôte reste allumé tant qu’un autre roule, puis il peut s’éteindre ; on repart, il est de nouveau tenu', avec.join() === 'true,1' && sans.join() === 'true,0' && r.join() === '0,false,1', { avec, sans, r });
     r = await p.evaluate(async () => { B.jeu().quitter(); await B.attendre(() => B.res.length && !document.getElementById('sim-plein'), 20); return { verrous: B.verrous, res: B.res, sols: B.sols, ferme: !document.getElementById('sim-plein'), toiles: document.querySelectorAll('canvas').length, etat: B.E.etat }; });
     check('« Quitter » : un résultat pour le salon ; le terrain confié à la salle est repris, la salle reste ouverte', r.res.length === 1 && r.ferme && r.toiles === 0 && r.sols[0] === true && r.sols[r.sols.length - 1] === false && r.etat === 'sortie' && r.verrous === 0, r);
     await fin();
