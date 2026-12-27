@@ -1,11 +1,12 @@
 /*
  * La vue de croisière de « Ciel d’Azur » (docs/EUROPE.md, § 5.3 et 5.4), dans un vrai navigateur : le vrai monde et le vrai décor, sans la partie, au large de la Côte d’Azur.
  *   - la mer : de 3 000 à 10 000 m, aucun carreau de vagues ne se répète dans le reflet du soleil, et l’on ne voit pas de cercle là où une vague change d’échelle ;
+ *   - au ras des côtes, la mer ne dépend pas de ce que la carte graphique dessinait juste avant : redessinée, l’image est la même au point près ;
  *   - les nuages : vus de haut, il y en a jusqu’à l’horizon. La carte graphique place seule ceux du lointain : on lui redemande ce qu’elle a calculé (transform feedback), et chacun doit
  *     être celui que le décor bâtit de près dans la même cellule — même place, même taille — pour que l’un prenne la suite de l’autre sans que rien ne bouge ;
  *   - rien ne paraît ni ne disparaît d’un coup, un déplacement de l’origine ne se voit pas, aucune erreur dans la console, en « éco » comme en « normale ».
  *
- *   GG_URL=http://localhost:8642/index.html node tests/browser/test_avion_croisiere.js [mer] [nuages]
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_avion_croisiere.js [mer] [cotes] [nuages]
  *
  * Il faut l’Europe entière (data/europe). GG_CAPTURES=dossier garde les images.
  */
@@ -26,9 +27,10 @@ function outils() {
     r = new THREE.WebGLRenderer({ canvas: c, antialias: false, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(l, h, false); cam = new THREE.PerspectiveCamera(56, l / h, 1, 330000);
   };
   T.taille = (l, h) => { L = l; H = h; r.setSize(l, h, false); cam.aspect = l / h; cam.updateProjectionMatrix(); };
-  T.monde = async (qualite, decor, meteo) => {
-    if (m) m.detruire(); scene = new THREE.Scene(); const p = GG.sim.europe.versMonde(8.1, 42.95), o = { x: Math.round(p.x / 4096) * 4096, z: Math.round(p.z / 4096) * 4096 };
-    m = await GG.sim.monde.creer({ donnees, renderer: r, scene, qualite, depart: { x: p.x - o.x, y: 3000, z: p.z - o.z }, heure: 14, sansDecor: !decor, europe: { base, origine: o } });
+  /* au large de la Côte d’Azur, ou là où l’on demande (longitude et latitude) ; seule : le monde des voitures et du quad, sans l’Europe autour */
+  T.monde = async (qualite, decor, meteo, lieu, seule) => {
+    if (m) m.detruire(); scene = new THREE.Scene(); const p = GG.sim.europe.versMonde.apply(null, lieu || [8.1, 42.95]), o = seule ? { x: 0, z: 0 } : { x: Math.round(p.x / 4096) * 4096, z: Math.round(p.z / 4096) * 4096 };
+    m = await GG.sim.monde.creer(Object.assign({ donnees, renderer: r, scene, qualite, depart: { x: p.x - o.x, y: 3000, z: p.z - o.z }, heure: 14, sansDecor: !decor }, seule ? {} : { europe: { base, origine: o } }));
     m.meteo(Object.assign({ nuages: 0, base: 2000, visibilite: 45000, pluie: 0, houle: .2, vent: { de: 230, force: 4, rafales: 1 } }, meteo)); T.ici = [p.x - o.x, p.z - o.z];
   };
   /* la caméra à y mètres au-dessus de la mer, puis n images de vie, peintes dans un coin : elles coûtent dix fois moins */
@@ -84,6 +86,21 @@ function outils() {
   T.ancre = (pas, dx) => {
     const a = T.plat(pas), x = cam.position.x; cam.position.x += dx; cam.updateMatrixWorld(); m.maj(0, cam, cam.position); const b = T.plat(pas, a.centre), r = { surPlace: +pareil(a.d, b.d, pas, 0, 0).toFixed(3), suit: +pareil(a.d, b.d, pas, dx, 0).toFixed(3) };
     cam.position.x = x; cam.updateMatrixWorld(); m.maj(0, cam, cam.position); return r;
+  };
+  /* La même image, redessinée n fois, chaque fois après une autre (la caméra tournée d’un quart, d’un demi-tour…) : combien de points changent, et à quelle distance ils sont. Un point dont la couleur
+     dépend de ce que la carte graphique dessinait juste avant clignote */
+  T.constante = n => {
+    const q = cam.quaternion.clone(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), a = new Uint32Array(T.peint().buffer), o = { points: 0, pire: 0, pres: 1e9, loin: 0, teinte: 0 };
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i <= k % 3; i++) { cam.rotateOnWorldAxis(Y, Math.PI / 2); cam.updateMatrixWorld(); r.render(scene, cam); } cam.quaternion.copy(q); cam.updateMatrixWorld();
+      const b = new Uint32Array(T.peint().buffer); let c = 0;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) {
+        c++; V.set((i % L + .5) / L * 2 - 1, (Math.floor(i / L) + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const d = V.y < 0 ? -cam.position.y / V.y : 1e9; o.pres = Math.min(o.pres, d); o.loin = Math.max(o.loin, d);
+        for (let s = 0; s < 24; s += 8) o.teinte = Math.max(o.teinte, Math.abs((a[i] >> s & 255) - (b[i] >> s & 255)));
+      }
+      o.points += c; o.pire = Math.max(o.pire, c);
+    }
+    o.pres = Math.round(o.pres); o.loin = Math.round(o.loin); return o;
   };
   /* un cercle se verrait-il à D mètres de la caméra, en plein reflet du soleil ? Dans chaque colonne de l’image, les deux points voisins de part et d’autre, ceux d’avant et ceux d’après (à 4 % près).
      Sur n images, chacune ailleurs et à un autre moment : l’écart des deux points comparé à ceux d’à côté (1 : le même), la marche, le même avec son signe (0 : le même ton des deux côtés), et le
@@ -179,6 +196,13 @@ if (require.main !== module) { module.exports = { outils }; return; }
         const a = await C('ancre', pas, y / 10); check('… qui reste à sa place quand l’avion avance', a.surPlace > .5 && a.surPlace > a.suit + .3, a);
       }
       for (const D of [700, 1900, 4000]) { const q = await C('cercle', D, 12); check('aucun cercle à ' + D + ' m, où une vague change d’échelle', q.points > 9000 && q.rapport < 1.15 && Math.abs(q.marche) < .13 && Math.abs(q.grain - 1) < .1, q); }
+    }
+
+    if (veut('cotes')) {
+      console.log('— La mer au ras des côtes : la même image, redessinée, est la même');
+      for (const [nom, lieu, y, cap, tangage, seule] of [['des Alpes à l’Italie, à 9 000 m', [7.4, 43.45], 9000, 60, -14], ['les îles d’Hyères, à 3 000 m', [6.6, 43.15], 3000, 265, -9], ['la Côte d’Azur des voitures et du quad, à 1 500 m', [7.15, 43.6], 1500, 235, -7, true]]) {
+        await C('monde', 'normale', false, {}, lieu, seule); await C('place', y, cap, tangage); await C('pret'); await C('vit', 4, .2); const q = await C('constante', 9); await garde('cotes-' + y); check(nom + ', aucun point ne clignote', q.points === 0, q);
+      }
     }
 
     if (veut('nuages')) for (const qualite of ['normale', 'eco']) {
