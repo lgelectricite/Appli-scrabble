@@ -451,7 +451,7 @@ function matieres(qualite) {
   });
 }
 /* La vraie pièce, arrêtée au plus dense de Monaco, sur une réserve factice qui compte. Pleine, elle rend et réécrit sans fin les mêmes morceaux : le jeu attend la carte graphique presque à chaque image */
-function arret(qualite, x, z, rayon) {
+function arret(qualite, x, z, rayon, image, suite) {             // image : la photo du sol demandée ; suite(p, tour) : ce que l’on regarde encore avant de tout rendre
   function rien() {}
   var ecrits = 0, unis = new Proxy({}, { get: function (o, k) { if (!o[k]) { o[k] = { value: new THREE.Vector4(0, 0, 0, 1) }; o[k].value.r = o[k].value.g = o[k].value.b = 0; } return o[k]; } });
   var pinceau = new Proxy(rien, { get: function () { return pinceau; }, apply: function () { return pinceau; }, set: function () { return true; } });
@@ -459,8 +459,8 @@ function arret(qualite, x, z, rayon) {
     reserve: function (p) { var R2 = { attributs: {}, indices: new THREE.BufferAttribute(new Uint32Array(3), 1), octets: 0, ecrire: function () { ecrits++; }, indicer: rien }, k; for (k in p.attributs) R2.attributs[k] = new THREE.BufferAttribute(new Float32Array(4), 4); return R2; } };
   var renderer = { getContext: function () { return new Proxy({}, { get: function (o, k) { return typeof k === 'string' && k !== k.toUpperCase() ? rien : k; } }); }, capabilities: { getMaxAnisotropy: function () { return 4; } }, info: { render: { frame: 0 } }, properties: { get: function () { return {}; } }, state: { bindTexture: rien } };
   globalThis.document = { createElement: function () { return { width: 0, height: 0, getContext: function () { return pinceau; } }; } };
-  return Promise.resolve(P.creer({ THREE: THREE, route: r, renderer: renderer, scene: new THREE.Scene(), monde: { uniformes: unis, glsl: {}, hauteur: function () { return 0; } }, qualite: qualite, matieres: mx, image: function () { return Promise.reject(new Error('pas de photo ici')); } })).then(function (p) {
-    delete globalThis.document;
+  return Promise.resolve(P.creer({ THREE: THREE, route: r, renderer: renderer, scene: new THREE.Scene(), monde: { uniformes: unis, glsl: {}, hauteur: function () { return 0; } }, qualite: qualite, matieres: mx, image: image || function () { return Promise.reject(new Error('pas de photo ici')); } })).then(function (p) {
+    var page = globalThis.document; delete globalThis.document;
     var cam = new THREE.PerspectiveCamera(60, 844 / 390, 0.2, 6000), lu = r.nouveau(), i;
     Object.keys(S).forEach(function (c) { p.poser(c, S[c]); });
     r.proche(x, z, 1e3, lu, { t: -1, i: 0 }); cam.position.set(x, lu.y + 1.4, z);
@@ -468,7 +468,9 @@ function arret(qualite, x, z, rayon) {
       for (i = 0; i < 120; i++) p.maj(1 / 60, cam, lu, 0);
       ecrits = 0; for (i = 0; i < 240; i++) p.maj(1 / 60, cam, lu, 0);
       var e = p.stats(), absentes = p.interne.manque(x, z, rayon) % 100;            // les tuiles du sol comptent par cent
-      p.detruire();
+      function rend() { delete globalThis.document; p.detruire(); }
+      if (suite) { globalThis.document = page; return suite(p, function () { p.maj(1 / 60, cam, lu, 0); }).then(function (v) { rend(); return v; }, function (err) { rend(); throw err; }); }
+      rend();
       return { ecrits: ecrits, absentes: absentes, dit: qualite + ' : ' + e.sommets + ' sommets sur ' + e.reserve[0] + ', ' + ecrits + ' écritures en 4 s, ' + absentes + ' routes absentes à moins de ' + rayon + ' m' };
     });
   });
@@ -487,6 +489,30 @@ Promise.all([]).then(function () { return matieres('normale'); }).then(function 
     verifie(!e.ecrits && !e.absentes, 'en « eco », seules les routes du lointain manquent', e.dit);
   }); });
 }).catch(function (e) { verifie(false, 'réserve de sommets', e && e.stack); }).then(function () {
+  console.log('--- Une photo du sol que le réseau refuse');
+  var demandes = 0, venues = 0, coupe = true, avance = 0, vraie = performance.now;
+  performance.now = function () { return vraie.call(performance) + avance; };
+  return arret('eco', 17404, -9550, 700, function () { demandes++; return coupe ? Promise.reject(new Error('réseau coupé')) : Promise.resolve({ width: 512, height: 512, close: function () { venues++; } }); }, function (p, tour) {
+    function images(n) { return n ? new Promise(function (oui) { tour(); setImmediate(oui); }).then(function () { return images(n - 1); }) : Promise.resolve(); }
+    var n = [];
+    return images(150).then(function () { n.push(demandes); return images(60); }).then(function () { n.push(demandes); avance += 21000; return images(60); }).then(function () { n.push(demandes); return images(60); })
+      .then(function () { n.push(demandes); coupe = false; avance += 21000; return images(400); }).then(function () { n.push(demandes, venues); return n; });
+  }).then(function (n) {
+    var tuiles = n[2] - n[1];                                      // une demande par morceau de sol, vingt secondes après
+    verifie(n[0] > 0 && n[1] === n[0], 'refusée quatre fois : on ne la redemande pas à chaque image', n[0] + ' demandes, puis ' + (n[1] - n[0]));
+    verifie(tuiles > 0 && n[0] === 4 * tuiles && n[3] === n[2], '… mais une fois toutes les vingt secondes', tuiles + ' morceaux de sol, ' + (n[3] - n[2]) + ' demande de trop');
+    verifie(n[4] - n[3] === tuiles && n[5] === tuiles, '… et le réseau revenu, le sol retrouve ses photos', n[5] + ' photos sur ' + tuiles);
+  });
+}).catch(function (e) { verifie(false, 'photo du sol redemandée', e && e.stack); }).then(function () {
+  /* elle est venue, mais ne va pas (abîmée, d’une autre version, absente du site) : la redemander toutes les vingt secondes coûterait trois mégaoctets par minute */
+  var demandes = 0, avance = 0, vraie = performance.now;
+  performance.now = function () { return vraie.call(performance) + avance; };
+  return arret('eco', 17404, -9550, 700, function () { demandes++; var e = new Error('illisible'); e.code = ['abime', 'change', 'absent'][demandes % 3]; return Promise.reject(e); }, function (p, tour) {
+    function images(n) { return n ? new Promise(function (oui) { tour(); setImmediate(oui); }).then(function () { return images(n - 1); }) : Promise.resolve(); }
+    var n = [];
+    return images(150).then(function () { n.push(demandes); avance += 21000; return images(60); }).then(function () { avance += 21000; return images(60); }).then(function () { n.push(demandes); return n; });
+  }).then(function (n) { performance.now = vraie; verifie(n[0] > 0 && n[1] === n[0], 'une photo du sol qui arrive mauvaise : quatre essais, puis plus rien', n.join(' puis ')); });
+}).catch(function (e) { verifie(false, 'photo du sol mauvaise', e && e.stack); }).then(function () {
   console.log('\n' + ok + ' contrôles réussis, ' + rates.length + ' ratés, ' + rond((Date.now() - T0) / 1000, 1) + ' s');
   if (rates.length) { console.log('RATÉS : ' + rates.join(' ; ')); process.exit(1); }
 });

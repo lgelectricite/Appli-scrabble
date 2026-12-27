@@ -799,8 +799,44 @@ function conduire(S, d, duree, pousse) {      /* pousse : dans le sens du dépar
 function solNuDe(F, x0, z0, x, z) { var i = Math.round((x - x0) * 8), j = Math.round((z - z0) * 8); return F.pret(x0 + i / 8, z0 + j / 8) ? F.H[(j & F.masque) * F.n + (i & F.masque)] : NaN; }
 function dansMur(w, x, z, r) { var c = Math.cos(w.cap * Math.PI / 180), s = Math.sin(w.cap * Math.PI / 180), dx = x - w.x, dz = z - w.z; return Math.abs(dx * c + dz * s) < w.l / 2 + r && Math.abs(dx * s - dz * c) < w.L / 2 + r; }
 
+/* ------------------------------------------------------------------ la fenêtre fine sur la carte graphique (js/sim/quad-fenetre.js), l’horloge de Safari en main */
+/*
+ * Le propriétaire a filmé son iPhone : dans la boue, le sol fin s’en allait et revenait quatre fois par seconde. L’horloge de Safari n’avance que d’une milliseconde entière, les envois (une milliseconde au plus)
+ * s’arrêtaient au premier bloc, et les roues en salissaient sans cesse. Ici la carte graphique est feinte : elle note ce qu’on lui envoie ; l’horloge est celle de Safari, et chaque bloc y coûte 0,7 ms.
+ */
+function surLaCarte() {
+  if (!fs.existsSync(path.join(RACINE, 'js', 'sim', 'quad-fenetre.js'))) return;
+  console.log('\nLa fenêtre fine sur la carte graphique, à l’horloge de Safari');
+  var garde = global.performance, vrai = 0, V4 = function (a, b, c, d) { this.set(a, b, c, d); }, qui = [], envois = 0;
+  V4.prototype.set = function (a, b, c, d) { this.x = a; this.y = b; this.z = c; this.w = d; return this; };
+  var gl = { TEXTURE0: 0, pixelStorei: function () {}, isContextLost: function () { return false; }, texSubImage2D: function (t, n, x, y) { vrai += 0.7 / 3; envois++; qui[(y >> 6) * 8 + (x >> 6)] = 1; } };
+  var THREE = { DataTexture: function (d, l, h) { this.image = { data: d, width: l, height: h }; }, Vector4: V4 }, rendu = { getContext: function () { return gl; }, initTexture: function () {}, properties: { get: function () { return { __webglTexture: 1 }; } }, state: { bindTexture: function () {}, activeTexture: function () {}, unbindTexture: function () {} } };
+  var S = Sol.creer(fabriquer(), {}), F = S.fenetre, W, x = X0 + 200, z = Z0 + 200, i, k, a, b, s, r = [], manque = 0, bord = 1e9, vieux = 0, age = [], loin = 0, c, t, une = 1e9;
+  F.suivre(x, z, 1e9);
+  Object.defineProperty(global, 'performance', { configurable: true, writable: true, value: { now: function () { return Math.floor(vrai); } } });
+  try {
+    W = require('../js/sim/quad-fenetre.js').creer({ THREE: THREE, renderer: rendu, sol: S }); W.maj(1e9);
+    c = W.uniformes.uFenC.value; verifie(c.x === F.i0 && c.y === F.j0 && c.z === F.i0 + 511 && c.w === F.j0 + 511, 'la fenêtre toute prête, l’eau et la poussière s’y fient d’un bord à l’autre');
+    /* dix secondes : on roule à 15 m/s, les quatre roues creusent chacune son bloc à chaque image */
+    for (i = 0; i < 600; i++) {
+      vrai += 14; x += 0.25; z += 0.12; F.suivre(x, z, 40, 15, 7);
+      for (k = 0; k < 4; k++) { a = Math.floor((x + (k & 1 ? 1 : -1) - X0) / 8); b = Math.floor((z + (k & 2 ? 1 : -1) - Z0) / 8); s = (b & 7) * 8 + (a & 7); if (F.tient(a, b) && !F.sale[s]) { F.sale[s] = 1; F.sales[F.nSales++] = s; } }
+      t = W.maj(1); if (F.nSales) une = Math.min(une, t);
+      for (k = 0; k < 64; k++) { age[k] = F.sale[k] ? (age[k] || 0) + 1 : 0; if (W.sur[k] === F.qui[k]) vieux = max(vieux, age[k]); }
+      for (b = -2; b <= 2; b++) for (a = -2; a <= 2; a++) { r[0] = Math.floor((x - X0) / 8) + a; r[1] = Math.floor((z - Z0) / 8) + b; s = (r[1] & 7) * 8 + (r[0] & 7); if (!F.tient(r[0], r[1]) || W.sur[s] !== F.qui[s]) manque++; }
+      c = W.uniformes.uFenC.value; bord = Math.min(bord, (x - X0) * 8 - c.x, (z - Z0) * 8 - c.y, c.z - (x - X0) * 8, c.w - (z - Z0) * 8);
+    }
+    verifie(une >= 2, 'deux blocs au moins à chaque image, même quand l’horloge dit que le temps est passé', une);
+    verifie(manque === 0, 'à moins de seize mètres de la machine, aucun bloc ne manque jamais à l’image, quatre roues qui creusent', manque);
+    verifie(vieux <= 4, 'une ornière arrive à l’écran en quatre images au plus', vieux);
+    verifie(bord >= 128, 'l’eau et la poussière gardent leur sol fin à seize mètres au moins', Math.round(bord / 8) + ' m');
+    /* au loin d’un coup : rien n’est sûr tant que rien n’est arrivé */
+    F.suivre(x + 170, z, 0.01); W.maj(0.01); c = W.uniformes.uFenC.value; a = (x + 170 - X0) * 8; b = (z - Z0) * 8; verifie(Math.min(a - c.x, c.z - a, b - c.y, c.w - b) < 0, 'sautée ailleurs, elle ne montre pas le sol d’avant');
+  } finally { Object.defineProperty(global, 'performance', { configurable: true, writable: true, value: garde }); }
+}
+
 /* ================================================================== */
-var ids = process.argv[2] ? [process.argv[2]] : Object.keys(Sol.CARTES), depart = process.argv[2] ? Promise.resolve() : fabriquee().then(corrections).then(finesse);
+var ids = process.argv[2] ? [process.argv[2]] : Object.keys(Sol.CARTES), depart = process.argv[2] ? Promise.resolve() : fabriquee().then(corrections).then(finesse).then(surLaCarte);
 ids.reduce(function (p, id) { return p.then(function () { return vraie(id); }); }, depart).then(fin, function (e) { console.error(e); rates.push('erreur : ' + e.message); fin(); });
 function fin() {
   console.log('\n' + ok + ' réussis, ' + rates.length + ' ratés  (' + ((Date.now() - T0) / 1000).toFixed(1) + ' s)');

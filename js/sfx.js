@@ -1151,7 +1151,7 @@
   // 0,1 s de silence : un lecteur <audio> ne joue plus tard sur iOS que s'il a
   // déjà joué pendant un geste de l'utilisateur
   var SILENCE = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAykAWlpaWlpaWlpaWlpaWlpaWnt7e3t7e3t7e3t7e3t7e3t7nJycnJycnJycnJycnJycnL29vb29vb29vb29vb29vb293t7e3t7e3t7e3t7e3t7e3t7/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQCowAAAAAAAAMpso+sIAAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=';
-  var mus = { pret: false, lecteurs: [], actif: 0, maitre: null, ambiance: 'accueil', piste: '', demande: '',
+  var mus = { pret: false, vain: false, lecteurs: [], actif: 0, maitre: null, ambiance: 'accueil', piste: '', demande: '',
     urls: {}, ordre: [], suivantes: {}, enPause: false };
 
   function musiqueVoulue() { return !partage && mus.ambiance !== 'silence' && !!reglages.get('son') && !!reglages.get('musique'); }
@@ -1166,10 +1166,12 @@
   function preparerLecteurs() {
     if (mus.pret || !AC || !navigateur() || typeof root.Audio !== 'function' || !AC.createMediaElementSource) return;
     try {
-      mus.maitre = AC.createGain();
+      if (!mus.maitre) {
+        mus.maitre = AC.createGain();
+        mus.maitre.connect(AC.destination);
+      }
       mus.maitre.gain.value = musiqueVoulue() ? gainMusique() : 0;
-      mus.maitre.connect(AC.destination);
-      for (var i = 0; i < 2; i++) {
+      while (mus.lecteurs.length < 2) {
         var el = new root.Audio();
         el.preload = 'auto';
         el.setAttribute('playsinline', '');
@@ -1179,15 +1181,26 @@
         g.connect(mus.maitre);
         el.addEventListener('ended', finDePiste);
         mus.lecteurs.push({ el: el, g: g, piste: '' });
-        el.src = SILENCE;
-        var p = el.play();
-        if (p && p.catch) p.catch(rien);
       }
+      mus.lecteurs.forEach(function (l) {
+        l.el.src = SILENCE;
+        var p = l.el.play();
+        if (p && p.catch) p.catch(refuses);
+      });
       mus.pret = true;
     } catch (e) {
-      mus.pret = false;
+      mus.pret = false; mus.vain = true; // ce navigateur n'en veut pas : on ne recommence pas à chaque geste
       mus.lecteurs = [];
     }
+  }
+
+  /* Le doigt qui se pose ne suffit pas à tous les téléphones : certains n'accordent la lecture que quand il se lève. On recommence au geste
+     suivant, avec les mêmes lecteurs ; rien n'a commencé. (Un autre motif : un morceau a pris la place du petit silence, tout va bien.) */
+  function refuses(e) {
+    if (!e || e.name !== 'NotAllowedError') return;
+    mus.pret = false;
+    mus.demande = mus.piste = '';
+    mus.lecteurs.forEach(function (l) { l.piste = ''; });
   }
 
   function prochainePiste(amb) {
@@ -1269,8 +1282,12 @@
     if (!mus.pret) return;
     mus.demande = '';
     mus.lecteurs.forEach(function (l) {
+      l.piste = ''; // il s'éteint : remise aussitôt, la musique repart, sur l'autre lecteur
       rampe(l.g.gain, 0, fondu);
-      setTimeout(function () { try { l.el.pause(); } catch (e) {} }, fondu * 1000 + 120);
+      setTimeout(function () {
+        if (l.piste) return; // un morceau l'a repris entre-temps : au retour d'une partie 3D, l'arrêt et la reprise se suivent
+        try { l.el.pause(); } catch (e) {}
+      }, fondu * 1000 + 120);
     });
     mus.piste = '';
   }
@@ -1473,6 +1490,8 @@
           s.start(0);
         } catch (e) {}
       }
+      /* même notre musique coupée : sur un iPhone en silencieux, sans un lecteur <audio> qui a joué, plus un seul bruit de jeu ne s'entendrait.
+         Le prix, connu : au premier geste, la musique d'une autre appli s'arrête (qui veut la garder coupe aussi nos sons) */
       preparerLecteurs();
       if (mus.pret && musiqueVoulue() && mus.ambiance && !musiqueEnCours() && !mus.demande) {
         jouerPiste(prochainePiste(mus.ambiance), 1.5);
@@ -1575,7 +1594,8 @@
 
   /* ---- branchements automatiques (navigateur seulement) ---- */
   function surGeste() {
-    if (AC && AC.state === 'running') return;
+    // son remis dans la pause d'un jeu 3D : c'est lui qui a ouvert le contexte, sans les lecteurs ; ils viennent au premier geste une fois la partie fermée
+    if (AC && AC.state === 'running' && (mus.pret || mus.vain || partage)) return;
     // sur mobile, seul un geste « activant » (touchend, pointerup, keydown…) autorise l'audio
     try {
       var ua = navigator.userActivation;

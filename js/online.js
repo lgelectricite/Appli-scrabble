@@ -138,7 +138,7 @@
    *   onPret(code)      — connecté et accepté (la première fois)
    *   onRetour()        — reconnecté après une coupure
    *   onPair(pair)      — un nouveau correspondant (hôte : chaque invité)
-   *   onErreur(txt, definitif)
+   *   onErreur(txt, definitif, pourquoi) — pourquoi : « inconnu » quand le relais, joint, ne connaît plus ce code
    *   onEtat(txt)       — « Reconnexion… », « L'hôte a perdu la connexion… », '' quand tout va bien
    * }
    */
@@ -374,12 +374,12 @@
     this._etat('');
   };
 
-  Lien.prototype._fin = function (txt) {
+  Lien.prototype._fin = function (txt, pourquoi) {
     this.ferme = true;
     this._lacher(); // un mot de l'hôte revenu trop tard effacerait l'avis et « Reconnecter », sans rendre la place
     this._arreter();
     this._tousPerdus();
-    if (this.o.onErreur) this.o.onErreur(txt, true);
+    if (this.o.onErreur) this.o.onErreur(txt, true, pourquoi);
   };
 
   /* Une autre page de cet appareil tient la partie : celle-ci s'arrête là. */
@@ -429,12 +429,14 @@
     if (!this.debutPanne) this.debutPanne = Date.now();
     this.essais++;
     var patience = this.pretUneFois || this.o.reprise ? PATIENCE_EN_JEU : 20000;
+    var perdue = pourquoi === 'inconnu'; // le relais répond, lui : c'est la partie qui n'est plus là, pas Internet
     if (Date.now() - this.debutPanne > patience) {
-      this._fin(this.pretUneFois ? 'Connexion au serveur perdue.'
-        : 'Impossible de joindre le serveur. Vérifiez la connexion Internet.');
+      this._fin(perdue ? (this.pretUneFois ? 'L’hôte a quitté la partie.' : MOTIFS.inconnu)
+        : this.pretUneFois ? 'Connexion au serveur perdue.'
+        : 'Impossible de joindre le serveur. Vérifiez la connexion Internet.', pourquoi);
       return;
     }
-    if (!this.hoteAbsent) this._etat('Reconnexion…');
+    if (!this.hoteAbsent) this._etat(perdue ? 'L’hôte n’est pas là… on l’attend.' : 'Reconnexion…');
     var attente = Math.min(5000, 400 * Math.pow(2, this.essais - 1));
     this.relance = setTimeout(function () { self._ouvrir(); }, attente);
   };

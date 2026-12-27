@@ -2842,12 +2842,12 @@
     function rendreTuile(tu) { if (tu.couche >= 0) couche[tu.couche] = null; if (tu.fine >= 0) fine[tu.fine] = null; tu.couche = tu.fine = -1; tu.pret = false; tu.photo = 0; tu.photoFine = false; tu.travail = null; tu.generation = (tu.generation || 0) + 1; noter(tu); }
     function socleSous(x, z) { return socle ? socle(x, z) : 0; }
 
-    /* photos : une décodée à la fois, une envoyée par image */
+    /* photos : une décodée à la fois, une envoyée par image. Quatre refus : la route se montre sans attendre, et la photo se redemande toutes les vingt secondes (le réseau reviendra) */
     var toile = null, ctx = null, envois = [], decodages = 0;
     function demanderPhoto(tu) {
-      if (tu.attente || tu.essais > 3 || !o.image) return;
+      if (tu.attente || !o.image || tu.essais > 3 && heure() < tu.quand) return;
       tu.attente = true; decodages++; var gen = tu.generation || 0;
-      Promise.resolve().then(function () { return o.image('sol/' + tu.nom + '.webp'); }).then(function (img) { decodages--; tu.attente = false; if (mort || (tu.generation || 0) !== gen || tu.couche < 0) { if (img.close) img.close(); return; } envois.push({ tu: tu, img: img, gen: gen }); }, function () { decodages--; tu.attente = false; tu.essais++; });
+      Promise.resolve().then(function () { return o.image('sol/' + tu.nom + '.webp'); }).then(function (img) { decodages--; tu.attente = false; if (mort || (tu.generation || 0) !== gen || tu.couche < 0) { if (img.close) img.close(); return; } envois.push({ tu: tu, img: img, gen: gen }); }, function (e) { decodages--; tu.attente = false; tu.essais++; tu.quand = heure() + (e && /^(change|abime|absent)$/.test(e.code) ? 1e9 : 20000); }); // arrivée, mais mauvaise : une autre fois ne ferait pas mieux
     }
     function envoyerPhoto() {                                      // un étage par image : jamais plus de deux ou trois millisecondes d’un coup
       var e = envois[0], tu = e.tu, l = e.etage || 0, c = 520, m, d, src = e.img, bon = tu.couche >= 0 && (tu.generation || 0) === e.gen;
@@ -3034,7 +3034,7 @@
         else if (nFile) { var id = file[0]; for (i2 = 1; i2 < nFile; i2++) { file[i2 - 1] = file[i2]; dFile[i2 - 1] = dFile[i2]; } nFile--; if ((mE[id] === 0 || mE[id] === 2) && !batir(id)) { nFile = 0; choixX = 1e9; } fait = true; }
         if (!fait) break;
       }
-      for (i2 = 0; i2 < tuiles.length && decodages < 2 && envois.length < 3; i2++) { tu = tuiles[i2]; if (tu.couche >= 0 && tu.photo < 1 && !tu.attente && tu.essais <= 3 && !dansEnvois(tu)) demanderPhoto(tu); }
+      for (i2 = 0; i2 < tuiles.length && decodages < 2 && envois.length < 3; i2++) { tu = tuiles[i2]; if (tu.couche >= 0 && tu.photo < 1 && !tu.attente && !dansEnvois(tu)) demanderPhoto(tu); }
       for (i2 = 0; i2 < tuiles.length; i2++) { tu = tuiles[i2]; if (tu.couche >= 0 && (!tu.releve || (tu.photo < 1 && tu.essais <= 3))) reste2 = true; }
       return reste2 || nFile > 0 || envois.length > 0;
     }

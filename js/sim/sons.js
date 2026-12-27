@@ -1486,6 +1486,9 @@
   }
 
   var vivants = [];
+  /* iPhone en silencieux : ces sons-là ne s'entendent que si l'appli se dit lecteur. D'ordinaire un lecteur qui a déjà joué suffit (js/sfx.js),
+     mais un appel reçu l'efface : on le redit le temps d'un jeu 3D, si nos sons sont mis (là où Safari sait l'entendre ; ailleurs, rien) */
+  function lecteur(oui) { try { if (root.navigator.audioSession) root.navigator.audioSession.type = oui ? 'playback' : 'auto'; } catch (e) {} }
 
   function creer() {
     var g = null, choisi = null, pause = false, mort = false, coupure = 0, branche = true, silence = !classeAudio();
@@ -1497,7 +1500,7 @@
       var ctx = contexte(!pause);
       if (!ctx) return false;
       try {
-        g = new Graphe(ctx, gainVolume(), false);
+        g = new Graphe(ctx, gainVolume(), false); lecteur(true);
         contexteTampons = ctx;
         if (choisi) g.moteur(choisi, ctx.currentTime);
         if (pause) couper(true);
@@ -1519,8 +1522,9 @@
     function surReglages(ev) {
       var cle = ev && ev.detail ? ev.detail.cle : '';
       if (mort || (cle && cle !== 'son' && cle !== 'volume')) return;
-      if (!sonActif()) { couper(false); taire(); return; }
+      if (!sonActif()) { couper(false); taire(); lecteur(false); return; }
       if (!g) { if (assurer() && !pause) contexte(true); return; }
+      lecteur(true);
       if (!pause) { contexte(true); rendreLeSon(); }
     }
     function surVisibilite() {
@@ -1591,6 +1595,7 @@
         }
         g = null;
         if (!vivants.length && navigateur()) {
+          lecteur(false);
           try { if (GG.sfx && GG.sfx.partager) GG.sfx.partager(false); else if (propre && propre.state === 'running') propre.suspend().catch(rien); } catch (e) {}
           // les boucles servent à la partie suivante ; sans nouvelle partie, on rend la mémoire
           setTimeout(function () { if (!vivants.length) { tamponsAudio = {}; tables = {}; bruits = {}; } }, 90000);

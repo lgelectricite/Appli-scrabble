@@ -352,6 +352,15 @@ check('un téléphone plein roule quand même, et le menu ne promet rien de faux
   check('garder le reste du jeu : proposé après la première sortie, son poids dit, un refus retenu', propose(gl(() => {})) && /Garder aussi Saint-Barnabé et l’Estéron \? 7,0 Mo à télécharger, une seule fois, machines comprises/.test(clair(gl(() => {}))) && !propose(gl(x => { x.sorties = 0; })) && !propose(gl(x => { x.vus['suite-non'] = 1; })) && !propose(gl(x => { x.vus['suite-oui'] = 1; })) && !propose(avecPlein(() => gl(() => {}))), clair(gl(() => {})).slice(0, 900));
   check('… et jamais à côté d’un premier téléchargement : une seule demande à la fois', !propose(g(() => {})) && /En route 1\d Mo à télécharger/.test(mots('riche missions pesé')), mots('riche missions pesé').slice(0, 400));
   reseau(false); const horsL = gl(() => {}); reseau(true, { type: 'wifi', effectiveType: '4g' }); const libreL = gl(() => {}); reseau(true);
+  { // une version neuve en ligne, celle d’avant entière : hors ligne aussi, on joue ; le menu disait « il manque »
+    const pese = o => { const cartes = {}; Object.keys(w.cartes).forEach(c => { cartes[c] = Object.assign({ octets: 3e6, manquants: 4e5 }, o); }); return Object.assign({}, w, { base: 0, communs: { octets: 4e6, manquants: 0 }, cartes: cartes, machines: {} }); };
+    const dit = o => { const h = g(() => {}, { w: pese(o) }); return [/class="qd-poids-go">([^<]*)</.exec(h)[1], /class="qd-poids">([^<]*)</.exec(h)[1]].join(' / ').replace(/[\u00a0\s]+/g, ' '); };
+    reseau(false); const l = [dit({ avant: true }), dit({})]; reseau(true); l.push(dit({ avant: true }));
+    check('hors ligne avec la version d’avant : on peut jouer, et c’est ce qui est dit', l[0] === 'Jouable sans Internet / La version d’avant est toujours là.' && /^Hors ligne : il manque 0,4 Mo \/ Le terrain se télécharge avec Internet/.test(l[1]) && l[2] === 'Mise à jour : 0,4 Mo / La version d’avant est toujours là, si vous préférez.', l); }
+  { // rien sur ce téléphone, et pas de réseau pour compter ce qui manque : seule l’affiche le disait
+    const h = v => mod._html(mod._assainit(copie(riche)), v, { w: null, muet: true }), go = x => ((/class="qd-poids-go">([^<]*)</.exec(x) || [])[1] || '').replace(/[\u00a0\s]+/g, ' ');
+    reseau(false); const l = ['missions', 'libre', 'chronos'].map(v => go(h(v))), petite = /class="qd-poids">([^<]*)</.exec(h('missions'))[1]; reseau(true); const enLigne = go(h('libre'));
+    check('hors ligne, sans rien de connu : la grande touche le dit, sur chaque page', l.every(x => x === 'Hors ligne : il manque le terrain') && petite === 'Le terrain se télécharge avec Internet, une seule fois.' && enLigne === '', [l, petite, enLigne]); }
   check('… jamais hors ligne, ni quand le téléphone se dit sur une connexion sans compteur : là, il se sert seul', !propose(horsL) && !propose(libreL) && /Hors ligne : il manque/.test(nu(horsL).replace(/[\u00a0\s]+/g, ' ')));
   mod._D.w = null;
 }
@@ -706,6 +715,15 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   reseau(false); po = await QC.poids('barnabe', ['grillon']); pq = await part('barnabe');                                                // … puis le train entre dans le tunnel
   check('… et hors ligne, il ne manque rien', po.manquants === 0 && po.avant && po.cartes.barnabe.manquants === 0 && (await pq.tampon('cartes/barnabe-relief.bin')).byteLength === 9200 && !demandes().length && (await QC.poids('esterel', ['grillon'])).manquants > 0, po);
 
+  /* une mise à jour à moitié venue : ce terrain n'est entier que dans la version d'avant, cette machine que dans la neuve. À elles deux, elles ne font pas un départ */
+  publie(); await neuf(); await part('barnabe'); await rouvre(); publie({ 'cartes/barnabe-relief.bin': 9300 }); S.fichiers['vehicules/sauterelle.bin'] = octets('vehicules/sauterelle.bin', 2950); { const t = JSON.parse(new TextDecoder().decode(S.fichiers['quad.json'])); t.fichiers['vehicules/sauterelle.bin'] = 2950; S.fichiers['quad.json'] = new TextEncoder().encode(JSON.stringify(t)); }
+  await part('esteron', { vehicules: ['sauterelle'] }); reseau(false);
+  { const w0 = mod._D.w, x = await QC.poids(), menu = v => { const p = mod._assainit({}); p.sorties = 2; p.libre.carte = 'barnabe'; p.libre.vehicule = v; const h = mod._html(p, 'libre', { w: mod._D.w }); return ((/class="qd-poids-go">([^<]*)</.exec(h) || [])[1] || '').replace(/[\u00a0\s]+/g, ' '); };
+    mod._D.w = { base: 0, baseAvant: false, communs: x.communs, cartes: x.cartes, machines: x.machines, reste: 0 };
+    const exact = async v => [(await QC.poids('barnabe', [v])).manquants, (await rate(part('barnabe', { vehicules: [v] }))).code || ''], l = [await exact('grillon'), await exact('sauterelle')], dit = [menu('grillon'), menu('sauterelle')], phrase = mod._horsLigne({ carte: 'barnabe', vehicule: 'sauterelle' }).replace(/\u00a0/g, ' ');
+    check('mise à jour à moitié venue, hors ligne : la touche et la phrase disent ce que le départ fera', l[0][0] === 0 && l[0][1] === 'aucune erreur' && l[1][0] === 9300 && l[1][1] === 'hors-ligne' && dit[0] === '' && /^Hors ligne : il manque/.test(dit[1]) && /cette machine n’est pas encore/.test(phrase) && /le Grillon/.test(phrase) && !/Sauterelle/.test(phrase), [l, dit, phrase, x.cartes.barnabe, x.machines]);
+    mod._D.w = w0; reseau(true); }
+
   console.log('--- Chargeur : la suite, la place, les fichiers abîmés ---');
   publie(); await neuf(); await part('barnabe', { suite: true }); await attends(150);
   check('un téléphone qui ne dit rien de sa connexion (Safari) : rien ne part sans un oui', demandes().length === besoin1.length, demandes().length);
@@ -883,6 +901,56 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   check('« avant » : on roule avec le décor que l’on a, sans rien prendre', pese3 === 151 && await charge.pret('quad') && !S.journal.some(j => /relief|sol\//.test(j.chemin)), [pese3, await charge.pret('quad'), la3d(), S.journal.map(j => j.chemin)]);
   await prend('quad'); await jusqua(async () => await gardee() === 2); await charge.garder('quad');
   check('Crampons seul sur ce téléphone : la version neuve remplace l’ancienne', await gardee() === 2 && la3d().filter(x => /relief/.test(x)).length === 1, la3d());
+  /* le premier téléchargement de l’avion s’est arrêté en route : une piste est là, l’autre non. Crampons, qui ne les montre pas, refusait de partir sans réseau */
+  { const deux = v => { decor(v, 100 + v, 900); const m = JSON.parse(new TextDecoder().decode(S.fichiers['data/cote-azur/monde.json'])); m.fichiers['aero/phare.webp'] = 700; S.fichiers['data/cote-azur/monde.json'] = new TextEncoder().encode(JSON.stringify(m)); S.fichiers['data/cote-azur/aero/phare.webp'] = octets('data/cote-azur/aero/phare.webp', 700); };
+    await neuf(); deux(1); await prend('quad'); await jusqua(async () => await gardee() === 1); const cle = charge._liste(JSON.parse(new TextDecoder().decode(S.fichiers['data/cote-azur/monde.json'])), false).filter(f => /piste/.test(f.chemin))[0];
+    await B.boites[DECOR].put(cle.url, new Response(octets('data/cote-azur/aero/piste.webp', 900)));
+    const seul = async () => { charge.oublier(); return [await charge.pret('quad'), (await charge.poids('quad')).manquants]; };
+    reseau(false); const coupe = await seul(); reseau(true); S.mort = true; const muet = await seul(); S.mort = false; const avec = await seul();
+    check('l’avion arrêté en plein téléchargement : Crampons part quand même sans réseau, connecté pour rien ou non', coupe.join() === 'true,0' && muet.join() === 'true,0', [coupe, muet]);
+    check('… et avec du réseau, il prend la piste qui manque : le ménage ne retirera rien à l’avion', avec[1] === 700, avec);
+    /* une version neuve arrive là-dessus : celle d’avant sert encore à Crampons, au choix du joueur, ou si la neuve n’a pas pu venir */
+    const memeVersion = (await charge.poids('quad')).avant; deux(2); charge.oublier(); S.journal = []; const neuve = await charge.poids('quad'); await rate(charge.jeu('quad', { avant: true })); const pris = S.journal.map(j => j.chemin).filter(x => /relief|sol\/|aero/.test(x));
+    charge.oublier(); S.regle = x => (/relief/.test(x) ? { code: 500 } : null); const sans = await rate(charge.jeu('quad')); S.regle = null; await neuf(); charge.oublier(); S.regle = x => (/relief/.test(x) ? { code: 500 } : null); const rien = await rate(charge.jeu('quad')); S.regle = null;
+    check('… une version neuve en ligne : celle d’avant, entière pour lui, est offerte et ne demande rien ; elle le dépanne aussi si la neuve n’arrive pas', !memeVersion && neuve.avant && neuve.manquants === 1752 && !pris.length && sans.code === 'script' && rien.code === 'reseau', [memeVersion, neuve.avant, neuve.manquants, pris, sans.code, rien.code]); }
+  { // un réseau muet : le téléphone se dit connecté, la table du décor est venue, puis plus rien. Les photos qui manquent ne servent qu’à l’avion : Crampons partait au bout de 78 s, ou pas du tout
+    const outils = GG.sim.outils, plus = charge._DELAIS.plus; GG.sim.outils = { lirePaquet: () => ({}) }; global.THREE = {}; charge._DELAIS.plus = 150;
+    const trois = v => { decor(v, 100 + v, 900 + v); const m = JSON.parse(new TextDecoder().decode(S.fichiers['data/cote-azur/monde.json'])); ['a', 'b'].forEach(n => { m.fichiers['aero/' + n + '.webp'] = 700; S.fichiers['data/cote-azur/aero/' + n + '.webp'] = octets(n, 700); }); S.fichiers['data/cote-azur/monde.json'] = new TextEncoder().encode(JSON.stringify(m)); };
+    const roule = async () => { charge.oublier(); S.journal = []; const h = Date.now(), x = await charge.jeu('quad').catch(e => e); const d = Date.now() - h; await attends(80); return { x: x, d: d, aero: S.journal.filter(j => /aero/.test(j.chemin)).length }; };
+    await neuf(); delete B.boites[DECOR]; trois(1); charge.oublier(); await charge.garder('avion'); for (const k of B.boites[DECOR].m.keys()) if (/aero\/[ab]/.test(k)) B.boites[DECOR].m.delete(k);
+    S.regle = x => (/aero/.test(x) ? { muet: true } : null); const muet = await roule(); S.regle = null;
+    check('réseau muet, photos de l’avion en partie là : Crampons part quand même, en un instant, et ne les demande qu’une fois', !!muet.x.monde && muet.d < 1500 && muet.aero === 2 && await charge.pret('quad') && !charge.plein(), [muet.x.code, muet.d, muet.aero]);
+    const venu = await roule(); check('… le réseau revenu, elles viennent avec le départ suivant', !!venu.x.monde && venu.aero === 2 && await charge.pret('avion'), [venu.x.code, venu.aero]);
+    trois(2); S.regle = x => (/aero/.test(x) ? { muet: true } : null); const neuve = await roule(); S.regle = null; const reste = await gardee(); reseau(false); charge.oublier(); const vole = await charge.pret('avion'); reseau(true);
+    check('un décor neuf venu sans les photos de l’avion : Crampons en profite, l’avion garde le sien entier, sans réseau', neuve.x.monde.version === 2 && reste === 1 && vole, [neuve.x.code, reste, vole]);
+    const apres = await roule(); await jusqua(async () => await gardee() === 2); check('… et tout passe à la version neuve quand elles viennent', apres.x.monde.version === 2 && await gardee() === 2 && await charge.pret('avion') && !la3d().some(x => /901/.test(x)), [await gardee(), la3d()]);
+    /* la version d’avant ne s’en va que si la neuve sert tout ce qu’elle servait, aux trois jeux */
+    const garde1 = async id => { delete B.boites[DECOR]; trois(1); charge.oublier(); await charge.garder(id); trois(2); charge.oublier(); }, sansReseau = async id => { await attends(80); const v = await gardee(); reseau(false); charge.oublier(); const p = await charge.pret(id); reseau(true); return v + ' ' + p; };
+    await garde1('avion'); await charge.poids('quad'); S.regle = x => (/aero/.test(x) ? { muet: true } : null); const stop = new AbortController(), parti = charge.jeu('quad', { signal: stop.signal }).catch(e => e); await attends(80); stop.abort(); await parti; S.regle = null;
+    reseau(false); const hors = await charge.jeu('quad').catch(e => e); const suivi = await sansReseau('avion');
+    check('une mise à jour coupée en route : Crampons part avec ce qui est venu, et l’avion garde sa version entière', !!hors.monde && hors.monde.version === 2 && suivi === '1 true', [hors.code, suivi]);
+    const autres = {}; for (const id of ['voiture', 'avion']) { await garde1('quad'); const x = await charge.jeu(id, id === 'avion' ? { loin: true } : {}).catch(e => e); autres[id] = (x.monde ? x.monde.version : x.code) + ' ' + await sansReseau('quad'); }
+    check('un décor neuf pris pour la voiture, ou pour un vol d’Europe, n’en a pas toutes les photos : Crampons garde le sien', autres.voiture === '2 1 true' && autres.avion === '2 1 true', autres);
+    /* un téléphone presque plein : les fichiers neufs ont tenu, leur table non. Le ménage jetait quand même ceux d’avant, et plus rien ne partait sans réseau */
+    await garde1('quad'); B.plein = u => /monde\.json/.test(u); const sature = await charge.garder('quad').then(() => 'gardé', e => e.code); B.plein = false; const encore = await sansReseau('quad');
+    check('plus de place pour la table neuve : celle d’avant reste, avec ses fichiers, et « garder » dit que la place manque', sature === 'place' && encore === '1 true', [sature, encore]);
+    charge._DELAIS.plus = plus; delete global.THREE; if (outils) GG.sim.outils = outils; else delete GG.sim.outils; charge.oublier(); await neuf(); }
+  { // un poste de pilotage rangé abîmé : « Recharger l’application » garde le décor, donc lui aussi ; un neuf prend sa place, au premier vol avec du réseau
+    await neuf(); delete B.boites[DECOR]; decor(1, 100, 900); charge.oublier(); const un = (await charge.cockpit('cigale.bin', 'bin')).byteLength, u = Array.from(B.boites[DECOR].m.keys()).filter(k => /cigale/.test(k))[0];
+    const taille = async () => (await (await B.boites[DECOR].match(u)).blob()).size; await B.boites[DECOR].put(u, new Response(octets('x', 100))); reseau(false); charge.oublier(); const deux = (await charge.cockpit('cigale.bin', 'bin').catch(() => ({}))).byteLength; await attends(60); const seul = await taille();
+    reseau(true); charge.oublier(); await charge.cockpit('cigale.bin', 'bin').catch(() => 0); await jusqua(async () => await taille() === 7000);
+    check('un poste de pilotage abîmé reste tant qu’il n’y a pas de réseau, puis laisse la place à un neuf', un === 7000 && deux === 100 && seul === 100 && await taille() === 7000, [un, deux, seul, await taille()]); charge.oublier(); await neuf(); }
+  { // le site change pendant que l’appli est ouverte : sa table, lue au premier départ, ne dit plus la taille de ce qu’il rend
+    delete B.boites[DECOR]; decor(1, 100, 900); charge.oublier(); await charge.poids('quad'); decor(2, 130, 900);
+    const relief = async () => { S.journal = []; await charge.jeu('quad').catch(e => e); await attends(80); return S.journal.filter(j => /relief/.test(j.chemin)).length; }, un = await relief(), deux = await relief();
+    check('le site change alors que l’appli est ouverte : ce qu’il a rendu ne se redemande pas à chaque départ', un === 1 && deux === 0, [un, deux]); }
+  { // l’écran : allumé pour ce que l’on attend, pas pour la suite qui vient en fond
+    const E = GG.sim.ecran, dits = []; GG.sim.ecran = { tenir: (n, oui) => dits.push(n + ' ' + oui) }; publie(); await neuf(); QC.oublier();
+    const p1 = await part('barnabe'); await attends(30); const depart = dits.splice(0).join(); await QC.suite({ accord: true }).then(null, () => 0); await attends(30); const fond = dits.splice(0).join(); await rouvre(); B.boites = {}; await QC.suite({ force: true }).then(null, () => 0); await attends(30); const garder = dits.splice(0).join();
+    check('un terrain que l’on attend, ou « Tout garder », tient l’écran allumé ; la suite, en fond, laisse le téléphone s’éteindre', !!p1 && depart === 'decor true,decor false' && fond === '' && garder === 'decor true,decor false', [depart, fond, garder]);
+    await neuf(); await part('barnabe', { suite: true, accord: true }); await attends(10); dits.length = 0; await jusqua(async () => (await QC.poids()).manquants === 0); await attends(30);
+    check('… même quand elle part toute seule, vingt secondes après une sortie', (await QC.poids()).manquants === 0 && !dits.length, dits);
+    if (E) GG.sim.ecran = E; else delete GG.sim.ecran; publie(); await neuf(); }
   { // plus de place : le décor reste en mémoire le temps de la séance, et le menu ne redemande pas dix millions d’octets
     const outils = GG.sim.outils; GG.sim.outils = { lirePaquet: () => ({}) }; global.THREE = {};
     await neuf(); decor(1, 100, 900); B.plein = true; charge.oublier(); const x = await charge.jeu('quad'), y = await charge.poids('quad');

@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const RACINE = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
-let failures = 0, version = 1, demandes = 0, vieux = false, coupe = '', lente = 0, coupees = 0, decor = 0, avant = false, muet = false, suivante = 0, sansGarde = false, retient = null;
+let failures = 0, version = 1, demandes = 0, vieux = false, coupe = '', lente = 0, coupees = 0, decor = 0, avant = false, muet = false, suivante = 0, sansGarde = false, retient = null, hotel = false, casse = false;
 const muettes = [];
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n);
@@ -19,6 +19,8 @@ const servir = (q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(RACINE, u === '/' ? 'index.html' : u);
   if (!f.startsWith(RACINE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   if (coupe === '*') { coupees++; q.socket.destroy(); return; }
+  if (hotel) { coupees++; r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<h1>Bienvenue à l’hôtel : votre numéro de chambre ?</h1>'); return; }                    // le téléphone se croit en ligne, tout répond, mais ce n’est pas le site
+  if (casse && u === '/js/app.js') { r.writeHead(200, { 'Content-Type': 'text/javascript' }); r.end('throw new Error("fichier abîmé");'); return; }                          // une mise à jour qui a mal tourné : l’appli ne démarre plus
   if (retient && retient[u] && !q.retenu) { q.retenu = true; const ms = retient[u]; if (suivante && u === '/js/games/quiz.js') { version = suivante; suivante = 0; } setTimeout(() => servir(q, r), ms); return; }      // une autre version est publiée pendant l’installation de celle-ci
   if (muet && u !== '/index.html') { muettes.push(q.socket); return; }                       // connecté, mais rien ne vient jamais
   if (coupe && u === coupe) { r.writeHead(503); r.end(); return; }
@@ -68,6 +70,7 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   check('version 1 installée, la page est tenue par elle', true);
 
   let n = demandes;
+  if (process.env.GG_SEUL !== 'recharger') { /* GG_SEUL=recharger : seulement « Recharger l’application » */
   if (process.env.GG_SEUL !== 'avion') { /* GG_SEUL=avion : seulement les deux versions mêlées */
   await marque(); await revient(5); await attends(1200);
   check('de retour au bout de cinq minutes : on ne redemande rien', demandes === n, { avant: n, apres: demandes });
@@ -199,6 +202,43 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
       await q.goto(url); r = await calme(); check('… et la seconde est là, entière, à l’ouverture suivante', Object.keys(r).join() === String(deux) && r[deux] >= plein, [plein, r]);
     }
     await c3.close(); }
+  }
+
+  /* « Recharger l’application » : tout se reprend sur le site, sauf les décors des jeux 3D (des dizaines de Mo). Si le site ne répond pas, rien ne reviendrait : on ne touche alors à rien */
+  { let c4 = await browser.newContext({ viewport: { width: 390, height: 844 } }), q = await c4.newPage(); const DECORS = ['gggames-3d-1', 'gggames-corniche-1', 'gggames-europe-1', 'gggames-quad-1'];
+    const reserves = () => q.evaluate(async () => { const o = {}; for (const k of (await caches.keys()).sort()) o[k] = (await (await caches.open(k)).keys()).length; return JSON.stringify(o); });
+    const tenue = async v => { for (const fin = Date.now() + 60000; Date.now() < fin; await attends(250)) { try { if (await q.evaluate(async n => !!navigator.serviceWorker.controller && (await caches.keys()).includes('gggames-v9000' + n) && !(await navigator.serviceWorker.getRegistration()).installing, v)) return true; } catch (e) { /* la page se recharge */ } } return false; };
+    const garnit = () => q.evaluate(async l => { for (const k of l) await (await caches.open(k)).put('data/' + k + '.bin?v=1', new Response('un décor de ' + k)); localStorage.setItem('gg-essai', 'gardé'); window.__marque = true; }, DECORS);
+    const decors = () => q.evaluate(async l => { let n = 0; for (const k of l) { const r = await caches.match('data/' + k + '.bin?v=1', { cacheName: k }); if (r && await r.text() === 'un décor de ' + k) n++; } return n; }, DECORS);
+    const dit = t => q.waitForFunction(t => { const e = document.querySelector('#toast'); return !e.classList.contains('hidden') && e.textContent.includes(t); }, t, { timeout: 15000 }).then(() => true, () => false);
+    const reglages = async () => { await q.click('#btn-reglages'); await q.waitForSelector('#screen-reglages.active'); };
+    version = 18; await q.goto(url); await tenue(18); await q.reload(); await tenue(18); await garnit();
+
+    /* la version affichée est celle qui sert la page : une réserve plus récente, laissée par une installation qui n’a pas abouti, ne compte pas */
+    await q.evaluate(() => caches.open('gggames-v900099')); await reglages();
+    const lue = f => q.waitForFunction(f, null, { timeout: 8000 }).then(() => q.textContent('#rg-version'), () => q.textContent('#rg-version'));
+    let v = await lue(() => document.querySelector('#rg-version').textContent !== ''); check('réglages : la version affichée est celle qui sert vraiment la page', v === 'Version v900018.', v);
+    await q.evaluate(async () => { await caches.delete('gggames-v900099'); await caches.open('gggames-v99'); await caches.open('gggames-v100'); Object.defineProperty(navigator.serviceWorker, 'controller', { configurable: true, get: () => null }); });
+    await q.click('#screen-reglages [data-back]'); await reglages(); v = await lue(() => document.querySelector('#rg-version').textContent !== ''); check('… sans gardien pour le dire, la plus grande des réserves, en nombre', v === 'Version v900018.', v);
+    await q.evaluate(async () => { delete navigator.serviceWorker.controller; await caches.delete('gggames-v99'); await caches.delete('gggames-v100'); });
+
+    const avantTout = await reserves(), rien = async () => await reserves() === avantTout && await q.evaluate(async () => window.__marque === true && !!(await navigator.serviceWorker.getRegistration()));
+    coupe = '*'; coupees = 0; await q.click('#btn-rg-maj'); check('« Recharger l’application » sans réseau : on le dit, et rien n’est touché', await dit('Le site ne répond pas') && coupees > 0 && await rien(), [coupees, await reserves(), avantTout]);
+    coupe = ''; hotel = true; coupees = 0; await q.click('#btn-rg-maj'); check('… la page de connexion d’un hôtel n’est pas le site : pareil', await dit('Le site ne répond pas') && coupees > 0 && await rien(), coupees);
+    hotel = false; muet = true; let t = Date.now(); await q.click('#btn-rg-maj'); await dit('Un instant'); const patiente = Date.now() - t; await q.click('#btn-rg-maj');
+    check('… un réseau connecté mais muet : on dit d’attendre, puis pareil', await dit('Le site ne répond pas') && Date.now() - t < 14000 && await rien(), [patiente, Date.now() - t]);
+    check('… et la partie, elle, continue sans réseau : l’appli s’ouvre toujours', await (async () => { muettes.splice(0).forEach(s => s.destroy()); muet = false; coupe = '*'; await q.reload(); return q.waitForSelector('#screen-home.active .game-tile', { timeout: 20000 }).then(() => true, () => false); })());
+    coupe = ''; await q.evaluate(async () => { window.__marque = true; await (await caches.open('gggames-v900018')).put('js/ancien.js', new Response('un fichier de trop')); }); await reglages(); await q.click('#btn-rg-maj');
+    await q.waitForFunction(() => window.__marque === undefined && /maj=/.test(location.search) && document.querySelector('#screen-home.active .game-tile'), null, { timeout: 60000 }).catch(() => 0);
+    check('… avec du réseau : l’appli se reprend en entier ; les décors, et tout ce que l’on a gagné, restent', await tenue(18) && await decors() === 4 && await q.evaluate(async () => localStorage.getItem('gg-essai') === 'gardé' && window.__marque === undefined && !await caches.match('js/ancien.js')) && /maj=/.test(q.url()), [await decors(), await reserves(), q.url()]);
+
+    /* l’appli ne démarre plus : le bouton de secours d’index.html, qui ne dépend d’aucun autre fichier, suit la même règle */
+    await c4.close(); c4 = await browser.newContext({ viewport: { width: 390, height: 844 } }); q = await c4.newPage();
+    casse = true; await q.goto(url); await q.waitForSelector('#btn-secours'); await garnit(); await q.evaluate(async () => { await (await caches.open('gggames-v900017')).put('js/app.js', new Response('abîmé')); }); const gardes = await reserves();
+    coupe = '*'; coupees = 0; await q.click('#btn-secours'); const mots = await q.waitForFunction(() => /ne répond pas/.test(document.querySelector('.ecran-secours p').textContent) && !document.querySelector('#btn-secours').disabled, null, { timeout: 15000 }).then(() => true, () => false);
+    check('écran de secours sans réseau : on le dit, rien n’est touché, et le bouton reste là', mots && coupees > 0 && await reserves() === gardes && await decors() === 4, [mots, coupees, await reserves(), gardes]);
+    coupe = ''; casse = false; await q.click('#btn-secours'); check('… avec du réseau : l’appli revient, avec ses décors', await q.waitForSelector('#screen-home.active .game-tile', { timeout: 60000 }).then(() => true, () => false) && await decors() === 4 && await q.evaluate(async () => localStorage.getItem('gg-essai') === 'gardé' && !await caches.match('js/app.js', { cacheName: 'gggames-v900017' })) && await q.locator('.ecran-secours').count() === 0, await reserves());
+    await c4.close(); }
 
   await browser.close(); serveur.closeAllConnections(); serveur.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTest de la mise à jour automatique OK.');

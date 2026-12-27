@@ -407,7 +407,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .sim-jauge i { display: block; height: 100%; border-radius: inherit; transform: scaleX(.02); transform-origin: 0 50%; background: linear-gradient(90deg, #ffd76a, #4cc3ff); transition: transform .3s linear; }
 .sim-voile-etat { min-height: 20px; margin-top: 7px; font-size: 14.5px; font-weight: 700; color: #cfe3fb; }
 .sim-voile-astuce { min-height: 22px; margin-top: 4px; font-size: 16px; font-weight: 600; } .sim-voile-astuce.entre { animation: azEntre .4s var(--doux); }
-#sim-plein .sim-voile-annule { position: absolute; right: calc(var(--sa-d) + 24px); top: 8px; min-width: 0; min-height: 44px; padding: 6px 18px; font-size: 15px; } #sim-plein .sim-voile-annule[hidden] { display: none; }
+#sim-plein .sim-voile-annule { position: absolute; right: calc(var(--sa-d) + 24px); top: 6px; min-width: 0; min-height: 48px; padding: 6px 18px; font-size: 15px; } #sim-plein .sim-voile-annule[hidden] { display: none; }
 
 .az-voile-avion { position: absolute; left: 44%; top: 16%; width: 38%; filter: drop-shadow(0 14px 14px rgba(6, 16, 50, .4)); animation: azVol 4s ease-in-out infinite alternate; }
 

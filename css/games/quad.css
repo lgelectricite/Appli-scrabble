@@ -30,7 +30,7 @@ body[data-jeu="quad"]:has(.qd-bas .qd-liens, .qd-bas .qd-second, .qd-bas .qd-sur
 /* la tuile de l’accueil de l’appli : une photo prise dans le jeu ; dessous, tant qu’elle n’est pas là, le petit dessin (--qd-tuile) que l’en-tête du jeu garde */
 .game-tile[data-jeu="quad"] .gt-carre { background: url(../../img/quad-tuile.webp) center / cover no-repeat, #c4633a var(--qd-tuile) center / cover no-repeat; }
 .game-tile[data-jeu="quad"] .gt-ic { opacity: 0; }
-.game-tile[data-jeu="quad"] .gt-bd { font-size: 0; } .game-tile[data-jeu="quad"] .gt-bd::after { content: '1–6'; font-size: 10.5px; }
+.game-tile[data-jeu="quad"] .gt-bd { font-size: 0; } .game-tile[data-jeu="quad"] .gt-bd::after { content: '1–6'; font-size: 11.5px; }
 
 /* ---------------- bases ---------------- */
 .qd { --q-verre: rgba(28, 25, 19, .78); --q-fond: rgba(240, 228, 200, .07); --q-fond-2: rgba(240, 228, 200, .12); --q-trait: rgba(240, 228, 200, .16); --q-txt: #f8f3e8; --q-doux: #d2c9b4; --q-orange: #f59b63; --q-sauge: #b9c79f; --q-etoile: #ffd26a;

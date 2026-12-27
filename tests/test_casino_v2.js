@@ -138,6 +138,29 @@ console.log('--- Blackjack : jamais payé deux fois (bug 2) ---');
   check('revenir : la mise encore sur la table est refacturée (pas de partie gratuite)', wallet.get() === w1, wallet.get() - w1);
 }
 
+console.log('--- Blackjack : une main en plan, et une autre table entre-temps ---');
+{
+  remiseAZero(1000);
+  const a = table([C(0, 9), C(1, 8)], [C(2, 9), C(3, 7)], [], 100).s;            // 19 contre 18, laissée là
+  bj._regler(a, 0);
+  const b = bj.redact(bj.create(['H', 'Moi']), 1);                               // invitée ailleurs, elle repart sans miser
+  bj._regler(b, 1); bj.cashout(b, 1);
+  bj._regler(a, 0);
+  check('la première reprise : sa mise n’est pas débitée une seconde fois', wallet.get() === 900, wallet.get());
+  bj.apply(a, 0, { t: 'stand' }); bj._regler(a, 0);
+  check('… et son gain est payé, une fois', wallet.get() === 1100, wallet.get());
+  bj.cashout(a, 0);
+  check('… quittée, il ne reste aucun compte', !('gg-bj-compte' in store), store['gg-bj-compte']);
+
+  // écrit par une version d'avant : un seul compte, sans liste
+  remiseAZero(1000);
+  const c = table([C(0, 9), C(1, 8)], [C(2, 9), C(3, 7)], [], 100).s;
+  bj._regler(c, 0); store['gg-bj-compte'] = JSON.stringify([].concat(JSON.parse(store['gg-bj-compte']))[0]);
+  bj._regler(c, 0); check('un compte écrit par la version d’avant est toujours lu', wallet.get() === 900, wallet.get());
+  for (let k = 0; k < 9; k++) bj._regler(bj.create(['Moi']), 0);
+  check('… et la liste ne grossit pas sans fin', JSON.parse(store['gg-bj-compte']).length === 6, store['gg-bj-compte']);
+}
+
 console.log('--- Blackjack : quitter en pleine main (bug 3) ---');
 {
   remiseAZero(1000);

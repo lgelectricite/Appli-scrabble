@@ -231,6 +231,22 @@ function consignes() {
     });
     check('l’image perdue en sortie libre : on reprend à la même place, dans le même mode et la même gamme, avec sa distance', !r.coupe.rate && Math.hypot(r.apres.x - r.avant.x, r.apres.z - r.avant.z) < 2.5 && r.apres.mode === 'bloque' && r.apres.gamme === 'L' && Math.abs(r.apres.distance - r.avant.distance) < 3 && r.avant.distance > 3, r);
     check('… ses franchissements, et celui que l’on a choisi sur la carte', /^1 sur 9/.test(r.compte || '') && r.choisi === choisi, { compte: r.compte, choisi: r.choisi, voulu: choisi });
+    /*
+     * Dans la mare de boue, comme le propriétaire l’a filmé sur son iPhone (27 décembre 2026) : les roues creusent à chaque image, l’horloge de Safari n’avance que d’une milliseconde entière, et le sol fin s’en allait et
+     * revenait quatre fois par seconde. Trois secondes gaz au fond : autour de la machine, il ne manque plus jamais ; et la rive de l’eau, la poussière gardent le leur
+     */
+    r = await p.evaluate(async () => {
+      const P = B.jeu(), t = GG.sim.test, S = P.S, m = GG.byId.quad.FRANCHIS.barnabe.find(q => /boue/.test(q.join(' '))), o = { mare: !!m, rayon: 1e9, rive: 1e9, coupes: 0, creuse: 0, n: 0 }, U = P.D.uniformes, vrai = performance.now; if (!m) return o;
+      t.geler(true); await t.aller(S.x0 + m[1], S.z0 + m[2], m[4]); const v = P.moi.v, C = P.D.fenetre.uniformes.uFenC.value; t.commander((dt, j) => { j.gaz = 1; j.freins = 0; return j; });
+      performance.now = function () { return Math.floor(vrai.call(performance)); };
+      try {
+        for (let k = 0, a = 0; k < 120; k++) {
+          P.avance(1 / 30, 1e9); P.dessiner(1 / 30); if (k % 20 === 0) await B.dort(0); if (k < 30) continue;                             // une seconde pour se poser
+          const w = U.uFenR.value.w, x = (v.x - S.x0) * 8, z = (v.z - S.z0) * 8; o.n++; if (w < 8 && a >= 8) o.coupes++; a = w; o.rayon = Math.min(o.rayon, w); o.rive = Math.min(o.rive, (x - C.x) / 8, (z - C.y) / 8, (C.z - x) / 8, (C.w - z) / 8); o.creuse += S.fenetre.nSales > 0 || P.D.fenetre.envoyes > 0 ? 1 : 0;
+        }
+      } finally { performance.now = vrai; t.commander(null); t.geler(false); } return o;
+    });
+    check('dans la mare de boue, gaz au fond, à l’horloge d’un iPhone : le sol fin ne quitte jamais la machine', r.mare && r.creuse > r.n / 3 && r.coupes === 0 && r.rayon > 8 && r.rive > 8, r);
     r = await p.evaluate(async () => { B.jeu().quitter(); await B.dort(400); return { res: B.res, ferme: !document.getElementById('sim-plein') }; });
     check('« Quitter » : la distance parcourue part au menu', r.res.length === 1 && r.res[0].distance > 3 && r.res[0].mission === null && r.ferme, r); await p.context().close();
   }

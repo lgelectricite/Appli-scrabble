@@ -754,7 +754,22 @@
       if (e && (e.filename || e.message)) souci = true;
     }, true);
 
+    /* le site répond-il ? Sans lui, rien ne reviendrait : on ne touche alors à rien (voir rechargerPropre, js/app.js) */
     function rechargerTout() {
+      var b = this, dit = b.parentNode.querySelector('p');
+      b.disabled = true;
+      Promise.race([
+        fetch('sw.js', { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+          return r.ok && /javascript/i.test(r.headers.get('content-type') || '');
+        }),
+        new Promise(function (oui) { setTimeout(function () { oui(false); }, 8000); })
+      ]).catch(function () { return false; }).then(function (oui) {
+        if (oui) { toutReprendre(); return; }
+        b.disabled = false;
+        dit.textContent = 'Le site ne répond pas : rien n\u2019a été touché. Réessayez avec Internet.';
+      });
+    }
+    function toutReprendre() {
       var fini = function () {
         try { location.replace(location.pathname + '?maj=' + Date.now()); }
         catch (e) { location.reload(); }
@@ -769,7 +784,7 @@
         p = p.then(function () {
           if (!window.caches || !caches.keys) return null;
           return caches.keys().then(function (ks) {
-            return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+            return Promise.all(ks.map(function (k) { return /^gggames-(3d|corniche|europe|quad)-/.test(k) ? null : caches.delete(k); }));
           });
         });
       } catch (e) {}

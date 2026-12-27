@@ -5,7 +5,8 @@
  *   une seule reprise, ou un réseau haché, ne chassent personne ;
  *   deux onglets que l’on regarde tour à tour : celui que l’on regarde a la place ;
  *   l’hôte a repris la partie dans une autre page : l’ancienne, qui a vieilli, ne revient pas ;
- *   l’hôte revient trop tard : l’invité a lu « L’hôte a quitté la partie. », l’avis et « Reconnecter » restent.
+ *   l’hôte revient trop tard : l’invité a lu « L’hôte a quitté la partie. », l’avis et « Reconnecter » restent ;
+ *   une partie qui n’existe plus : on attend l’hôte, puis on dit qu’il n’y a plus rien sur ce code, sans accuser Internet.
  *
  *   node tests/test_online.js
  *   GG_ONLINE=/chemin/online.js …    essayer une autre version du module
@@ -158,6 +159,26 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
     check('… il revient quand même : l’avis reste, elle a « Reconnecter » pour retrouver sa place', Z.etats.length === n && Z.bonjours === b && !Z.lien.ws, [Z.etats.slice(n), Z.bonjours - b, !!Z.lien.ws]);
     const Z2 = invite('Zoé', c, Z.lien.cle); check('… et le toucher la lui rend', await jusqua(() => h.noms.includes('Zoé'), 4000), h.noms);
     for (const t of [Z, Z2, h]) t.lien.close(); await relais.arreter(); relais = long;
+  }
+
+  console.log('--- Une partie qui n’existe plus ---');
+  {
+    const long = relais, port = +/:(\d+)$/.exec((relais = await demarrer(0, { grace: 300 })).url)[1], rejoint = o => {
+      const t = { etats: [], fin: '', pourquoi: '' };
+      t.lien = O.rejoindre(Object.assign({ onPair: p => { p.onOpen = () => p.send({ t: 'hello', nom: 'Zoé' }); }, onEtat: x => t.etats.push(x), onErreur: (txt, definitif, pourquoi) => { if (definitif) { t.fin = txt; t.pourquoi = pourquoi; } } }, o));
+      return t;
+    };
+    /* la place gardée d’une partie finie depuis : le relais répond, lui. Quatre minutes d’attente, puis « Vérifiez la connexion Internet » : c’était faux */
+    const D = rejoint({ code: 'PLUME7', reprise: true }), attend = /^L’hôte n’est pas là… on l’attend\.$/;
+    check('une place gardée, la partie finie depuis : on attend l’hôte, sans accuser Internet', await jusqua(() => D.etats.some(x => attend.test(x)), 4000) && !D.etats.includes('Reconnexion…'), D.etats);
+    D.lien.debutPanne -= 250000;
+    check('… et au bout de l’attente, on dit ce qu’il en est', await jusqua(() => D.fin, 8000) && /^Aucune partie sur ce code/.test(D.fin) && D.pourquoi === 'inconnu', [D.fin, D.pourquoi]);
+    /* en pleine partie, le relais a tout oublié et l’hôte n’est jamais revenu */
+    const h = hote(); await jusqua(() => h.code, 5000); const E = rejoint({ code: h.code }); await jusqua(() => h.noms.length === 1, 4000);
+    h.lien.ferme = true; h.lien._arreter(); await relais.arreter(); relais = await demarrer(port, { grace: 300 });
+    const vu = await jusqua(() => E.etats.some(x => attend.test(x)), 12000); E.lien.debutPanne -= 250000;
+    check('en pleine partie, l’hôte ne revient pas : « L’hôte a quitté la partie. »', vu && await jusqua(() => E.fin, 8000) && E.fin === 'L’hôte a quitté la partie.', [E.etats, E.fin]);
+    for (const t of [D, E, h]) t.lien.close(); await relais.arreter(); relais = long;
   }
 
   for (const ws of muets) ws.terminate();

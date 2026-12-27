@@ -31,6 +31,7 @@ node tests/test_relais.js     # le relais des parties en ligne (protocole de bas
 node tests/test_relais_v2.js  # le relais V2 : coupures de l'hôte, connexions fantômes, débit
 node tests/test_relais_arbitre.js   # l'arbitre du relais, avec un faux client : aucun appel réel, rien n'est facturé
 node tests/test_syntaxe.js          # tous les fichiers JavaScript du dépôt se lisent
+node tests/test_service_worker.js   # sw.js joué dans Node : installation, coupure et reprise, version refusée ou à trous, ménage, réseau muet
 node tests/test_bots.js             # les adversaires : des parties entières jouées entre ordinateurs
 node tests/test_casino_v2.js        # casino V2 : assurance, abandon, demi-jetons, délais en ligne
 node tests/test_grilles.js          # mots fléchés et croisés : lexique, grilles, règles
@@ -150,8 +151,10 @@ npm i playwright                       # une fois
 python3 -m http.server 8642 &          # sert l'appli à la racine du dépôt
 node tests/browser/test_platform.js    # catalogue + parcours de chaque écran
 node tests/browser/test_offline.js     # mode avion de bout en bout, simulateur de vol compris
-node tests/browser/test_maj.js         # mise à jour automatique : au retour dans l’appli, jamais en pleine partie, jamais deux versions mêlées (sert lui-même les versions ; GG_SEUL=avion : le menu de l’avion seulement)
+node tests/browser/test_maj.js         # mise à jour automatique : au retour dans l’appli, jamais en pleine partie, jamais deux versions mêlées ; « Recharger l’application » avec et sans réseau (sert lui-même les versions ; GG_SEUL=avion|recharger : cette partie seulement)
 node tests/browser/test_resilience.js  # un fichier de jeu abîmé ne vide jamais l'étagère
+node tests/browser/test_parties.js     # les parties gardées : ouvrir un autre jeu n’en efface aucune, trois mises de côté au plus, jamais une table de casino comptée deux fois
+node tests/browser/test_veille.js      # l’écran allumé pendant un téléchargement que l’on attend, en partie, jamais après ; le petit film des vieux iPhone (GG_SEUL=avion|voiture|quad)
 node tests/browser/test_fx.js          # animations, sons, vibrations, réglages communs
 
 # jeu de lettres

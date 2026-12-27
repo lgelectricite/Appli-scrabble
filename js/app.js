@@ -96,10 +96,12 @@
   /* une nouvelle version attend peut-être l'accueil pour se poser (voir init) */
   var majAuRepos = function () {};
 
+  var passages = 0; // changements d'écran depuis l'ouverture de l'appli
   function showScreen(id, opts) {
     opts = opts || {};
     document.querySelectorAll('.screen').forEach(function (s) {
       var on = s.id === id;
+      if (on && !s.classList.contains('active')) passages++;
       s.classList.toggle('active', on);
       s.classList.toggle('retour', on && !!opts.retour);
     });
@@ -1278,6 +1280,15 @@
   }
 
   /* ---------- l'IA (Web Worker, repli sur le fil principal) ---------- */
+  /* Un départ qui attend le dictionnaire (3,4 Mo, la toute première fois). S'il tarde, on le dit ; et la réponse est « non » si l'on a quitté
+     l'écran entre-temps, même pour y revenir : ce jeu-là s'ouvrirait par-dessus la partie que l'on joue, et l'effacerait, ou à la place de
+     celui que l'on prépare. */
+  function dicoIci(besoin, deja) { // deja : l'écran le dit déjà
+    var visite = passages, jouait = gameStarted(), jeu = pendingGame;
+    var dit = deja ? 0 : setTimeout(function () { if (passages === visite) toast('Chargement du dictionnaire…'); }, 700);
+    function la() { clearTimeout(dit); return passages === visite && gameStarted() === jouait && pendingGame === jeu; }
+    return (besoin ? loadDict() : Promise.resolve()).then(la, la);
+  }
   function loadDict() {
     if (dict) return Promise.resolve(dict);
     if (!dictPromise) {
@@ -2071,6 +2082,11 @@
      appel entrant, appli fermée par Android… on reprend là où on était. */
   var SAUVE_CLE = 'gg-partie';
   var sauveMinuteur = null;
+  /* « Reprendre » n'en montre qu'une, la dernière jouée, mais on n'en perd pas d'autre. Une partie se reconnaît à sa marque (« p »), que lui donne
+     la page qui la joue : quitter un écran n'efface que la partie que l'on y jouait, jamais celle qui attend. Et celle dont une nouvelle prend la
+     place est mise de côté ; elle revient quand la nouvelle est finie, quittée ou oubliée. */
+  var COTE_CLE = 'gg-parties', COTE_MAX = 3;
+  var maPartie = '', nPartie = 0;
   function sauvePartie() {
     clearTimeout(sauveMinuteur);
     sauveMinuteur = setTimeout(function () { sauveMinuteur = null; sauveMaintenant(); }, 250);
@@ -2096,7 +2112,7 @@
   function sauveMaintenant() {
     var sv = null;
     if (partieAilleurs()) return;
-    if (rienAReprendre()) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
+    if (rienAReprendre()) { retirePartie(maPartie); return; }
     if (miniState && miniMod && mode === 'local' && !miniMod.over(miniState)) {
       sv = { v: 2, type: 'mini', jeu: currentGame, bots: miniBots, state: miniState, me: miniMe, ts: Date.now() };
     } else if (state && (mode === 'solo' || mode === 'local') && currentGame === 'mots' && !state.over) {
@@ -2113,7 +2129,11 @@
         }),
         state: currentGame === 'mots' ? state : miniState, ts: Date.now() };
     }
-    if (sv) ecris(SAUVE_CLE, sv);
+    if (!sv) return;
+    if (!maPartie) maPartie = PAGE + '-' + (++nPartie);
+    sv.p = maPartie;
+    metsDeCote();
+    ecris(SAUVE_CLE, sv);
   }
   /* On quitte l'appli (écran éteint, autre appli, onglet fermé) : on
      enregistre tout de suite, sans attendre le délai habituel. */
@@ -2128,8 +2148,8 @@
     if (document.visibilityState === 'hidden') sauveEnSortant();
   });
 
-  function lisSauvegarde() {
-    var sv = lis(SAUVE_CLE, null);
+  /* une partie gardée que l'on sait encore reprendre, ou rien */
+  function bonneSauvegarde(sv) {
     if (!sv || sv.v !== 2 || !sv.state) return null;
     if (Date.now() - sv.ts > 14 * 86400000) return null; // au-delà de 2 semaines, on oublie
     if (sv.type === 'mini' && !window.GG.byId[sv.jeu]) return null;
@@ -2140,21 +2160,84 @@
     }
     return sv;
   }
+  /* Toutes les parties gardées, de la dernière jouée à la plus ancienne. Celles que l'on ne propose pas viennent derrière : trop vieilles, ou d'un jeu
+     dont le fichier n'est pas venu cette fois-ci. Une horloge avancée puis remise à l'heure, un lancement raté : elles reviennent d'elles-mêmes. */
+  function rangees() {
+    var l = lis(COTE_CLE, []), vues = {};
+    l = [lis(SAUVE_CLE, null)].concat(Array.isArray(l) ? l : []).filter(function (x) {
+      if (!x || x.v !== 2 || !x.state) return false;
+      if (!x.p) x.p = 'a' + x.ts; // enregistrée par une version d'avant les marques
+      return !vues[x.p] && (vues[x.p] = true);
+    });
+    return l.filter(bonneSauvegarde).concat(l.filter(function (x) { return !bonneSauvegarde(x); }));
+  }
+  function parties() { return rangees().filter(bonneSauvegarde); }
+  function lisSauvegarde() { return parties()[0] || null; }
+  function rangeDeCote(l) {
+    if (l.length) ecris(COTE_CLE, l.slice(0, COTE_MAX));
+    else { try { localStorage.removeItem(COTE_CLE); } catch (e) {} }
+    l.slice(COTE_MAX).forEach(regleTable);
+  }
+  /* Une table à jetons que l'on ne reprendra plus (oubliée, remplacée par une autre, poussée dehors, trop vieille) se règle comme si l'on s'en
+     levait : la main commencée se joue, la pile revient. L'hôte d'une table en ligne en est le joueur 0. */
+  function regleTable(x) {
+    var mod = x.type === 'mots' ? null : window.GG.byId[x.jeu];
+    if (mod && mod.cashout) { try { mod.cashout(x.state, x.me || 0); } catch (e) {} updateWallet(); }
+  }
+  /* Une table à jetons qui a fait son temps rend ses jetons ; jamais celle que l'on joue ici, même après une longue pause. Les autres parties trop
+     vieilles restent rangées, sans se montrer : elles s'en vont quand il faut leur place. */
+  function oubliePerimees() {
+    var l = rangees(), finies = l.filter(function (x) {
+      var mod = window.GG.byId[x.jeu];
+      return x.p !== maPartie && mod && mod.cashout && !bonneSauvegarde(x);
+    });
+    if (!finies.length) return;
+    rangeParties(l.filter(function (x) { return finies.indexOf(x) < 0; })); // d'abord sorties de la liste : jamais réglées deux fois
+    finies.forEach(regleTable);
+  }
+  function rangeParties(l) {
+    if (l.length) ecris(SAUVE_CLE, l.shift());
+    else { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} }
+    rangeDeCote(l);
+  }
+  /* La place est à la partie que l'on joue ; celle qui l'occupait se met de côté. Sauf une autre table du même jeu à jetons, qui se règle : on n'est
+     assis qu'à une à la fois. Et un autre niveau du même jeu en solitaire : sa tuile l'aurait repris (niveauEnPlan). */
+  function metsDeCote() {
+    var la = lis(SAUVE_CLE, null);
+    if (la && la.p === maPartie) return; // à chaque coup : c'est déjà elle
+    oubliePerimees();
+    var quittees = [];
+    rangeDeCote(rangees().filter(function (x) {
+      var mod = x.type === 'mots' ? null : window.GG.byId[x.jeu];
+      if (x.p === maPartie) return false;
+      if (mod && x.jeu === currentGame && (mod.cashout || mod.enPlan)) { quittees.push(x); return false; }
+      return true;
+    }));
+    if (!quittees.length) return;
+    try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} // réglée, elle ne se reprend plus, même si la suivante ne pouvait pas s'écrire
+    quittees.forEach(regleTable);
+  }
+  /* finie, quittée ou oubliée : elle seule s'en va, et la plus récente des autres reprend sa place */
+  function retirePartie(marque) {
+    if (!marque) return;
+    oubliePerimees();
+    rangeParties(rangees().filter(function (x) { return x.p !== marque; }));
+  }
   function effaceSauvegarde() {
     clearTimeout(sauveMinuteur);
+    sauveMinuteur = null;
     if (partieAilleurs()) return; // celle-ci est à l'autre écran, qui la joue encore
-    try { localStorage.removeItem(SAUVE_CLE); } catch (e) {}
+    retirePartie(maPartie);
   }
-  /* On renonce à reprendre : une table à jetons rend d'abord la pile. */
-  function abandonneSauvegarde() {
-    var sv = lisSauvegarde();
-    if (sv && sv.type === 'mini') {
-      var mod = window.GG.byId[sv.jeu];
-      if (mod && mod.cashout) { try { mod.cashout(sv.state, sv.me || 0); } catch (e) {} }
-    }
-    effaceSauvegarde();
-    updateWallet();
+  /* On renonce à reprendre : une table à jetons rend d'abord la pile, telle qu'elle est maintenant (un autre onglet a pu la jouer). */
+  function abandonneSauvegarde(sv) {
+    sv = parties().filter(function (x) { return x.p === sv.p; })[0];
+    if (!sv) return;
+    retirePartie(sv.p);
+    regleTable(sv);
   }
+  /* la date d'une partie ou d'une place gardée ; une date à venir (horloge avancée, puis remise à l'heure) ne passe pas devant tout le reste */
+  function dateDe(x) { return x && x.ts <= Date.now() + 60000 ? x.ts : 0; }
   function ilYa(ts) {
     var m = Math.round((Date.now() - ts) / 60000);
     if (m < 1) return 'à l’instant';
@@ -2170,11 +2253,14 @@
     if (!sg || !sg.code || !sg.jeton || Date.now() - (sg.ts || 0) > 3 * 3600000) return null;
     return sg;
   }
-  function renderRepriseInvite(box, sg) {
+  function ditAutres(n) {
+    return n > 0 ? '<span class="rp-n">' + (n > 1 ? n + ' autres parties attendent' : 'Une autre partie attend') + '</span>' : '';
+  }
+  function renderRepriseInvite(box, sg, autres) {
     box.innerHTML = '<div class="reprise" role="button" tabindex="0" id="btn-reprise">' +
       '<span class="rp-ic">🌍</span>' +
       '<span class="rp-tx"><span class="rp-t">Revenir dans la partie</span>' +
-      '<span class="rp-s">en ligne · code ' + window.GG.esc(sg.code) + ' · ' + ilYa(sg.ts) + '</span></span>' +
+      '<span class="rp-s">en ligne · code ' + window.GG.esc(sg.code) + ' · ' + ilYa(sg.ts) + '</span>' + ditAutres(autres) + '</span>' +
       '<span class="rp-go">Revenir ▶</span></div>' +
       '<button class="rp-x" id="btn-reprise-x" aria-label="Oublier cette partie">✕</button>';
     $('btn-reprise').addEventListener('click', function () {
@@ -2210,10 +2296,12 @@
     var box = $('home-reprise');
     if (!box) return;
     var sv = lisSauvegarde();
-    var sg = sv ? null : siegeRecent();
-    if (renderRappelSortie(box, (sv || sg || { ts: 0 }).ts)) return;
+    var sg = siegeRecent();
+    var autres = parties().length + (sg && !sg.parti ? 1 : 0) - 1; // celles qui attendent dessous
+    if (sv && sg) { if (!sg.parti && dateDe(sg) > dateDe(sv)) sv = null; else sg = null; } // la dernière des deux
+    if (renderRappelSortie(box, dateDe(sv || sg))) return;
     if (!sv) {
-      if (sg) renderRepriseInvite(box, sg); else box.innerHTML = '';
+      if (sg) renderRepriseInvite(box, sg, autres); else box.innerHTML = '';
       return;
     }
     var info = catInfo(sv.type === 'mots' ? 'mots' : sv.jeu);
@@ -2226,28 +2314,31 @@
     box.innerHTML = '<div class="reprise" data-jeu="' + info.id + '" role="button" tabindex="0" id="btn-reprise">' +
       '<span class="rp-ic">' + info.icone + '</span>' +
       '<span class="rp-tx"><span class="rp-t">Reprendre : ' + window.GG.esc(info.nom) + '</span>' +
-      '<span class="rp-s">' + window.GG.esc(qui) + ' · ' + ilYa(sv.ts) + '</span></span>' +
+      '<span class="rp-s">' + window.GG.esc(qui) + ' · ' + ilYa(sv.ts) + '</span>' + ditAutres(autres) + '</span>' +
       '<span class="rp-go">Jouer ▶</span></div>' +
       '<button class="rp-x" id="btn-reprise-x" aria-label="Oublier cette partie">✕</button>';
-    $('btn-reprise').addEventListener('click', reprendPartie);
+    $('btn-reprise').addEventListener('click', function () { reprendPartie(sv); });
     // oublier une partie se confirme (une table à jetons est alors réglée)
     $('btn-reprise-x').addEventListener('click', function () {
       askConfirm('Oublier cette partie ?', 'Elle ne pourra plus être reprise' +
         (catInfo(sv.type === 'mots' ? 'mots' : sv.jeu).id === 'poker' || sv.jeu === 'blackjack'
           ? ' (vos jetons en jeu sont réglés).' : '.'), function () {
-        abandonneSauvegarde();
+        abandonneSauvegarde(sv);
         renderReprise();
       });
     });
   }
-  function reprendPartie() {
-    var sv = lisSauvegarde();
+  function encoreGardee(sv) { return parties().some(function (x) { return x.p === sv.p; }); } // le temps que le dictionnaire vienne, on a pu l'oublier
+  function reprendPartie(sv) {
+    // telle qu'elle est maintenant : un autre onglet a pu la mener plus loin
+    sv = parties().filter(function (x) { return x.p === sv.p; })[0];
     if (!sv) { renderReprise(); return; }
     if (sv.type === 'reseau') { reprendPartieEnLigne(sv); return; }
     if (sv.type === 'mini') {
       var mod = window.GG.byId[sv.jeu];
-      var besoinDico = sv.jeu === 'motus' || sv.jeu === 'pendu';
-      (besoinDico ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
+      dicoIci(sv.jeu === 'motus' || sv.jeu === 'pendu').then(function (la) {
+        if (!la || !encoreGardee(sv)) return;
+        maPartie = sv.p;
         pendingGame = currentGame = sv.jeu;
         miniMod = mod;
         mode = 'local';
@@ -2258,7 +2349,10 @@
       });
       return;
     }
-    loadDict().then(function () {
+    dicoIci(true).then(function (la) {
+      if (!la || !encoreGardee(sv)) return;
+      if (!dict) { toast('Impossible de charger le dictionnaire pour reprendre la partie.'); return; }
+      maPartie = sv.p;
       pendingGame = currentGame = 'mots';
       mode = sv.mode;
       aiLevel = sv.niveau || 'moyen';
@@ -2268,8 +2362,6 @@
       enterGame();
       if (mode === 'local') showPassDevice();
       else if (mode === 'solo' && state.current === 1) aiTurn();
-    }).catch(function () {
-      toast('Impossible de charger le dictionnaire pour reprendre la partie.');
     });
   }
 
@@ -2278,8 +2370,9 @@
      sa place grâce à son jeton — les autres attendent sur leur écran. */
   function reprendPartieEnLigne(sv) {
     if (!window.GG.Online.disponible()) { showRelaisSettings(); return; }
-    var besoinDico = sv.jeu === 'mots' || sv.jeu === 'motus' || sv.jeu === 'pendu';
-    (besoinDico ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
+    dicoIci(sv.jeu === 'mots' || sv.jeu === 'motus' || sv.jeu === 'pendu').then(function (la) {
+      if (!la || !encoreGardee(sv)) return;
+      maPartie = sv.p;
       netKind = 'online';
       mode = 'host';
       hostName = sv.hote || monNom('Joueur 1');
@@ -2439,14 +2532,7 @@
   function openReglages() {
     majReglages();
     $('rg-version').textContent = '';
-    try {
-      if (window.caches && caches.keys) {
-        caches.keys().then(function (ks) {
-          var v = ks.filter(function (k) { return /^gggames-v/.test(k); }).sort().pop();
-          $('rg-version').textContent = v ? 'Version ' + v.replace('gggames-', '') + '.' : '';
-        }).catch(function () {});
-      }
-    } catch (e) {}
+    versionServie().then(function (v) { $('rg-version').textContent = v ? 'Version ' + v + '.' : ''; });
     showScreen('screen-reglages');
   }
 
@@ -2477,19 +2563,32 @@
     $('bank-refill').textContent = msg;
   }
 
-  /* Quelle version est réellement installée sur ce téléphone ? (utile pour
-     diagnostiquer une mise à jour qui n'est pas passée) */
+  /* Quelle version sert réellement l'appli sur ce téléphone ? (utile pour diagnostiquer une mise à jour qui n'est pas passée) Le service worker
+     le dit lui-même : une réserve plus récente peut être là sans que son installation ait abouti. Celui d'avant la version 80 ne sait pas
+     répondre : à défaut, la plus grande des réserves, en nombre (« v99 » n'est pas après « v100 »). */
+  function versionServie() {
+    return new Promise(function (oui) {
+      var c = null, q;
+      try { c = navigator.serviceWorker && navigator.serviceWorker.controller; } catch (e) {}
+      if (!c || !window.MessageChannel) { oui(''); return; }
+      q = new MessageChannel();
+      q.port1.onmessage = function (e) { oui(String(e.data || '')); };
+      setTimeout(function () { oui(''); }, 1500);
+      c.postMessage({ t: 'version' }, [q.port2]);
+    }).then(function (v) {
+      if (v || !window.caches || !caches.keys) return v;
+      return caches.keys().then(function (ks) {
+        var n = ks.map(function (k) { return +((/^gggames-v(\d+)$/.exec(k) || [])[1] || 0); });
+        n = Math.max.apply(null, n.concat(0));
+        return n ? 'gggames-v' + n : '';
+      });
+    }).then(function (v) { return v.replace('gggames-', ''); }).catch(function () { return ''; });
+  }
   function afficheVersion() {
     var el = $('version-appli');
     if (!el) return;
     el.textContent = '';
-    try {
-      if (!window.caches || !caches.keys) return;
-      caches.keys().then(function (ks) {
-        var v = ks.filter(function (k) { return /^gggames-v/.test(k); }).sort().pop();
-        el.textContent = v ? 'Version installée : ' + v.replace('gggames-', '') : '';
-      }).catch(function () {});
-    } catch (e) {}
+    versionServie().then(function (v) { el.textContent = v ? 'Version installée : ' + v : ''; });
   }
 
   function openBoutique() {
@@ -2562,10 +2661,32 @@
     if (filtre === 'solo') return m.max === 1 || !!m.bot;
     return false;
   }
-  /* Issue de secours : vide le cache hors ligne, désinscrit le service
-     worker et recharge tout depuis le site. À n'utiliser qu'avec Internet —
-     c'est le seul moyen de sortir d'une mise à jour abîmée. */
+  /* Issue de secours : l'appli se reprend en entier sur le site ; c'est le seul moyen de sortir d'une mise à jour abîmée. Sans réseau, rien ne
+     reviendrait : on demande donc d'abord au site s'il répond (un téléphone « en ligne » ne prouve rien, la page de connexion d'un hôtel n'est pas
+     une réponse), et sinon on ne touche à rien. Les décors des jeux 3D restent, des dizaines de Mo : leurs chargeurs remplacent eux-mêmes un
+     fichier abîmé. Le bas d'index.html fait la même chose pour l'appli qui ne démarre pas. */
+  var DECORS_RE = /^gggames-(3d|corniche|europe|quad)-/, reprend = false;
+  function siteRepond() {
+    if (navigator.onLine === false) return Promise.resolve(false);
+    return Promise.race([
+      // HEAD : le service worker ne s'en mêle pas, c'est bien le site qui répond
+      fetch('sw.js', { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        return r.ok && /javascript/i.test(r.headers.get('content-type') || '');
+      }),
+      new Promise(function (oui) { setTimeout(function () { oui(false); }, 8000); })
+    ]).catch(function () { return false; });
+  }
   function rechargerPropre() {
+    if (reprend) return;
+    reprend = true;
+    toast('Un instant…');
+    siteRepond().then(function (oui) {
+      if (oui) { rechargeTout(); return; }
+      reprend = false;
+      toast('Le site ne répond pas : rien n’a été touché. Réessayez avec Internet.');
+    });
+  }
+  function rechargeTout() {
     var fini = function () {
       try { location.replace(location.pathname + '?maj=' + Date.now()); }
       catch (e) { location.reload(); }
@@ -2580,7 +2701,7 @@
       etapes = etapes.then(function () {
         if (!window.caches || !caches.keys) return null;
         return caches.keys().then(function (ks) {
-          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+          return Promise.all(ks.map(function (k) { return DECORS_RE.test(k) ? null : caches.delete(k); }));
         });
       });
     } catch (e) { /* on rechargera quand même */ }
@@ -2673,10 +2794,12 @@
   // seuls les jeux qui le disent eux-mêmes (enPlan : Bonbons au milieu d’un
   // niveau) sont concernés
   function niveauEnPlan(id) {
-    var sv = lisSauvegarde();
     var mod = window.GG.byId[id];
-    if (!sv || sv.type !== 'mini' || sv.jeu !== id || !mod || !mod.enPlan) return false;
-    try { return mod.enPlan(sv.state) === true && !mod.over(sv.state); } catch (e) { return false; }
+    if (!mod || !mod.enPlan) return null;
+    return parties().filter(function (sv) {
+      if (sv.type !== 'mini' || sv.jeu !== id) return false;
+      try { return mod.enPlan(sv.state) === true && !mod.over(sv.state); } catch (e) { return false; }
+    })[0] || null;
   }
 
   function ouvreJeu(id) {
@@ -2693,7 +2816,8 @@
     if (mInfo && mInfo.max === 1) {
       // un niveau laissé en plan se retrouve : sa tuile mène au même endroit
       // que « Reprendre » au lieu d’effacer la partie (et les jokers joués)
-      if (niveauEnPlan(id)) { reprendPartie(); return; }
+      var enPlan = niveauEnPlan(id);
+      if (enPlan) { reprendPartie(enPlan); return; }
       pendingGame = id;
       currentGame = id;
       miniMod = window.GG.byId[id];
@@ -2813,9 +2937,9 @@
     for (var i = 1; i <= miniCount; i++) {
       names.push(($('mini-name-' + i).value.trim() || 'Joueur ' + i).slice(0, 14));
     }
-    var needDict = pendingGame === 'motus' || pendingGame === 'pendu'; // ces jeux valident au dictionnaire
-    (needDict ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
-      currentGame = pendingGame;
+    dicoIci(mod.id === 'motus' || mod.id === 'pendu').then(function (la) { // ces jeux valident au dictionnaire
+      if (!la) return;
+      currentGame = pendingGame = mod.id;
       miniMod = mod;
       mode = 'local';
       miniBots = 0;
@@ -2830,9 +2954,9 @@
     var mod = window.GG.byId[pendingGame];
     var names = [($('msolo-name').value.trim() || 'Vous').slice(0, 14)];
     for (var i = 0; i < miniSoloBots; i++) names.push(BOT_NAMES[i]);
-    var needDict = pendingGame === 'motus' || pendingGame === 'pendu';
-    (needDict ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
-      currentGame = pendingGame;
+    dicoIci(mod.id === 'motus' || mod.id === 'pendu').then(function (la) {
+      if (!la) return;
+      currentGame = pendingGame = mod.id;
       miniMod = mod;
       mode = 'local';
       miniBots = miniSoloBots;
@@ -3255,17 +3379,25 @@
 
   /* L'hôte relance (même jeu) ou change de jeu : seuls les joueurs encore
      connectés sont de la partie suivante, chacun reçoit le nouvel état. */
-  function hostRejoue(jeu) {
+  var jeuVoulu = ''; // le dernier choisi pendant que le dictionnaire arrive
+  function hostRejoue(jeu, bande) { // bande : le dictionnaire est venu, ou ne viendra pas ; ce sont les amis qui étaient là quand on l'a demandé
     var info = catInfo(jeu);
     if (!info) return;
-    // les joueurs encore là, puis ceux qui attendaient (dans la limite du jeu)
-    var presents = hostPeers.filter(function (p) { return p.connected; });
+    if (!bande && !dict && AU_DICO.test(jeu)) { // rien ne bouge en l'attendant : l'écran de fin reste là
+      var finie = miniState || state, amis = connectedGuests();
+      jeuVoulu = jeu;
+      dicoIci(true).then(function (la) { if (la && jeuVoulu === jeu && (miniState || state) === finie) hostRejoue(jeu, amis); });
+      return;
+    }
+    if (jeu === 'mots' && !dict) { toast('Impossible de charger le dictionnaire de Words.'); return; }
+    // les joueurs encore là (celui que le réseau vient de perdre pendant l'attente garde sa place), puis ceux qui attendaient (dans la limite du jeu)
+    var presents = hostPeers.filter(function (p) { return p.connected || (bande && !p.parti && bande.indexOf(p) !== -1); });
     var place = Math.max(0, info.max - 1 - presents.length);
     var entrants = salleAttente.filter(function (p) { return p.connected; }).slice(0, place);
     presents = presents.concat(entrants);
-    var n = presents.length + 1;
-    if (n < info.min) {
-      toast('Il faut au moins ' + info.min + ' joueurs connectés pour ' + info.nom + '.');
+    var n = presents.length + 1, mini = Math.max(2, info.min); // en ligne on est au moins deux, même à un jeu qui se joue seul
+    if (n < mini) {
+      toast('Il faut au moins ' + mini + ' joueurs connectés pour ' + info.nom + '.');
       return;
     }
     if (n > info.max) {
@@ -3289,13 +3421,7 @@
     showOverlay('overlay-end', false);
     pendingGame = jeu;
     if (jeu === 'mots') { miniState = null; miniMod = null; } else { state = null; }
-    if (jeu === 'mots' && !dict) {
-      loadDict().then(hostStartGame).catch(function () {
-        toast('Impossible de charger le dictionnaire de Words.');
-      });
-      return;
-    }
-    hostStartGame();
+    hostStartGame(true, true);
   }
 
   /* Réservé aux tests automatiques : affiche l'écran de fin de la partie
@@ -3461,6 +3587,7 @@
 
   function updateNetBanner() {
     if (mode === 'host') {
+      majFinReseau(); // l'écran de fin dit aussi qui n'est plus là
       // la reconnexion au relais a la priorité sur ce bandeau
       if (netKind === 'online' && onlineLien && !onlineLien.ferme && !onlineLien.estOuvert()) return;
       var off = hostPeers.filter(function (p) { return !p.connected && !p.parti && !p.robot; });
@@ -3851,8 +3978,17 @@
     }
   }
 
-  function hostStartGame() {
-    hostPeers = connectedGuests();
+  var AU_DICO = /^(mots|motus|pendu)$/; // ces jeux valident au dictionnaire. On l'attend avant de compter les joueurs : un ami arrivé entre-temps resterait à la porte
+  function hostStartGame(pret, comptes) { // pret === true : le dictionnaire est venu, ou ne viendra pas ; comptes : les joueurs le sont déjà (hostRejoue)
+    if (pret !== true && !dict && AU_DICO.test(pendingGame)) {
+      dicoIci(true).then(function (la) { if (la) hostStartGame(true); });
+      return;
+    }
+    if (pendingGame === 'mots' && !dict) { // l'hôte arbitre les mots : jamais de partie sans son dictionnaire
+      toast('Impossible de charger le dictionnaire : vérifiez la connexion, puis réessayez.');
+      return;
+    }
+    if (!comptes) hostPeers = connectedGuests();
     if (hostPeers.length < minGuests()) return;
     var names = [hostName];
     hostPeers.forEach(function (peer, i) {
@@ -3860,14 +3996,6 @@
       names.push(peer.name);
     });
     if (pendingGame === 'mots') {
-      // l'hôte arbitre les mots : jamais de partie sans son dictionnaire
-      if (!dict) {
-        toast('Chargement du dictionnaire…');
-        loadDict().then(hostStartGame).catch(function () {
-          toast('Impossible de charger le dictionnaire : vérifiez la connexion, puis réessayez.');
-        });
-        return;
-      }
       currentGame = 'mots';
       state = S.newGame(names);
       pending = [];
@@ -3879,18 +4007,15 @@
       return;
     }
     // Mini-jeu en réseau : l'hôte crée l'état et fait autorité
-    var needDict = pendingGame === 'motus' || pendingGame === 'pendu'; // ces jeux valident au dictionnaire
-    (needDict ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
-      currentGame = pendingGame;
-      miniMod = window.GG.byId[currentGame];
-      miniBots = 0; // en réseau, tout le monde est humain
-      miniState = miniMod.create(names, { dict: dict, mode: 'reseau', premier: prochainPremier });
-      prochainPremier = 0;
-      miniMe = 0;
-      miniLastViewer = -1;
-      hostPeers.forEach(function (peer) { sendInitTo(peer); });
-      enterMini();
-    });
+    currentGame = pendingGame;
+    miniMod = window.GG.byId[currentGame];
+    miniBots = 0; // en réseau, tout le monde est humain
+    miniState = miniMod.create(names, { dict: dict, mode: 'reseau', premier: prochainPremier });
+    prochainPremier = 0;
+    miniMe = 0;
+    miniLastViewer = -1;
+    hostPeers.forEach(function (peer) { sendInitTo(peer); });
+    enterMini();
   }
 
   /* =================================================================
@@ -4182,8 +4307,8 @@
         setNetBanner(true, 'Reconnexion…');
         if (mode === 'guest') { guestOnlineConnect(onlineCode, guestNom, true); return; }
         // elle a continué sur un autre écran : on la reprend là où il en est
-        var sv = partieAilleurs() ? lisSauvegarde() : null;
-        if (sv && sv.type === 'reseau' && sv.code === onlineCode) reprendPartieEnLigne(sv);
+        var sv = partieAilleurs() ? parties().filter(function (x) { return x.type === 'reseau' && x.code === onlineCode; })[0] : null;
+        if (sv) reprendPartieEnLigne(sv);
         // l'autre écran l'a menée au bout, ou l'a quittée : la rouvrir d'ici ramènerait tout le monde en arrière
         else if (autrePage(onlineCode)) { quitToHome(); toast('Cette partie est finie.'); }
         else hostOnlineOuvre(onlineCode, onlineCle, true);
@@ -4237,6 +4362,7 @@
       try { miniMod.cashout(miniState, miniViewer()); } catch (e) {}
     }
     if (!ailleurs) effaceSauvegarde();
+    maPartie = '';
     updateWallet();
     stopScanner();
     autoOffer = null; // une vieille invitation ne doit jamais être rejouée
@@ -4589,9 +4715,12 @@
           $('online-waiting').textContent = '⏳ ' + txt;
         }
       },
-      onErreur: function (txt, definitif) {
+      onErreur: function (txt, definitif, pourquoi) {
         if (!definitif) { toast(txt); return; }
         if (gameStarted()) { setNetBanner(true, txt); return; }
+        // le relais ne connaît plus ce code : l'hôte est parti. La place ne passe plus devant les parties d'ici ; mais elle reste à nous, s'il rouvre la sienne
+        var sg = pourquoi === 'inconnu' && siegePour(code);
+        if (sg) ecris('gg-siege', { code: code, jeton: sg.jeton, nom: sg.nom, ts: sg.ts || Date.now(), parti: 1 });
         showError('online-error', txt);
         $('online-step-lobby').classList.add('hidden');
         $('online-step-code').classList.remove('hidden');
@@ -4792,11 +4921,10 @@
       });
       // table de poker fermée brutalement (appli tuée) : la cave est remboursée
       // — sauf si la partie est enregistrée : on la reprendra, jetons compris
+      try { oubliePerimees(); } catch (e) {}
       try {
         var orphan = JSON.parse(localStorage.getItem('gg-poker-open') || 'null');
-        var aReprendre = lisSauvegarde();
-        var memeTable = aReprendre && (aReprendre.type === 'mini' || aReprendre.type === 'reseau') &&
-          aReprendre.state && orphan && aReprendre.state.gameId === orphan.gameId;
+        var memeTable = orphan && rangees().some(function (x) { return x.state.gameId === orphan.gameId; });
         if (orphan && orphan.invested && !memeTable) {
           window.GG.wallet.add(orphan.invested);
           localStorage.removeItem('gg-poker-open');
@@ -5001,9 +5129,11 @@
       var btn = $('btn-solo-start');
       btn.disabled = true;
       $('solo-loading').classList.remove('hidden');
-      loadDict().then(function () {
+      dicoIci(true, true).then(function (la) {
         btn.disabled = false;
         $('solo-loading').classList.add('hidden');
+        if (!la) return;
+        if (!dict) { toast('Impossible de charger le dictionnaire. Une connexion Internet est nécessaire la toute première fois.'); return; }
         mode = 'solo';
         state = S.newGame([name, nomIA(aiLevel)], { refus: motsOptions().refus });
         pending = [];
@@ -5012,10 +5142,6 @@
         aiThinking = false;
         enterGame();
         debutPartie();
-      }).catch(function () {
-        btn.disabled = false;
-        $('solo-loading').classList.add('hidden');
-        toast('Impossible de charger le dictionnaire. Une connexion Internet est nécessaire la toute première fois.');
       });
     });
 
@@ -5027,10 +5153,10 @@
       }
       var btn = $('btn-local-start');
       btn.disabled = true;
-      loadDict().catch(function () {
-        toast('Dictionnaire indisponible : les mots ne seront pas vérifiés.');
-      }).then(function () {
+      dicoIci(true).then(function (la) {
         btn.disabled = false;
+        if (!la) return;
+        if (!dict) toast('Dictionnaire indisponible : les mots ne seront pas vérifiés.');
         mode = 'local';
         state = S.newGame(names, { refus: motsOptions().refus });
         pending = [];
@@ -5230,7 +5356,7 @@
       ouvreJeu(reprise);
       toast('Nouvelle version installée\u00a0: vous pouvez reprendre');
     } else if (!gameStarted() && $('screen-home').classList.contains('active') && window.GG.byId.quad && window.GG.byId.quad.sortieGardee &&
-        window.GG.byId.quad.sortieGardee() > (lisSauvegarde() || siegeRecent() || { ts: 0 }).ts) {
+        window.GG.byId.quad.sortieGardee() > Math.max(dateDe(lisSauvegarde()), dateDe(siegeRecent()))) {
       ouvreJeu('quad'); // la page s'est rechargée au milieu d'une sortie de Crampons : son salon y reprend sa place, sauf si l'on a joué à autre chose depuis
     }
 

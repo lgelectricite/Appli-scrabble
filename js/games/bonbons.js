@@ -2290,13 +2290,16 @@
   }
   /* La dernière pochette payée a-t-elle été perdue ? Oui quand la partie enregistrée par la coque
      attend encore sur sa fenêtre de début : l'appli a été tuée juste après « Jouer ! ». (posee : la
-     dernière posée ici, au cas où une mémoire pleine empêcherait la coque d'enregistrer la suite.) */
+     dernière posée ici, au cas où une mémoire pleine empêcherait la coque d'enregistrer la suite.)
+     gg-parties : celles que la coque a mises de côté, si un autre jeu a servi depuis. */
   var posee = '';
   function pochettePerdue(sac) {
     if (!sac.poch || sac.poch.id === posee) return false;
     try {
-      var sv = JSON.parse(localStorage.getItem('gg-partie') || 'null'), s = sv && sv.jeu === 'bonbons' ? sv.state : null;
-      return !!s && !!s.solo && !!s.intro && idPochette(s) === sac.poch.id;
+      return [JSON.parse(localStorage.getItem('gg-partie') || 'null')].concat(JSON.parse(localStorage.getItem('gg-parties') || '[]')).some(function (sv) {
+        var s = sv && sv.jeu === 'bonbons' ? sv.state : null;
+        return !!s && !!s.solo && !!s.intro && idPochette(s) === sac.poch.id;
+      });
     } catch (e) { return false; }
   }
   function saveProg(d) {
