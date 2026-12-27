@@ -229,6 +229,18 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     await p.context().close();
   }
 
+  if (partie('accueil')) {
+    console.log('--- Un défi du jour fini, l’appli fermée sur « Bravo » ---');
+    const p = await telephone(); await p4(p); await attendGarde(p, 'p4'); await p.reload(); await p.waitForSelector('#btn-reprise');
+    await p.click('.game-tile[data-g="motus"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start'); await p.waitForSelector('.mot-jour', { timeout: 30000 }); await pause(500);
+    check('au choix du mode : rien n’est encore à reprendre, et le Puissance 4 garde sa place', JSON.stringify(await garde(p)) === '{"la":"p4","cote":[]}', await garde(p));
+    await p.click('.mot-jour'); await p.waitForSelector('.mot-cur'); const pendant = await attendGarde(p, 'motus', ['p4']);
+    for (const l of await p.evaluate(() => GG.byId.motus._motDuJour(GG.byId.motus._jourCle()).split('').concat('OK'))) await p.click('.mot-key[data-k="' + l + '"]');
+    await p.waitForSelector('#mot-next', { timeout: 30000 });
+    const fini = await attendGarde(p, 'p4'); await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('le défi en cours est gardé ; fini, il laisse sa place : c’est le Puissance 4 que l’accueil propose, seul', pendant && fini && /Puissance 4/.test(await carte(p)) && !/attend/.test(await carte(p)), [pendant, fini, await garde(p), await carte(p)]);
+    await p.context().close();
+  }
   if (partie('place')) {
     console.log('--- Une partie d’ici, et une place chez quelqu’un d’autre ---');
     const p = await telephone(); await p4(p); await attendGarde(p, 'p4'); await p.reload(); await p.waitForSelector('#btn-reprise');

@@ -276,7 +276,17 @@ if (partie('motus')) {
     check('un mot fini, repris après un autre : compté une seule fois', motus._enregistre(mot('classique', '', 700)) === false && stats().classique.j === 2, stats().classique);
     global.localStorage.setItem('gg-motus-enreg', JSON.stringify('900:1'));     // écrit par une version d’avant : le dernier mot, seul
     check('… même si c’est la version d’avant qui l’avait compté', motus._enregistre(mot('classique', '', 900)) === false);
+    global.localStorage = fauxStockage(); const jour = motus._jourCle();       // l’horloge avancée de dix ans, un défi réussi, puis remise à l’heure
+    motus._enregistre(mot('jour', (+jour.slice(0, 4) + 10) + jour.slice(4), 1000));
+    check('horloge avancée puis remise à l’heure : le défi d’aujourd’hui compte quand même', motus._enregistre(mot('jour', jour, 1001)) === true && lu('gg-motus-jour').date === jour && motus._enregistre(mot('jour', jour, 1002)) === false, stats().jour);
     global.localStorage = vrai;
+  }
+  // ce qui mérite une carte « Reprendre » à l’accueil, et une des quatre places gardées
+  {
+    const g = motus.create(['Moi'], ctx), avant = motus.aReprendre(g);
+    motus.apply(g, 0, { t: 'level', m: 'jour' }, ctx);
+    const pendant = [g.phase, motus.aReprendre(g)]; motus.apply(g, 0, { t: 'guess', w: g.secret }, ctx);
+    check('défi du jour : à reprendre tant qu’il se joue, plus une fois trouvé ; ni au choix du mode', avant === false && pendant.join() === 'play,true' && g.phase === 'reveal' && motus.aReprendre(g) === false, [avant, pendant, g.phase]);
   }
   // gagnants() en série et à plusieurs
   {

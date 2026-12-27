@@ -386,13 +386,14 @@
     return dt.getUTCFullYear() + '-' + deux(dt.getUTCMonth() + 1) + '-' + deux(dt.getUTCDate());
   }
   /* enregistre la fin d’un mot joué seul : une seule fois par mot, même repris plus tard parmi les parties gardées ; un défi du jour, seulement s’il est plus
-     récent que le dernier compté (celui d’hier, terminé après celui d’aujourd’hui, casserait la série) */
+     récent que le dernier compté : celui d’hier, terminé après celui d’aujourd’hui, casserait la série. Celui d’aujourd’hui compte toujours, même si
+     l’horloge avancée puis remise à l’heure en a déjà compté un à venir */
   function enregistre(s) {
     var cle = String(ent(s.roundTs)) + ':' + ent(s.round), vus = [].concat(lire('gg-motus-enreg', []));
     if (vus.indexOf(cle) !== -1) return false;
     ecrire('gg-motus-enreg', vus.concat(cle).slice(-30));
     var st = lisStats();
-    if (s.mode === 'jour' && st.jour.dernier >= s.jour) return false;
+    if (s.mode === 'jour' && (st.jour.dernier === s.jour || st.jour.dernier > s.jour && s.jour !== jourCle())) return false;
     var gagne = s.foundBy === 0;
     var n = s.tries.length;
     if (s.mode === 'serie') {
@@ -517,6 +518,8 @@
 
     turnOf: function (state) { return state.phase === 'play' ? state.turn : -1; },
     over: function (state) { return !!state.finished; },
+    // la coque : rien à reprendre au choix du mode, ni sur un défi du jour déjà joué (l’accueil du jeu montre son résultat)
+    aReprendre: function (state) { return state.phase !== 'setup' && !(state.mode === 'jour' && state.phase === 'reveal'); },
     scoreOf: function (state, i) { return '✓ ' + state.players[i].wins; },
 
     gagnants: function (state) {

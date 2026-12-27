@@ -327,9 +327,11 @@ function mandataire(portEcoute, portRelais) {
     check('… et la partie continue', !(await banniere(H1)) && await aLu(H1, 'dans-le-premier', 8000), await banniere(H1));
 
     console.log('--- Fin de partie : revanche demandée par l’invitée, changement de jeu ---');
-    // P4 se joue en manches : on affiche l'écran de fin des deux côtés
-    await H.page.evaluate(() => GG.__finDePartie());
-    await M.page.evaluate(() => GG.__finDePartie());
+    // P4 se joue en manches : on affiche l'écran de fin des deux côtés. L'hôte vient de reprendre la partie : un état encore en route
+    // (il redemande qui est là au bout de 1,2 s) le refermerait chez l'invitée, dont la partie n'est pas vraiment finie. On attend le calme
+    await pause(2500);
+    const finie = async p => { for (let i = 0; i < 12; i++) { await p.evaluate(() => GG.__finDePartie()); await pause(1000); if (await p.locator('#overlay-end:not(.hidden)').count()) return; } };
+    await Promise.all([finie(H.page), finie(M.page)]);
     await M.page.waitForSelector('#overlay-end:not(.hidden)', { timeout: 10000 });
     check('l’invitée voit « Je veux la revanche »', /revanche/i.test(await M.page.textContent('#btn-end-new')) &&
       await M.page.locator('#btn-end-new:not(.hidden)').count() === 1);
