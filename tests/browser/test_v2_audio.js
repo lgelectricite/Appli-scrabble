@@ -271,6 +271,18 @@ function familles(src, nomVar) {
     await p.context().close();
   }
 
+  {
+    /* appli ouverte son coupé, son remis dans la pause d'un jeu 3D : c'est lui qui ouvre le contexte. De retour au menu, la musique attendait une demi-minute de silence, puis un toucher */
+    const p = await telephone();
+    await p.evaluate(() => GG.reglages.set('son', false)); await p.reload(); await p.waitForSelector('#catalog .game-tile'); await p.click('#btn-reglages'); await pause(300);
+    const avant = await p.evaluate(() => GG.sfx.etat());
+    await p.evaluate(() => { GG.musique.ambiance('silence'); GG.reglages.set('son', true); GG.sfx.partager(true, true); }); await p.waitForFunction(() => GG.sfx.etat() === 'running', null, { timeout: 8000 }).catch(() => {});
+    await p.mouse.click(5, 300); await pause(300); const pendant = await etat(p);
+    await p.evaluate(() => { GG.sfx.partager(false); GG.musique.ambiance('avion'); }); await p.mouse.click(5, 300); await pause(2500);
+    check('son remis pendant une partie 3D : de retour au menu, la musique vient au premier toucher', avant === 'absent' && !pendant.prete && (await etat(p)).lecture, [avant, pendant, await etat(p)]);
+    await p.context().close();
+  }
+
   console.log('--- Appareil sans audio : aucune erreur ---');
   {
     const p = await telephone({ sansAudio: true });

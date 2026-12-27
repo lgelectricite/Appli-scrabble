@@ -1151,7 +1151,7 @@
   // 0,1 s de silence : un lecteur <audio> ne joue plus tard sur iOS que s'il a
   // déjà joué pendant un geste de l'utilisateur
   var SILENCE = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAykAWlpaWlpaWlpaWlpaWlpaWnt7e3t7e3t7e3t7e3t7e3t7nJycnJycnJycnJycnJycnL29vb29vb29vb29vb29vb293t7e3t7e3t7e3t7e3t7e3t7/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQCowAAAAAAAAMpso+sIAAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=';
-  var mus = { pret: false, lecteurs: [], actif: 0, maitre: null, ambiance: 'accueil', piste: '', demande: '',
+  var mus = { pret: false, vain: false, lecteurs: [], actif: 0, maitre: null, ambiance: 'accueil', piste: '', demande: '',
     urls: {}, ordre: [], suivantes: {}, enPause: false };
 
   function musiqueVoulue() { return !partage && mus.ambiance !== 'silence' && !!reglages.get('son') && !!reglages.get('musique'); }
@@ -1185,7 +1185,7 @@
       }
       mus.pret = true;
     } catch (e) {
-      mus.pret = false;
+      mus.pret = false; mus.vain = true; // ce navigateur n'en veut pas : on ne recommence pas à chaque geste
       mus.lecteurs = [];
     }
   }
@@ -1581,7 +1581,8 @@
 
   /* ---- branchements automatiques (navigateur seulement) ---- */
   function surGeste() {
-    if (AC && AC.state === 'running') return;
+    // son remis dans la pause d'un jeu 3D : c'est lui qui a ouvert le contexte, sans les lecteurs ; ils viennent au premier geste une fois la partie fermée
+    if (AC && AC.state === 'running' && (mus.pret || mus.vain || partage)) return;
     // sur mobile, seul un geste « activant » (touchend, pointerup, keydown…) autorise l'audio
     try {
       var ua = navigator.userActivation;
