@@ -89,7 +89,8 @@
   }
   function ranger(url, blob) {
     return ouvreCache().then(function (c) {
-      return c ? c.put(url, new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } })) : null;
+      if (!c) throw new Error('réserve refusée');
+      return c.put(url, new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } }));
     }).catch(function () { M.plein = true; });                     // plus de place : on joue quand même, sans garder
   }
   function manque(idx, l, deja) { return l.filter(function (c) { return !deja[adresse(idx, c)]; }); }

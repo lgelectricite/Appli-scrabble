@@ -1485,9 +1485,9 @@
   var peseeBase = null;
   function peseBase() { // le décor commun, les scripts, l’affichage 3D ; deux questions en même temps n’en font qu’une
     if (!peseeBase) {
-      var p = peseeBase = Promise.all([GG.sim.charge.poids('quad'), GG.sim.charge.pret('quad')]).then(function (x) {
-        var n = x[0].manquants, avant = n > 0 && x[1];         // une version neuve est en ligne, celle d’avant est entière
-        return { octets: x[0].octets, manquants: avant && horsLigne() ? 0 : n, avant: avant, vide: x[0].vide && !x[1] };
+      var p = peseeBase = GG.sim.charge.poids('quad').then(function (x) {
+        var n = x.manquants, avant = n > 0 && !!x.avant;       // une version neuve est en ligne, celle d’avant est entière
+        return { octets: x.octets, manquants: avant && horsLigne() ? 0 : n, avant: avant, vide: x.vide && !x.avant };
       }), fini = function () { if (peseeBase === p) peseeBase = null; };
       p.then(fini, fini);
     }
@@ -1608,7 +1608,7 @@
 
   /* Un téléchargement arrêté peut mettre un moment à répondre (un script ne se coupe pas en route). On n’attend pas : l’écran répond tout de suite,
      et chaque téléchargement a son numéro, pour que la réponse tardive de l’ancien ne touche pas au nouveau. */
-  function abandonne() { if (D.stop) D.stop.abort(); D.stop = null; D.occupe = false; D.fois++; veille(false); }
+  function abandonne() { if (D.stop) D.stop.abort(); D.stop = null; D.occupe = false; D.fois++; }
   function repese(c) { // après un arrêt ou une panne : ce qui est déjà arrivé n’est plus à prendre
     peser(c.carte, c.vehicules).then(null, function () {}).then(function (w) {
       if (V.vue !== 'prep' || D.occupe || D.pret || V.cible !== c) return;
@@ -1617,14 +1617,7 @@
       montre(true);
     });
   }
-  var eveil = null;
-  function veille(oui) { // l’écran ne s’éteint pas pendant un téléchargement que l’on regarde
-    try {
-      if (eveil && eveil.released) eveil = null;                  // l’appli quittée un instant : le téléphone a repris la main
-      if (oui && !eveil && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (D.occupe && !eveil) eveil = w; else w.release(); }, function () {});
-      else if (!oui && eveil) { eveil.release(); eveil = null; }
-    } catch (e) {}
-  }
+  function veille(oui) { GG.sim.charge.eclaire('salon', oui); }       // l’écran allumé : le salon le demande ; les téléchargements, js/sim/charge.js s’en charge
   function apporte(c, w, s, avance) { // le terrain d’abord : c’est lui que l’on voit se dessiner ; puis l’horizon et le moteur du jeu, communs à tous les terrains
     return GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, suite: false, progres: function (fait, tout, txt) { avance(fait, tout ? txt : ''); } }).then(function () {
       return GG.sim.charge.jeu('quad', { signal: s, progres: function (part, txt, o) { avance(w.terrain + (o ? Math.min(w.base, o.octets) : part > 0.8 ? w.base : 0), o || part <= 0.8 ? 'L’horizon, la mer et le ciel…' : 'On vérifie les outils…'); } });
@@ -1640,21 +1633,21 @@
     D.stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     V.erreur = '';
     montre(true);
-    arreteTout(); veille(true);
+    arreteTout();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
     var s = D.stop && D.stop.signal;
     function avance(recu, txt) { if (n !== D.fois) return; var r = Math.min(D.total, D.deja + recu); if (r > D.recu) D.vu = Date.now(); D.recu = r; D.part = D.total ? D.recu / D.total : 1; if (txt) D.txt = txt; majPrep(); }
     apporte(c, w, s, avance).then(function () {
       pesons();
       if (n !== D.fois) return;
-      D.occupe = false; D.pret = true; D.part = 1; veille(false);
+      D.occupe = false; D.pret = true; D.part = 1;
       if (V.vue !== 'prep') return;
       if (ici()) { son('notify'); vibre('success'); }
       montre(true);
     }, function (e) {
       pesons();
       if (n === D.fois) { // une vraie panne, pas un arrêt voulu
-        D.occupe = false; veille(false);
+        D.occupe = false;
         D.aReprendre = !!e && (e.code === 'reseau' || e.code === 'hors-ligne');                               // le réseau revenu, il repart tout seul
         V.erreur = messageDe(e);
         if (V.vue === 'prep' && ici()) son('error');
@@ -2123,7 +2116,6 @@
       GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil' && V.onglet === 'missions') return false; if (V.vue === 'accueil' && !V.sur) change('missions'); else revient(); return true; });
       var relit = function () { if (!document.hidden) V.prog = lisProgres(); };                        // des étoiles gagnées dans une autre fenêtre : ce menu-ci ne les efface pas avec sa vieille copie
       root.addEventListener('storage', relit); document.addEventListener('visibilitychange', relit);
-      document.addEventListener('visibilitychange', function () { if (!document.hidden && D.occupe) veille(true); });
       root.addEventListener('online', function () { if (D.aReprendre && V.vue === 'prep' && visible() && !pris()) { telecharger(); return; } if (visible() && !D.occupe) pesons(); });
       root.addEventListener('offline', function () { if (visible()) majPoids(); });
       ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, rendPlein); });

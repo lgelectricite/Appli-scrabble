@@ -1,0 +1,188 @@
+/*
+ * Les parties gardées : quoi que l'on touche à l'accueil, une partie commencée ne se perd pas. Mon profil, une invitation à laquelle on renonce,
+ * un simulateur, un autre jeu : elle attend, et revient quand on a fini. Quitter un écran n'efface que la partie que l'on y jouait.
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_parties.js
+ */
+const { chromium } = require('playwright');
+const URL_APP = (process.env.GG_URL || 'http://localhost:8642/index.html');
+let failures = 0;
+function check(n, c, e) {
+  if (c) console.log('  OK  ' + n);
+  else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e) : '')); }
+}
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
+  async function telephone(w, h) {
+    const ctx = await browser.newContext({ viewport: { width: w || 412, height: h || 780 }, serviceWorkers: 'block' });
+    await ctx.addInitScript(() => {
+      try {
+        localStorage.setItem('gg-bienvenue-vu', 'true');
+        if (!localStorage.getItem('gg-jetons')) localStorage.setItem('gg-jetons', JSON.stringify({ n: 10000, ts: Date.now(), vu: Date.now(), demi: 0 }));
+      } catch (e) {}
+    });
+    return page(ctx);
+  }
+  async function page(ctx, suite) {
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(20000);
+    p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
+    await p.goto(URL_APP + (suite || ''));
+    await p.waitForSelector('#catalog .game-tile', { state: 'attached' });
+    return p;
+  }
+  /* la partie est enregistrée un quart de seconde après chaque coup : on attend que ce soit écrit, au lieu de compter les secondes */
+  const garde = p => p.evaluate(() => { const l = k => JSON.parse(localStorage.getItem(k) || 'null'), n = x => x && (x.type === 'mots' ? 'mots' : x.jeu); return { la: n(l('gg-partie')), cote: (l('gg-parties') || []).map(n) }; });
+  const attendGarde = async (p, la, cote) => {
+    const veut = JSON.stringify({ la, cote: cote || [] });
+    let vu; for (let i = 0; i < 60 && (vu = JSON.stringify(await garde(p))) !== veut; i++) await pause(100);
+    return vu === veut;
+  };
+  const quitter = async p => { await p.click('#btn-mini-menu'); await p.click('#btn-menu-quit'); await p.click('#btn-confirm-yes'); await p.waitForSelector('#screen-home.active'); };
+  const carte = async p => (await p.locator('#btn-reprise').count()) ? (await p.innerText('#btn-reprise')).replace(/\s+/g, ' ') : '';
+  const jetons4 = p => p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('gg-partie')).state.grid));
+  const solde = p => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('gg-jetons')); return d.n + (d.demi ? 0.5 : 0); });
+  /* seul contre l'ordinateur ; l'ordinateur a répondu, c'est de nouveau à moi */
+  const aMoi = p => p.waitForFunction(() => /À vous/.test(document.getElementById('mini-turn').textContent));
+  async function p4(p, col) {
+    await p.click('.game-tile[data-g="p4"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start');
+    await p.waitForSelector('.p4-cell'); await aMoi(p); await pause(500);
+    await p.locator('.p4-cell[data-col="' + (col === undefined ? 3 : col) + '"]').first().click();
+    await p.waitForFunction(() => document.querySelectorAll('.p4-disc:not(.mini)').length >= 2); await aMoi(p);
+  }
+  async function morpion(p) {
+    await p.click('.game-tile[data-g="morpion"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start');
+    await p.waitForSelector('#screen-mini.active');
+  }
+
+  console.log('--- Une partie attend : on touche à tout, sauf à elle ---');
+  {
+    const p = await telephone();
+    await p4(p); check('Puissance 4 commencé : la partie est gardée', await attendGarde(p, 'p4'), await garde(p));
+    await p.reload(); await p.waitForSelector('#btn-reprise');
+    const grille = await jetons4(p);                                                         // en partant, la page a enregistré le dernier coup
+    check('au retour dans l’appli, l’accueil propose de la reprendre', /Reprendre : Puissance 4/.test(await carte(p)) && !/autre/.test(await carte(p)), await carte(p));
+
+    await p.click('#btn-profil'); await p.waitForSelector('#screen-profil.active'); await p.click('#screen-profil [data-back]'); await p.waitForSelector('#screen-home.active');
+    check('« Mon profil », puis « Retour » : elle attend toujours', /Puissance 4/.test(await carte(p)) && (await jetons4(p)) === grille, await garde(p));
+
+    await p.goto(URL_APP + '?jeu=morpion&de=Mamie#c=ABCDEF'); await p.waitForSelector('#screen-online.active'); await p.click('#screen-online [data-back]'); await p.waitForSelector('#screen-home.active');
+    check('une invitation à laquelle on renonce : elle attend toujours', /Puissance 4/.test(await carte(p)) && (await jetons4(p)) === grille, await garde(p));
+
+    for (const [jeu, menu] of [['voiture', '[data-a="onglet"]'], ['avion', '[data-a="onglet"]'], ['quad', '.qd']]) {
+      await p.click('.game-tile[data-g="' + jeu + '"]'); await p.locator(menu + ':visible').first().waitFor(); await pause(400);
+      await p.click('#btn-mini-menu'); await p.click('#btn-menu-quit'); await p.waitForSelector('#screen-home.active');
+      check('le menu d’un simulateur ouvert, puis quitté (' + jeu + ') : elle attend toujours', /Puissance 4/.test(await carte(p)) && (await jetons4(p)) === grille, await garde(p));
+    }
+    await p.click('.game-tile[data-g="morpion"]'); await p.waitForSelector('#screen-mini-setup.active'); await p.click('#screen-mini-setup [data-back]'); await p.waitForSelector('#screen-home.active');
+    check('un autre jeu ouvert, puis « Retour » sans jouer : elle attend toujours', /Puissance 4/.test(await carte(p)) && (await jetons4(p)) === grille, await garde(p));
+
+    console.log('--- Un autre jeu commencé entre-temps ---');
+    await morpion(p);
+    check('un morpion commencé : le Puissance 4 est mis de côté, pas effacé', await attendGarde(p, 'morpion', ['p4']), await garde(p));
+    await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('l’accueil propose la dernière jouée, et dit qu’une autre attend', /Reprendre : Morpion/.test(await carte(p)) && /Une autre partie attend/.test(await carte(p)), await carte(p));
+    check('… sur une ligne de plus, sans rien pousser hors de la carte', await p.evaluate(() => { const c = document.getElementById('btn-reprise').getBoundingClientRect(), n = document.querySelector('#btn-reprise .rp-n').getBoundingClientRect(), g = document.querySelector('#btn-reprise .rp-go').getBoundingClientRect(); return n.right <= g.left && n.bottom <= c.bottom && document.documentElement.scrollWidth <= innerWidth; }));
+    await p.click('#btn-reprise'); await p.waitForSelector('#screen-mini.active'); await quitter(p);
+    check('le morpion quitté : lui seul s’en va, et le Puissance 4 est de nouveau proposé', /Reprendre : Puissance 4/.test(await carte(p)) && !/autre/.test(await carte(p)) && JSON.stringify(await garde(p)) === '{"la":"p4","cote":[]}', [await carte(p), await garde(p)]);
+    await p.click('#btn-reprise'); await p.waitForSelector('.p4-cell'); await aMoi(p); await pause(400);
+    check('… et il reprend avec la même grille', (await jetons4(p)) === grille, [await jetons4(p), grille]);
+    await p.locator('.p4-cell[data-col="0"]').first().click(); await p.waitForFunction(n => document.querySelectorAll('.p4-disc:not(.mini)').length > n, 3); await pause(500);
+    check('… un coup de plus : toujours une seule partie gardée, la même', JSON.stringify(await garde(p)) === '{"la":"p4","cote":[]}' && (await jetons4(p)) !== grille, await garde(p));
+
+    console.log('--- « Oublier » ne vise que celle que l’on voit ---');
+    await p.reload(); await p.waitForSelector('#btn-reprise'); await morpion(p); await attendGarde(p, 'morpion', ['p4']); await p.reload(); await p.waitForSelector('#btn-reprise-x');
+    await p.click('#btn-reprise-x'); await p.click('#btn-confirm-yes'); await pause(300);
+    check('le morpion oublié : le Puissance 4 est proposé à sa place', /Puissance 4/.test(await carte(p)) && JSON.stringify(await garde(p)) === '{"la":"p4","cote":[]}', [await carte(p), await garde(p)]);
+    await p.click('#btn-reprise-x'); await p.click('#btn-confirm-yes'); await pause(300);
+    check('… et lui oublié aussi : plus rien', !(await carte(p)) && JSON.stringify(await garde(p)) === '{"la":null,"cote":[]}', await garde(p));
+    await p.context().close();
+  }
+
+  console.log('--- Deux pages de l’appli, un jeu dans chacune ---');
+  {
+    const p = await telephone(); await p4(p); await attendGarde(p, 'p4');
+    const q = await page(p.context()); await morpion(q); await attendGarde(q, 'morpion', ['p4']);
+    await p.bringToFront(); await p.locator('.p4-cell[data-col="1"]').first().click();
+    check('la première joue encore : aucune des deux parties ne prend la place de l’autre', await attendGarde(p, 'p4', ['morpion']), await garde(p));
+    await quitter(p);
+    check('elle quitte la sienne : celle de la seconde reste', JSON.stringify(await garde(p)) === '{"la":"morpion","cote":[]}', await garde(p));
+    await p.context().close();
+  }
+
+  console.log('--- Trois parties de côté au plus, et celles d’avant les marques ---');
+  {
+    const p = await telephone();
+    await p.evaluate(() => {
+      const une = (jeu, noms, min) => ({ v: 2, type: 'mini', jeu, bots: 0, state: GG.byId[jeu].create(noms), me: 0, ts: Date.now() - min * 60000 });
+      localStorage.setItem('gg-partie', JSON.stringify(une('yams', ['Léa', 'Marc'], 10)));
+      localStorage.setItem('gg-parties', JSON.stringify([une('cochon', ['Léa', 'Marc'], 20), une('bataille', ['Léa', 'Marc'], 30), une('memory', ['Léa', 'Marc'], 40)]));
+    });
+    await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('quatre parties gardées : la dernière jouée, et trois autres', /Yams/i.test(await carte(p)) && /3 autres parties attendent/.test(await carte(p)), await carte(p));
+    await p4(p); check('une cinquième : la plus ancienne laisse sa place', await attendGarde(p, 'p4', ['yams', 'cochon', 'bataille']), await garde(p));
+    await p.reload(); await p.waitForSelector('#btn-reprise');                              // à l'accueil : la page n'enregistre plus rien en partant
+    await p.evaluate(() => { const l = JSON.parse(localStorage.getItem('gg-parties')); l[0].ts -= 15 * 86400000; localStorage.setItem('gg-parties', JSON.stringify(l)); localStorage.removeItem('gg-partie'); });
+    await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('une partie de plus de deux semaines n’est plus proposée', /Cochon/i.test(await carte(p)) && /Une autre partie attend/.test(await carte(p)), await carte(p));
+    await p.click('#btn-reprise'); await p.waitForSelector('#screen-mini.active'); await pause(600);
+    check('une partie enregistrée avant les marques se reprend sans se dédoubler', (await garde(p)).cote.filter(x => x === 'cochon').length + ((await garde(p)).la === 'cochon' ? 1 : 0) === 1, await garde(p));
+    await p.context().close();
+  }
+
+  console.log('--- Une table de poker : les jetons sont comptés une fois ---');
+  {
+    const p = await telephone(412, 780);
+    await p.click('.game-tile[data-g="poker"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start'); await p.waitForSelector('.pk-modes'); await p.locator('.pk-modes .btn').first().click();
+    await p.waitForSelector('.pk-actions', { timeout: 30000 }); await attendGarde(p, 'poker'); await pause(400);
+    const pile = await p.evaluate(() => JSON.parse(localStorage.getItem('gg-partie')).state.players[0].chips), reste = await solde(p);
+    check('assis à la table : la cave est sortie de la cagnotte', reste === 9900, reste);
+    await p.reload(); await p.waitForSelector('#btn-reprise'); await p4(p); check('un Puissance 4 commencé : la table est mise de côté', await attendGarde(p, 'p4', ['poker']), await garde(p));
+    await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('l’appli rouverte : la table attend, sa pile n’est pas rendue en plus', (await solde(p)) === reste, [await solde(p), reste]);
+    await p.click('#btn-reprise'); await p.waitForSelector('.p4-cell'); await quitter(p); check('la table revient à l’accueil', /Poker/.test(await carte(p)), await carte(p));
+    await p.click('#btn-reprise'); await p.waitForSelector('.pk-oval'); await p.waitForSelector('.pk-actions', { timeout: 30000 });
+    check('… reprise : la même pile, et toujours rien de débité ni rendu', (await solde(p)) === reste && (await p.evaluate(() => JSON.parse(localStorage.getItem('gg-partie')).state.players[0].chips)) === pile, [await solde(p), reste, pile]);
+    const depart = await p.evaluate(() => parseInt(document.querySelector('.pk-seat.sb .pk-pstack').textContent, 10)); await quitter(p);
+    check('… quittée : la pile retourne dans la cagnotte, une fois', (await solde(p)) === reste + depart && !(await carte(p)), [await solde(p), reste + depart, await garde(p)]);
+    await p.reload(); await p.waitForSelector('#catalog .game-tile'); await pause(300); check('… et pas une seconde fois au lancement suivant', (await solde(p)) === reste + depart, await solde(p));
+
+    /* une table mise de côté, puis chassée par une autre table du même jeu : sa pile revient, une fois */
+    await p.click('.game-tile[data-g="poker"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start'); await p.waitForSelector('.pk-modes'); await p.locator('.pk-modes .btn').first().click(); await p.waitForSelector('.pk-actions', { timeout: 30000 }); await pause(500);
+    const avant = await solde(p), pile1 = await p.evaluate(() => JSON.parse(localStorage.getItem('gg-poker-open')).invested); await p.reload(); await p.waitForSelector('#btn-reprise');
+    await p.click('.game-tile[data-g="poker"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start'); await p.waitForSelector('.pk-modes'); await p.locator('.pk-modes .btn').first().click(); await p.waitForSelector('.pk-actions', { timeout: 30000 }); await pause(500);
+    check('une autre table de poker : la pile de la première est rendue, la nouvelle cave débitée, et la première ne revient pas', (await solde(p)) === avant + pile1 - 100 && await attendGarde(p, 'poker'), [await solde(p), avant, pile1, await garde(p)]);
+    await p.context().close();
+  }
+
+  console.log('--- Un niveau de Bonbons en plan, derrière une autre partie ---');
+  {
+    const p = await telephone(412, 780);
+    await p.click('.game-tile[data-g="bonbons"]'); await p.waitForSelector('.bb-map'); await p.click('.bb-node.cur'); await p.waitForSelector('.bb-intro'); await p.click('.bb-intro [data-a="go"]'); await p.waitForSelector('.bb-intro', { state: 'detached' });
+    check('un niveau commencé est gardé', await attendGarde(p, 'bonbons'), await garde(p));
+    await p.reload(); await p.waitForSelector('#btn-reprise'); await p4(p); check('un Puissance 4 par-dessus : le niveau est mis de côté', await attendGarde(p, 'p4', ['bonbons']), await garde(p));
+    await p.reload(); await p.waitForSelector('#btn-reprise'); await p.click('.game-tile[data-g="bonbons"]'); await p.waitForSelector('#screen-mini.active'); await pause(700);
+    check('sa tuile y ramène tout droit, sans passer par la carte des mondes', await p.locator('.bb-map').count() === 0 && await attendGarde(p, 'bonbons', ['p4']), await garde(p));
+    await quitter(p); check('quitté : le Puissance 4 revient', /Puissance 4/.test(await carte(p)), await carte(p));
+    await p.context().close();
+  }
+
+  console.log('--- Une partie d’ici, et une place chez quelqu’un d’autre ---');
+  {
+    const p = await telephone(); await p4(p); await attendGarde(p, 'p4'); await p.reload(); await p.waitForSelector('#btn-reprise');
+    const place = min => p.evaluate(min => localStorage.setItem('gg-siege', JSON.stringify({ code: 'PLUME7', jeton: 'x', nom: 'Lou', ts: Date.now() - min * 60000 })), min);
+    await place(0); await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('la place est la plus récente : c’est elle, et l’autre attend', /Revenir dans la partie/.test(await carte(p)) && /PLUME7/.test(await carte(p)) && /Une autre partie attend/.test(await carte(p)), await carte(p));
+    await p.click('#btn-reprise-x'); await pause(200); check('… oubliée : la partie d’ici', /Puissance 4/.test(await carte(p)) && !/autre/.test(await carte(p)), await carte(p));
+    await place(30); await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('la partie d’ici est la plus récente : c’est elle, et la place attend', /Puissance 4/.test(await carte(p)) && /Une autre partie attend/.test(await carte(p)), await carte(p));
+    await place(-600); await p.reload(); await p.waitForSelector('#btn-reprise');
+    check('une place datée de demain (horloge remise à l’heure) ne passe pas devant', /Puissance 4/.test(await carte(p)), await carte(p));
+    await p.context().close();
+  }
+
+  await browser.close();
+  console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nLes parties gardées : tout est bon.');
+  process.exit(failures ? 1 : 0);
+})().catch(e => { console.error('FATAL', e); process.exit(1); });

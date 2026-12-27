@@ -214,6 +214,41 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   x = await C.jeu({ mission: CLES }); verifie(x && x.corniche.route, 'téléphone plein : on joue quand même');
   e = await erreurDe(C.toutGarder({ force: true })); verifie(e && e.code === 'place', 'mais on le dit quand on veut tout garder', e && e.message);
 
+  var vraies = globalThis.caches; neuf(); pose('caches', { open: function () { return Promise.reject(new Error('The operation is insecure.')); }, delete: vraies.delete });
+  x = await C.jeu({ mission: CLES }).catch(function (z) { return z; }); e = await erreurDe(C.toutGarder({ force: true }));
+  verifie(x && x.corniche && charge.plein() && C.plein() && e && e.code === 'place', 'un navigateur qui refuse d’ouvrir sa réserve : on roule, le menu sait que rien n’est gardé, et « tout garder » le dit', e && e.message);
+  pose('caches', vraies);
+
+  /* le premier téléchargement de l’avion s’est arrêté en route (réseau coupé, « Annuler ») : une photo d’aérodrome est là, les autres non. La voiture, qui ne les montre pas, refusait de partir sans réseau */
+  neuf(); await C.jeu({ mission: CLES }); x = charge._liste(monde, false).filter(function (f) { return /^aero\//.test(f.chemin); });
+  magasin['gggames-3d-1'].set(x[0].url, new Blob([new Uint8Array(x[0].octets)])); n = x.length - 1;
+  relance(); net.enLigne = false; vus = await C.pret({ mission: CLES }); x = await C.jeu({ mission: CLES }).catch(function (z) { return z; });
+  verifie(n > 0 && vus && x && x.corniche, 'l’avion arrêté en plein téléchargement : la voiture part quand même sans réseau', n + ' photos d’aérodrome manquent ; ' + (x && x.message || 'la route s’ouvre'));
+  relance(); pose('fetch', function () { return new Promise(function () {}); }); x = await C.jeu({ mission: CLES }).catch(function (z) { return z; }); pose('fetch', vraiReseau);
+  verifie(x && x.corniche, '… sur un Wi-Fi muet aussi', x && x.message || 'la route s’ouvre');
+  relance(); await C.jeu({ mission: CLES }); verifie(net.demandes.filter(function (q) { return /cote-azur\/aero\//.test(q.nom); }).length === n, '… et avec du réseau, elle prend celles qui manquent : la prochaine mise à jour ne les retirera pas à l’avion', n);
+
+  /* une photo du décor qui se lit mal : le réseau en rend une neuve, sans faire attendre personne. Elle ne prend la place de l’ancienne que si c’est bien elle, et une réserve pleine n’est pas le signe qu’il manque quelque chose */
+  neuf(); d = await charge.jeu('voiture'); t = magasin['gggames-3d-1']; u = Array.from(t.keys()).filter(function (k) { return /cote-azur\/loin\.webp/.test(k); })[0]; n = t.get(u).size;
+  pose('createImageBitmap', function () { return Promise.reject(new Error('illisible')); }); pose('Image', function () { var i = this; setTimeout(function () { i.onerror(); }, 0); });
+  var redemande = async function () { charge.oublier(); net.demandes = []; await erreurDe(d.image('loin.webp')); await jusqua(function () { return net.demandes.length; }); await pause(60); return net.demandes.length; }, tete = async function () { return Buffer.from(await t.get(u).arrayBuffer()).toString('latin1', 0, 4); };
+  net.change['data/cote-azur/loin.webp'] = Buffer.from('<html>la page de connexion de l’hôtel</html>'); x = await redemande(); verifie(x >= 1 && t.get(u).size === n && await tete() === 'RIFF', 'une photo du décor illisible : une page à sa place ne la remplace pas', x + ' demande(s), ' + n + ' octets');
+  net.change = {}; t.set(u, new Blob([new Uint8Array(n)])); plein = true; await redemande(); verifie(await tete() !== 'RIFF' && !charge.plein(), '… la réserve pleine : l’ancienne reste, et le téléphone n’est pas dit plein');
+  plein = false; await redemande(); verifie(await tete() === 'RIFF' && t.get(u).size === n, '… et la vraie prend sa place');
+  pose('createImageBitmap', lit);
+
+  console.log('--- L’écran reste allumé tant que l’on attend un téléchargement ---');
+  neuf(); var ecran = GG.sim.ecran, veille = []; GG.sim.ecran = { tenir: function (nom, oui) { veille.push(nom + (oui ? ' oui' : ' non')); } };
+  await C.jeu({ mission: CLES }); await pause(20); verifie(veille[0] === 'decor oui' && veille[veille.length - 1] === 'decor non' && veille.filter(function (x) { return / oui/.test(x); }).length <= 2, 'de « Partir » à la route, puis plus', veille.join(', '));
+  veille = []; net.enLigne = false; C.oublier(); await erreurDe(C.jeu({ mission: TOUR })); await pause(20); verifie(!veille.length || veille[veille.length - 1] === 'decor non', 'un départ raté rend l’écran aussi', veille.join(', '));
+  net.enLigne = true; veille = []; var lache, attente = charge.tenir(new Promise(function (oui) { lache = oui; })), aussi = charge.tenir(Promise.reject(new Error('coupé'))); await erreurDe(aussi); await pause(20); x = veille.join(); lache(); await attente; await pause(20);
+  verifie(x === 'decor oui' && veille.join() === 'decor oui,decor non', 'deux téléchargements à la fois : l’écran attend le dernier', veille.join(', '));
+  veille = []; await charge.tenir(Promise.resolve(), true); await pause(20); verifie(!veille.length, 'un téléchargement que personne n’attend laisse le téléphone s’éteindre', veille.join(', '));
+  /* un chargeur tout neuf : celui-ci a déjà demandé tous ses scripts */
+  delete GG.sim.ecran; var clefC = require.resolve('../js/sim/charge.js'); delete require.cache[clefC]; var neufC = require(clefC); GG.sim.charge = charge; scripts.length = 0;
+  GG.versionNeuve = true; await neufC.tenir(pause(5)); await pause(30); x = scripts.join(); delete GG.versionNeuve; await neufC.tenir(pause(5)); await pause(30);
+  verifie(!x && scripts.join() === 'js/sim/ecran.js', 'la pièce qui tient l’écran vient d’elle-même, mais jamais d’une version plus neuve que celle-ci', scripts.join()); if (ecran) GG.sim.ecran = ecran;
+
   console.log('--- Toute la côte ---');
   neuf(); await C.jeu({ mission: CLES }); n = 0; x = await C.toutGarder({ force: true, progres: function (part) { if (part >= n) n = part; else n = 9; } });
   verifie(x.faits === NS && x.total === NS && Math.abs(n - 1) < 1e-6, 'toutGarder : ' + NS + ' secteurs sur ' + NS, mo(total(noms())));

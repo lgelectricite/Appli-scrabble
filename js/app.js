@@ -2071,6 +2071,11 @@
      appel entrant, appli fermée par Android… on reprend là où on était. */
   var SAUVE_CLE = 'gg-partie';
   var sauveMinuteur = null;
+  /* « Reprendre » n'en montre qu'une, la dernière jouée, mais on n'en perd pas d'autre. Une partie se reconnaît à sa marque (« p »), que lui donne
+     la page qui la joue : quitter un écran n'efface que la partie que l'on y jouait, jamais celle qui attend. Et celle dont une nouvelle prend la
+     place est mise de côté ; elle revient quand la nouvelle est finie, quittée ou oubliée. */
+  var COTE_CLE = 'gg-parties', COTE_MAX = 3;
+  var maPartie = '', nPartie = 0;
   function sauvePartie() {
     clearTimeout(sauveMinuteur);
     sauveMinuteur = setTimeout(function () { sauveMinuteur = null; sauveMaintenant(); }, 250);
@@ -2096,7 +2101,7 @@
   function sauveMaintenant() {
     var sv = null;
     if (partieAilleurs()) return;
-    if (rienAReprendre()) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
+    if (rienAReprendre()) { retirePartie(maPartie); return; }
     if (miniState && miniMod && mode === 'local' && !miniMod.over(miniState)) {
       sv = { v: 2, type: 'mini', jeu: currentGame, bots: miniBots, state: miniState, me: miniMe, ts: Date.now() };
     } else if (state && (mode === 'solo' || mode === 'local') && currentGame === 'mots' && !state.over) {
@@ -2113,7 +2118,11 @@
         }),
         state: currentGame === 'mots' ? state : miniState, ts: Date.now() };
     }
-    if (sv) ecris(SAUVE_CLE, sv);
+    if (!sv) return;
+    if (!maPartie) maPartie = PAGE + '-' + (++nPartie);
+    sv.p = maPartie;
+    metsDeCote();
+    ecris(SAUVE_CLE, sv);
   }
   /* On quitte l'appli (écran éteint, autre appli, onglet fermé) : on
      enregistre tout de suite, sans attendre le délai habituel. */
@@ -2128,8 +2137,8 @@
     if (document.visibilityState === 'hidden') sauveEnSortant();
   });
 
-  function lisSauvegarde() {
-    var sv = lis(SAUVE_CLE, null);
+  /* une partie gardée que l'on sait encore reprendre, ou rien */
+  function bonneSauvegarde(sv) {
     if (!sv || sv.v !== 2 || !sv.state) return null;
     if (Date.now() - sv.ts > 14 * 86400000) return null; // au-delà de 2 semaines, on oublie
     if (sv.type === 'mini' && !window.GG.byId[sv.jeu]) return null;
@@ -2138,23 +2147,57 @@
       if (Date.now() - sv.ts > 2 * 3600000 || !sv.code || !sv.cle) return null;
       if (sv.jeu !== 'mots' && !window.GG.byId[sv.jeu]) return null;
     }
+    if (!sv.p) sv.p = 'a' + sv.ts; // enregistrée par une version d'avant les marques
     return sv;
+  }
+  /* toutes les parties gardées, de la dernière jouée à la plus ancienne */
+  function parties() {
+    var l = lis(COTE_CLE, []), vues = {};
+    return [lis(SAUVE_CLE, null)].concat(Array.isArray(l) ? l : []).filter(function (x) {
+      return bonneSauvegarde(x) && !vues[x.p] && (vues[x.p] = true);
+    });
+  }
+  function lisSauvegarde() { return parties()[0] || null; }
+  function rangeDeCote(l) {
+    if (l.length) ecris(COTE_CLE, l.slice(0, COTE_MAX));
+    else { try { localStorage.removeItem(COTE_CLE); } catch (e) {} }
+  }
+  /* La place est à la partie que l'on joue ; celle qui l'occupait se met de côté. Sauf une autre table du même jeu à jetons : la cagnotte n'en suit
+     qu'une à la fois (cashout). Et un autre niveau du même jeu en solitaire : sa tuile l'aurait repris (niveauEnPlan). */
+  function metsDeCote() {
+    var la = bonneSauvegarde(lis(SAUVE_CLE, null));
+    if (la && la.p === maPartie) return; // à chaque coup : c'est déjà elle
+    rangeDeCote(parties().filter(function (x) {
+      var mod = x.type === 'mots' ? null : window.GG.byId[x.jeu];
+      return x.p !== maPartie && !(mod && x.jeu === currentGame && (mod.cashout || mod.enPlan));
+    }));
+  }
+  /* finie, quittée ou oubliée : elle seule s'en va, et la plus récente des autres reprend sa place */
+  function retirePartie(marque) {
+    if (!marque) return;
+    var l = parties().filter(function (x) { return x.p !== marque; });
+    if (l.length) ecris(SAUVE_CLE, l.shift());
+    else { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} }
+    rangeDeCote(l);
   }
   function effaceSauvegarde() {
     clearTimeout(sauveMinuteur);
+    sauveMinuteur = null;
     if (partieAilleurs()) return; // celle-ci est à l'autre écran, qui la joue encore
-    try { localStorage.removeItem(SAUVE_CLE); } catch (e) {}
+    retirePartie(maPartie);
   }
   /* On renonce à reprendre : une table à jetons rend d'abord la pile. */
-  function abandonneSauvegarde() {
-    var sv = lisSauvegarde();
-    if (sv && sv.type === 'mini') {
+  function abandonneSauvegarde(sv) {
+    if (!sv) return;
+    if (sv.type === 'mini') {
       var mod = window.GG.byId[sv.jeu];
       if (mod && mod.cashout) { try { mod.cashout(sv.state, sv.me || 0); } catch (e) {} }
     }
-    effaceSauvegarde();
+    retirePartie(sv.p);
     updateWallet();
   }
+  /* la date d'une partie ou d'une place gardée ; une date à venir (horloge avancée, puis remise à l'heure) ne passe pas devant tout le reste */
+  function dateDe(x) { return x && x.ts <= Date.now() + 60000 ? x.ts : 0; }
   function ilYa(ts) {
     var m = Math.round((Date.now() - ts) / 60000);
     if (m < 1) return 'à l’instant';
@@ -2170,11 +2213,14 @@
     if (!sg || !sg.code || !sg.jeton || Date.now() - (sg.ts || 0) > 3 * 3600000) return null;
     return sg;
   }
-  function renderRepriseInvite(box, sg) {
+  function ditAutres(n) {
+    return n > 0 ? '<span class="rp-n">' + (n > 1 ? n + ' autres parties attendent' : 'Une autre partie attend') + '</span>' : '';
+  }
+  function renderRepriseInvite(box, sg, autres) {
     box.innerHTML = '<div class="reprise" role="button" tabindex="0" id="btn-reprise">' +
       '<span class="rp-ic">🌍</span>' +
       '<span class="rp-tx"><span class="rp-t">Revenir dans la partie</span>' +
-      '<span class="rp-s">en ligne · code ' + window.GG.esc(sg.code) + ' · ' + ilYa(sg.ts) + '</span></span>' +
+      '<span class="rp-s">en ligne · code ' + window.GG.esc(sg.code) + ' · ' + ilYa(sg.ts) + '</span>' + ditAutres(autres) + '</span>' +
       '<span class="rp-go">Revenir ▶</span></div>' +
       '<button class="rp-x" id="btn-reprise-x" aria-label="Oublier cette partie">✕</button>';
     $('btn-reprise').addEventListener('click', function () {
@@ -2210,10 +2256,12 @@
     var box = $('home-reprise');
     if (!box) return;
     var sv = lisSauvegarde();
-    var sg = sv ? null : siegeRecent();
-    if (renderRappelSortie(box, (sv || sg || { ts: 0 }).ts)) return;
+    var sg = siegeRecent();
+    var autres = parties().length + (sg ? 1 : 0) - 1; // celles qui attendent dessous
+    if (sv && sg) { if (dateDe(sg) > dateDe(sv)) sv = null; else sg = null; } // la dernière des deux
+    if (renderRappelSortie(box, dateDe(sv || sg))) return;
     if (!sv) {
-      if (sg) renderRepriseInvite(box, sg); else box.innerHTML = '';
+      if (sg) renderRepriseInvite(box, sg, autres); else box.innerHTML = '';
       return;
     }
     var info = catInfo(sv.type === 'mots' ? 'mots' : sv.jeu);
@@ -2226,28 +2274,30 @@
     box.innerHTML = '<div class="reprise" data-jeu="' + info.id + '" role="button" tabindex="0" id="btn-reprise">' +
       '<span class="rp-ic">' + info.icone + '</span>' +
       '<span class="rp-tx"><span class="rp-t">Reprendre : ' + window.GG.esc(info.nom) + '</span>' +
-      '<span class="rp-s">' + window.GG.esc(qui) + ' · ' + ilYa(sv.ts) + '</span></span>' +
+      '<span class="rp-s">' + window.GG.esc(qui) + ' · ' + ilYa(sv.ts) + '</span>' + ditAutres(autres) + '</span>' +
       '<span class="rp-go">Jouer ▶</span></div>' +
       '<button class="rp-x" id="btn-reprise-x" aria-label="Oublier cette partie">✕</button>';
-    $('btn-reprise').addEventListener('click', reprendPartie);
+    $('btn-reprise').addEventListener('click', function () { reprendPartie(sv); });
     // oublier une partie se confirme (une table à jetons est alors réglée)
     $('btn-reprise-x').addEventListener('click', function () {
       askConfirm('Oublier cette partie ?', 'Elle ne pourra plus être reprise' +
         (catInfo(sv.type === 'mots' ? 'mots' : sv.jeu).id === 'poker' || sv.jeu === 'blackjack'
           ? ' (vos jetons en jeu sont réglés).' : '.'), function () {
-        abandonneSauvegarde();
+        abandonneSauvegarde(sv);
         renderReprise();
       });
     });
   }
-  function reprendPartie() {
-    var sv = lisSauvegarde();
+  function reprendPartie(sv) {
+    // telle qu'elle est maintenant : un autre onglet a pu la mener plus loin
+    sv = parties().filter(function (x) { return x.p === sv.p; })[0];
     if (!sv) { renderReprise(); return; }
     if (sv.type === 'reseau') { reprendPartieEnLigne(sv); return; }
     if (sv.type === 'mini') {
       var mod = window.GG.byId[sv.jeu];
       var besoinDico = sv.jeu === 'motus' || sv.jeu === 'pendu';
       (besoinDico ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
+        maPartie = sv.p;
         pendingGame = currentGame = sv.jeu;
         miniMod = mod;
         mode = 'local';
@@ -2259,6 +2309,7 @@
       return;
     }
     loadDict().then(function () {
+      maPartie = sv.p;
       pendingGame = currentGame = 'mots';
       mode = sv.mode;
       aiLevel = sv.niveau || 'moyen';
@@ -2280,6 +2331,7 @@
     if (!window.GG.Online.disponible()) { showRelaisSettings(); return; }
     var besoinDico = sv.jeu === 'mots' || sv.jeu === 'motus' || sv.jeu === 'pendu';
     (besoinDico ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
+      maPartie = sv.p;
       netKind = 'online';
       mode = 'host';
       hostName = sv.hote || monNom('Joueur 1');
@@ -2439,14 +2491,7 @@
   function openReglages() {
     majReglages();
     $('rg-version').textContent = '';
-    try {
-      if (window.caches && caches.keys) {
-        caches.keys().then(function (ks) {
-          var v = ks.filter(function (k) { return /^gggames-v/.test(k); }).sort().pop();
-          $('rg-version').textContent = v ? 'Version ' + v.replace('gggames-', '') + '.' : '';
-        }).catch(function () {});
-      }
-    } catch (e) {}
+    versionServie().then(function (v) { $('rg-version').textContent = v ? 'Version ' + v + '.' : ''; });
     showScreen('screen-reglages');
   }
 
@@ -2477,19 +2522,32 @@
     $('bank-refill').textContent = msg;
   }
 
-  /* Quelle version est réellement installée sur ce téléphone ? (utile pour
-     diagnostiquer une mise à jour qui n'est pas passée) */
+  /* Quelle version sert réellement l'appli sur ce téléphone ? (utile pour diagnostiquer une mise à jour qui n'est pas passée) Le service worker
+     le dit lui-même : une réserve plus récente peut être là sans que son installation ait abouti. Celui d'avant la version 80 ne sait pas
+     répondre : à défaut, la plus grande des réserves, en nombre (« v99 » n'est pas après « v100 »). */
+  function versionServie() {
+    return new Promise(function (oui) {
+      var c = null, q;
+      try { c = navigator.serviceWorker && navigator.serviceWorker.controller; } catch (e) {}
+      if (!c || !window.MessageChannel) { oui(''); return; }
+      q = new MessageChannel();
+      q.port1.onmessage = function (e) { oui(String(e.data || '')); };
+      setTimeout(function () { oui(''); }, 1500);
+      c.postMessage({ t: 'version' }, [q.port2]);
+    }).then(function (v) {
+      if (v || !window.caches || !caches.keys) return v;
+      return caches.keys().then(function (ks) {
+        var n = ks.map(function (k) { return +((/^gggames-v(\d+)$/.exec(k) || [])[1] || 0); });
+        n = Math.max.apply(null, n.concat(0));
+        return n ? 'gggames-v' + n : '';
+      });
+    }).then(function (v) { return v.replace('gggames-', ''); }).catch(function () { return ''; });
+  }
   function afficheVersion() {
     var el = $('version-appli');
     if (!el) return;
     el.textContent = '';
-    try {
-      if (!window.caches || !caches.keys) return;
-      caches.keys().then(function (ks) {
-        var v = ks.filter(function (k) { return /^gggames-v/.test(k); }).sort().pop();
-        el.textContent = v ? 'Version installée : ' + v.replace('gggames-', '') : '';
-      }).catch(function () {});
-    } catch (e) {}
+    versionServie().then(function (v) { el.textContent = v ? 'Version installée : ' + v : ''; });
   }
 
   function openBoutique() {
@@ -2562,10 +2620,32 @@
     if (filtre === 'solo') return m.max === 1 || !!m.bot;
     return false;
   }
-  /* Issue de secours : vide le cache hors ligne, désinscrit le service
-     worker et recharge tout depuis le site. À n'utiliser qu'avec Internet —
-     c'est le seul moyen de sortir d'une mise à jour abîmée. */
+  /* Issue de secours : l'appli se reprend en entier sur le site ; c'est le seul moyen de sortir d'une mise à jour abîmée. Sans réseau, rien ne
+     reviendrait : on demande donc d'abord au site s'il répond (un téléphone « en ligne » ne prouve rien, la page de connexion d'un hôtel n'est pas
+     une réponse), et sinon on ne touche à rien. Les décors des jeux 3D restent, des dizaines de Mo : leurs chargeurs remplacent eux-mêmes un
+     fichier abîmé. Le bas d'index.html fait la même chose pour l'appli qui ne démarre pas. */
+  var DECORS_RE = /^gggames-(3d|corniche|europe|quad)-/, reprend = false;
+  function siteRepond() {
+    if (navigator.onLine === false) return Promise.resolve(false);
+    return Promise.race([
+      // HEAD : le service worker ne s'en mêle pas, c'est bien le site qui répond
+      fetch('sw.js', { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        return r.ok && /javascript/i.test(r.headers.get('content-type') || '');
+      }),
+      new Promise(function (oui) { setTimeout(function () { oui(false); }, 8000); })
+    ]).catch(function () { return false; });
+  }
   function rechargerPropre() {
+    if (reprend) return;
+    reprend = true;
+    toast('Un instant…');
+    siteRepond().then(function (oui) {
+      if (oui) { rechargeTout(); return; }
+      reprend = false;
+      toast('Le site ne répond pas : rien n’a été touché. Réessayez avec Internet.');
+    });
+  }
+  function rechargeTout() {
     var fini = function () {
       try { location.replace(location.pathname + '?maj=' + Date.now()); }
       catch (e) { location.reload(); }
@@ -2580,7 +2660,7 @@
       etapes = etapes.then(function () {
         if (!window.caches || !caches.keys) return null;
         return caches.keys().then(function (ks) {
-          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+          return Promise.all(ks.map(function (k) { return DECORS_RE.test(k) ? null : caches.delete(k); }));
         });
       });
     } catch (e) { /* on rechargera quand même */ }
@@ -2673,10 +2753,12 @@
   // seuls les jeux qui le disent eux-mêmes (enPlan : Bonbons au milieu d’un
   // niveau) sont concernés
   function niveauEnPlan(id) {
-    var sv = lisSauvegarde();
     var mod = window.GG.byId[id];
-    if (!sv || sv.type !== 'mini' || sv.jeu !== id || !mod || !mod.enPlan) return false;
-    try { return mod.enPlan(sv.state) === true && !mod.over(sv.state); } catch (e) { return false; }
+    if (!mod || !mod.enPlan) return null;
+    return parties().filter(function (sv) {
+      if (sv.type !== 'mini' || sv.jeu !== id) return false;
+      try { return mod.enPlan(sv.state) === true && !mod.over(sv.state); } catch (e) { return false; }
+    })[0] || null;
   }
 
   function ouvreJeu(id) {
@@ -2693,7 +2775,8 @@
     if (mInfo && mInfo.max === 1) {
       // un niveau laissé en plan se retrouve : sa tuile mène au même endroit
       // que « Reprendre » au lieu d’effacer la partie (et les jokers joués)
-      if (niveauEnPlan(id)) { reprendPartie(); return; }
+      var enPlan = niveauEnPlan(id);
+      if (enPlan) { reprendPartie(enPlan); return; }
       pendingGame = id;
       currentGame = id;
       miniMod = window.GG.byId[id];
@@ -4182,8 +4265,8 @@
         setNetBanner(true, 'Reconnexion…');
         if (mode === 'guest') { guestOnlineConnect(onlineCode, guestNom, true); return; }
         // elle a continué sur un autre écran : on la reprend là où il en est
-        var sv = partieAilleurs() ? lisSauvegarde() : null;
-        if (sv && sv.type === 'reseau' && sv.code === onlineCode) reprendPartieEnLigne(sv);
+        var sv = partieAilleurs() ? parties().filter(function (x) { return x.type === 'reseau' && x.code === onlineCode; })[0] : null;
+        if (sv) reprendPartieEnLigne(sv);
         // l'autre écran l'a menée au bout, ou l'a quittée : la rouvrir d'ici ramènerait tout le monde en arrière
         else if (autrePage(onlineCode)) { quitToHome(); toast('Cette partie est finie.'); }
         else hostOnlineOuvre(onlineCode, onlineCle, true);
@@ -4237,6 +4320,7 @@
       try { miniMod.cashout(miniState, miniViewer()); } catch (e) {}
     }
     if (!ailleurs) effaceSauvegarde();
+    maPartie = '';
     updateWallet();
     stopScanner();
     autoOffer = null; // une vieille invitation ne doit jamais être rejouée
@@ -4794,9 +4878,7 @@
       // — sauf si la partie est enregistrée : on la reprendra, jetons compris
       try {
         var orphan = JSON.parse(localStorage.getItem('gg-poker-open') || 'null');
-        var aReprendre = lisSauvegarde();
-        var memeTable = aReprendre && (aReprendre.type === 'mini' || aReprendre.type === 'reseau') &&
-          aReprendre.state && orphan && aReprendre.state.gameId === orphan.gameId;
+        var memeTable = orphan && parties().some(function (x) { return x.state.gameId === orphan.gameId; });
         if (orphan && orphan.invested && !memeTable) {
           window.GG.wallet.add(orphan.invested);
           localStorage.removeItem('gg-poker-open');
@@ -5230,7 +5312,7 @@
       ouvreJeu(reprise);
       toast('Nouvelle version installée\u00a0: vous pouvez reprendre');
     } else if (!gameStarted() && $('screen-home').classList.contains('active') && window.GG.byId.quad && window.GG.byId.quad.sortieGardee &&
-        window.GG.byId.quad.sortieGardee() > (lisSauvegarde() || siegeRecent() || { ts: 0 }).ts) {
+        window.GG.byId.quad.sortieGardee() > Math.max(dateDe(lisSauvegarde()), dateDe(siegeRecent()))) {
       ouvreJeu('quad'); // la page s'est rechargée au milieu d'une sortie de Crampons : son salon y reprend sa place, sauf si l'on a joué à autre chose depuis
     }
 

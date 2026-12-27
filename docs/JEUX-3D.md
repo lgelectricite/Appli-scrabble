@@ -165,10 +165,14 @@ e.capture() → dataURL ; e.fermer(enchaine)      enchaine : on rouvre dans la f
 e.repos()      la partie est finie, sa carte est à l’écran : le téléphone a le droit de s’éteindre jusqu’au prochain bouton touché
 e.repos(false) le jeu repart sans que cet écran ait été touché (un autre joueur a repris) : l’écran est de nouveau tenu allumé
 GG.sim.retour() → true si le bouton retour d’Android a été traité (pause au lieu de quitter)
+GG.sim.ecran.tenir(nom, bool)      hors d’une partie : l’écran reste allumé tant qu’une raison au moins le veut ; une partie ouverte décide seule
 ```
 Toujours en paysage : plein écran + `screen.orientation.lock` si possible, sinon le conteneur est tourné de 90° en CSS.
 Verrou d’écran allumé (`wakeLock`) pendant la partie seulement : rendu en pause, derrière une carte de panne, sur la carte de fin (`e.repos()`) et
-en quittant, jamais demandé deux fois à la fois. Pause automatique quand l’appli passe en arrière-plan, encoches
+en quittant, jamais demandé deux fois à la fois. Hors d’une partie aussi, le temps d’un téléchargement que l’on attend ou d’un salon : tout passe par
+`GG.sim.charge.eclaire(nom, bool)`, qui va chercher `ecran.js` s’il n’est pas là (`tenir(promesse)` et `jeu()` le font d’eux-mêmes ; `tenir(promesse, true)`
+pour ce que personne n’attend). Ne jamais appeler `navigator.wakeLock` ailleurs : l’iPhone d’avant iOS 18.4, appli posée sur l’écran d’accueil, l’accorde sans
+rien tenir, et c’est `ecran.js` qui a le petit film. Essai : `tests/browser/test_veille.js`. Pause automatique quand l’appli passe en arrière-plan, encoches
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent

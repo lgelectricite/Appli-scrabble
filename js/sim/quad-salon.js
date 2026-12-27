@@ -343,7 +343,7 @@
     n = dehors(equipe()).length;
     if (s.roulent && !n) { s.attend = false; vif(); }          // tout le monde est rentré : il n’y a plus personne à rejoindre
     s.roulent = n;
-    if (s.hote && n && !s.vif) tiens(true);                    // les autres passent par ce téléphone : son écran ne s’éteint pas tant qu’ils roulent
+    if (s.hote && !s.vif) tiens();                        // les autres passent par ce téléphone : son écran ne s’éteint pas tant qu’ils roulent
     s.E.joueurs.forEach(function (j) { s.noms[j.id] = propre(j.nom, 14); });
     garde(/^(entre|sort|reglages|partez|pret|feu|tour|classement|porte|arrivee)$/.test(genre));      // le départ et les temps aussi : l’hôte qui se recharge en pleine course ne doit pas donner un second départ
     if (D.lance) return;
@@ -424,7 +424,7 @@
     n = ++D.fois; a = D.stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     D.occupe = true; D.pret = false; D.part = D.recu = D.deja = 0; D.total = 1; D.txt = 'C’est parti…'; V.erreur = '';
     s.terrain = c.carte; s.encore = ''; s.accepte = true;
-    montre(true); arreteTout(); tiens(true);
+    montre(true); arreteTout();
     s.E.pret(false, 0.01);
     function guette() { // plus rien n’arrive depuis six secondes, et il en manque : on le dit
       clearTimeout(s.silence);
@@ -447,7 +447,7 @@
     }).then(function () { return peser().catch(function () {}); }).then(function () {
       if (n !== D.fois || S !== s) return;
       clearTimeout(s.silence);
-      D.occupe = false; s.terrain = ''; s.tenus[c.carte + c.vehicule] = 1; tiens(false);
+      D.occupe = false; s.terrain = ''; s.tenus[c.carte + c.vehicule] = 1;
       if (manqueIci() > 0) { apporteIci(); return; }           // la machine a changé pendant ce temps
       s.E.pret(s.hote || s.veut, 1);
       if (visible()) { son('success'); vibre('success'); }
@@ -458,7 +458,7 @@
       clearTimeout(s.silence);
       s.accepte = false;
       s.encore = e && /^(reseau|hors-ligne)$/.test(e.code) ? s.veut ? 'veut' : 'oui' : '';       // le réseau reviendra : le terrain repartira tout seul (reseau)
-      D.occupe = false; s.terrain = ''; s.veut = false; tiens(false);
+      D.occupe = false; s.terrain = ''; s.veut = false;
       s.E.pret(false, 0);
       V.cible = c; V.erreur = messageDe(e);
       if (visible()) son('error');
@@ -573,7 +573,7 @@
     if (V.vue === 'salon' || V.vue === 'arrivee') V.vue = 'plusieurs';
     if (V.cible && V.cible.ensemble) V.cible = null;           // rien ne retient la sortie finie, ni son terrain
     clearTimeout(s.sommeil); clearTimeout(s.silence); clearInterval(s.bat);
-    ecoute(false); tiens(false);
+    ecoute(false); tiens();
     if (s.off) s.off();
     if (s.E) try { s.E.quitter(); } catch (e) { console.error(e); }
   }
@@ -591,25 +591,16 @@
   }
 
   /* ---------- le téléphone autour du salon ---------- */
-  var eveil = null;
-  function tiens(oui) { // l’écran allumé : tant que le salon vit, ou qu’un terrain arrive
-    if (!oui) veille(false);                                   // si le menu l’a tenu de son côté pendant un téléchargement
-    if (eveil && eveil.released) eveil = null;                 // l’appli est passée derrière un moment : le téléphone l’a repris
-    try {
-      if (oui && !eveil && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (utile() && !eveil) eveil = w; else w.release(); }, function () {});
-      else if (!oui && eveil && !utile()) { eveil.release(); eveil = null; }
-    } catch (e) {}
-  }
-  function utile() { return !!S && (S.vif || D.occupe || S.hote && S.roulent > 0); }
+  function tiens() { veille(!!S && (S.vif || S.hote && S.roulent > 0)); }      // l’écran allumé : tant que le salon vit, ou que les autres roulent par ce téléphone
   function vif() { // l’écran reste allumé tant que le salon vit, et dix minutes de plus
     var s = S;
     clearTimeout(s.sommeil);
-    s.vif = true; tiens(true);
-    s.sommeil = setTimeout(function () { s.vif = false; tiens(false); }, ECRAN);
+    s.vif = true; tiens();
+    s.sommeil = setTimeout(function () { s.vif = false; tiens(); }, ECRAN);
   }
   function appuie() { S.doigt = true; vif(); }
   function leve() { var s = S; setTimeout(function () { s.doigt = false; if (s.tard && S === s) { s.tard = false; redessine(); } }, 60); }   // le toucher d’abord, la page ensuite
-  function revoit() { if (document.hidden) garde(true); else if (utile()) tiens(true); }          // derrière une autre appli, le téléphone peut fermer celle-ci sans prévenir
+  function revoit() { if (document.hidden) garde(true); }          // derrière une autre appli, le téléphone peut fermer celle-ci sans prévenir
   function garde(vite, ou) { // de quoi reprendre sa place : si la page se recharge, ou si le téléphone ferme l’appli
     var s = S, t = Date.now();
     if (!s || !s.ouvert || vite !== true && t - s.ecrit < 3e4) return;

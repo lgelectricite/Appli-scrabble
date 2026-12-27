@@ -9,10 +9,12 @@
  *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants],
  *                   cockpit(fichier, 'bin'|'image') → Promise   à passer tel quel à GG.sim.cockpit.creer (option donnees) }
  *   GG.sim.charge.poids('avion', {loin}) → Promise<{octets, manquants, postes (part des postes de pilotage dans « manquants »),
- *                                           vide (rien du décor n'est là), hd, hdManquants}>
- *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone ?
+ *                                           vide (rien du décor n'est là), avant (une version neuve est en ligne, celle d'avant est là, entière), hd, hdManquants}>
+ *   GG.sim.charge.pret('avion')  → Promise<bool>   tout ce qu'il faut pour partir sans réseau est-il sur le téléphone ?
  *   GG.sim.charge.garder('voiture', {progres(octets), signal}) → Promise   range tout l'obligatoire sur le téléphone, sans rien ouvrir
- *   GG.sim.charge.tenir(promesse) → promesse   un téléchargement mené ailleurs (Corniche) : occupe() le compte jusqu'à sa fin
+ *   GG.sim.charge.tenir(promesse, fond) → promesse   un téléchargement mené ailleurs (Corniche) : occupe() le compte jusqu'à sa fin, et l'écran
+ *                                              reste allumé jusque-là ; fond : personne ne l'attend, le téléphone peut s'éteindre
+ *   GG.sim.charge.eclaire(nom, oui)            l'écran allumé hors d'une partie, pour une autre raison (le salon de Crampons)
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
  *   GG.sim.charge.hdAuto(ms, accord)   garde les tuiles fines, au calme ; sans l'accord du joueur, seulement si le téléphone
  *                                dit lui-même qu'il est sur une bonne connexion sans compteur (Safari ne le dit jamais)
@@ -124,13 +126,18 @@
     });
     return l;
   }
-  /* l'obligatoire d'un jeu ; là où l'avion a déjà volé, la voiture prend tout, elle aussi : sinon une mise à jour lui retirerait ses photos */
+  /* l'obligatoire d'un jeu ; là où l'avion a déjà volé, la voiture prend tout, elle aussi : sinon une mise à jour lui retirerait ses photos. Avec du
+     réseau seulement : un téléchargement de l'avion arrêté en route ne doit pas empêcher la voiture, qui a tout ce qu'elle montre, de partir sans lui */
   function requis(monde, id, deja, loin) {
     var l = liste(monde, false), re = PLUS_TARD[loin ? 'loin' : id];
-    if (!re || !loin && Object.keys(deja || {}).some(function (u) { return u.indexOf(DECOR + 'aero/') !== -1; })) return l;
+    if (!re || !loin && !horsLigne() && !memoire.sourd && Object.keys(deja || {}).some(function (u) { return u.indexOf(DECOR + 'aero/') !== -1; })) return l;
     return l.filter(function (f) { return !re.test(f.chemin); });
   }
   function total(l) { return l.reduce(function (s, f) { return s + f.octets; }, 0); }
+  /* la version gardée, quand une autre est en ligne : ce jeu y a-t-il tout ce qu'il montre ? Si oui, elle peut servir encore */
+  function encore(vieux, monde, id, deja, loin) {
+    return !!vieux && JSON.stringify(vieux) !== JSON.stringify(monde) && !manque(requis(vieux, id, null, loin), deja).length;
+  }
 
   /* ---------- cache ---------- */
   function avecCache() { return typeof caches !== 'undefined' && !!caches.open; }
@@ -145,13 +152,13 @@
       return o;
     }).catch(function () { return {}; });
   }
-  function ranger(url, blob) {
+  function ranger(url, blob, tantPis) { // tantPis : rien ne manque si cela ne tient pas, le téléphone n'est pas dit plein
     return ouvreCache().then(function (c) {
-      if (!c) return false;
+      if (!c) throw new Error('réserve refusée');
       return c.put(url, new Response(blob, { headers: {
         'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size)
       } })).then(function () { return true; });
-    }).catch(function () { memoire.plein = true; return false; }); // plus de place : on joue quand même
+    }).catch(function () { if (!tantPis) memoire.plein = true; return false; }); // plus de place : on joue quand même
   }
   /* une fois le nouveau décor complet : on oublie les fichiers des versions d'avant */
   function menage(monde) {
@@ -357,19 +364,20 @@
   function poids(id, o) {
     return Promise.all([obtientMonde(), sansPostes(id) ? {} : obtientPostes()]).then(function (x) {
       var m = x[0];
-      return rayon().then(function (deja) {
-        var l = requis(m, id, deja, o && o.loin), h = liste(m, true);
+      return Promise.all([rayon(), mondeGarde()]).then(function (y) {
+        var deja = y[0], l = requis(m, id, deja, o && o.loin), h = liste(m, true);
         var p = horsLigne() ? [] : listePostes(x[1]), vide = manque(l, deja).length === l.length; // sans réseau, un poste manquant n'empêche pas de voler
         l = l.concat(p);
         // Crampons, déjà chargé cette fois-ci : rien ne manque, même si le téléphone, plein, n'a rien pu garder
-        return { octets: total(l), manquants: id === 'quad' && memoire.donnees[id] ? 0 : total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide, hd: total(h), hdManquants: total(manque(h, deja)) };
+        return { octets: total(l), manquants: id === 'quad' && memoire.donnees[id] ? 0 : total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide,
+          avant: encore(y[1], m, id, deja, o && o.loin), hd: total(h), hdManquants: total(manque(h, deja)) };
       });
     });
   }
-  function pret(id) {
+  function pret(id) { // sans réseau, les photos d'aérodrome qui manquent à l'avion ne retiennent ni la voiture, ni Crampons
     return mondeGarde().then(function (m) {
       if (!m) return false;
-      return rayon().then(function (deja) { return manque(requis(m, id, deja), deja).length === 0; });
+      return rayon().then(function (deja) { return manque(requis(m, id), deja).length === 0; });
     }).catch(function () { return false; });
   }
 
@@ -485,11 +493,11 @@
     }, function (e) { throw e && e.code ? e : erreurReseau(0); });
   }
   /* Une photo illisible n'est jamais jetée : une fois n'est pas perdu (la mémoire a pu manquer), et sans elle l'avion ne partirait plus hors ligne. Le réseau en rend une neuve,
-     qui prend sa place sans faire attendre personne : la prochaine demande la trouvera. S'il ne répond pas, l'ancienne reste */
+     qui prend sa place sans faire attendre personne : la prochaine demande la trouvera. S'il ne répond pas, ou rend autre chose, l'ancienne reste */
   function reprend(f) {
     if (memoire.reprises[f.url] || horsLigne() || memoire.sourd) return;
     memoire.reprises[f.url] = true;
-    telecharge(f, null, function () {}, true).then(function (b) { return ranger(f.url, b); }, function () { delete memoire.reprises[f.url]; });
+    telecharge(f, null, function () {}, true).then(function (b) { return b.size === f.octets && ranger(f.url, b, true); }, function () { delete memoire.reprises[f.url]; });
   }
   /* telle quelle (première ligne = nord, pas de retournement, couleurs intactes) */
   function bitmap(b) {
@@ -507,8 +515,22 @@
     });
   }
 
-  var tenus = 0;
-  function tenir(p) { function fin() { tenus--; } tenus++; p.then(fin, fin); return p; }
+  /* Un iPhone que l'on ne touche pas s'éteint en trente secondes, et l'appli s'arrête avec lui, téléchargement compris : tant qu'il en reste un que l'on
+     attend, l'écran reste allumé. js/sim/ecran.js sait s'y prendre ; on ne va pas en chercher une version plus neuve que celle-ci */
+  var tenus = 0, regardes = 0;
+  function eclaire(nom, oui) {
+    function dit() { var E = GG.sim.ecran; if (E && E.tenir) E.tenir(nom, typeof oui === 'function' ? oui() : oui); }
+    if (GG.sim.ecran) dit(); else if (!GG.versionNeuve && (typeof oui !== 'function' || oui())) script('js/sim/ecran.js').then(dit, function () {});
+  }
+  function regarde(p) {
+    function fin() { if (!--regardes) eclaire('decor', reste); }
+    function reste() { return regardes > 0; }
+    if (!regardes++) eclaire('decor', reste);
+    p.then(fin, fin);
+    return p;
+  }
+  /* fond : personne ne l'attend, le téléphone peut s'éteindre */
+  function tenir(p, fond) { function fin() { tenus--; } tenus++; p.then(fin, fin); return fond ? p : regarde(p); }
   /* tout l'obligatoire d'un jeu, rangé pour jouer sans réseau, sans rien déplier */
   function garder(id, o) {
     o = o || {};
@@ -529,7 +551,7 @@
     enCharge++;
     var p = chargeJeu(id, o);
     p.then(fin, fin);
-    return p;
+    return regarde(p);
   }
   /* d.image, gardée d'une partie à l'autre : faite ici, elle ne retient ni l'écran ni la scène de la partie qui a ouvert le décor (50 Mo) */
   function lecteur(id, monde) {
@@ -556,7 +578,7 @@
       return Promise.all([rayon(), sansPostes(id) ? {} : obtientPostes()]).then(function (x) {
         var deja = x[0];
         verifieArret(signal);
-        l = requis(monde, id, deja, o.loin);
+        l = requis(monde, id, monde === memoire.monde ? deja : null, o.loin); // la version d'avant n'est plus sur le site : rien ne s'y ajoute
         partiel = !!o.loin && manque(liste(monde, false), deja).length > manque(l, deja).length;
         if (!horsLigne()) l = l.concat(manque(listePostes(x[1]), deja));
         poidsManquant = total(manque(l, deja));
@@ -626,8 +648,8 @@
     return obtientMonde().then(function (monde) {
       verifieArret(signal);
       return Promise.all([mondeGarde(), rayon()]).then(function (x) {
-        var vieux = x[0], autre = vieux && JSON.stringify(vieux) !== JSON.stringify(monde);
-        function la(loin) { return !!autre && !manque(requis(vieux, id, x[1], loin), x[1]).length; }
+        var vieux = x[0];
+        function la(loin) { return encore(vieux, monde, id, x[1], loin); }
         if (o.avant && la(o.loin)) return avec(vieux, null); // le joueur a préféré partir tout de suite avec la version d'avant
         return avec(monde, la(o.loin) ? vieux : null, la(false));
       });
@@ -717,7 +739,7 @@
     jeu: jeu, occupe: function () { return enCharge > 0; }, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
-    garder: garder, tenir: tenir, messageDe: messageDe, ceder: ceder,
+    garder: garder, tenir: tenir, eclaire: eclaire, messageDe: messageDe, ceder: ceder,
     sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.reprises = {}; memoire.plein = false; },

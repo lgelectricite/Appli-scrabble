@@ -1331,6 +1331,7 @@
 
   /* un réglage de musique a changé */
   function appliquerMusique() {
+    if (!mus.pret && musiqueVoulue() && activation()) preparerLecteurs();
     if (!mus.pret || !mus.maitre) return;
     if (musiqueVoulue()) {
       rampe(mus.maitre.gain, gainMusique(), 0.3);
@@ -1473,7 +1474,7 @@
           s.start(0);
         } catch (e) {}
       }
-      preparerLecteurs();
+      if (musiqueVoulue()) preparerLecteurs(); // sinon non : sur iPhone, un lecteur qui joue, même du silence, arrête la musique d'une autre appli
       if (mus.pret && musiqueVoulue() && mus.ambiance && !musiqueEnCours() && !mus.demande) {
         jouerPiste(prochainePiste(mus.ambiance), 1.5);
       }
@@ -1575,7 +1576,8 @@
 
   /* ---- branchements automatiques (navigateur seulement) ---- */
   function surGeste() {
-    if (AC && AC.state === 'running') return;
+    // rien à faire si tout est prêt ; la musique, voulue depuis (réglage touché, jeu 3D quitté), attend un geste pour ses lecteurs
+    if (AC && AC.state === 'running' && (mus.pret || !musiqueVoulue())) return;
     // sur mobile, seul un geste « activant » (touchend, pointerup, keydown…) autorise l'audio
     try {
       var ua = navigator.userActivation;

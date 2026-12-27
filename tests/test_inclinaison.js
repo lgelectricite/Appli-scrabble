@@ -683,7 +683,7 @@ function ecran() {
   { const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)', ipad = { userAgent: mac, wakeLock: verrou, standalone: true };
     check('… un iPad posé sur l’écran d’accueil se présente comme un Mac, sans dire sa version : reconnu quand même', E._sansVerrou(ipad, {}) && !E._sansVerrou(ipad, { cookieStore: {} }) && !E._sansVerrou({ userAgent: mac, wakeLock: verrou }, {})); }
   { /* Safari ne retient pas l'écran pour un film en boucle ; arrivé au bout (page figée au mauvais moment), il est relancé par la même porte que les autres : pas en pause, pas sur la carte de fin */
-    const s = fs.readFileSync(ROOT + '/js/sim/ecran.js', 'utf8'); check('… et ce film n’est jamais en boucle : au bout, on le relance', !/film\.loop\s*=|'loop'/.test(s) && /film\.addEventListener\('ended', veille\)/.test(s)); }
+    const s = fs.readFileSync(ROOT + '/js/sim/ecran.js', 'utf8'); check('… et ce film n’est jamais en boucle : au bout, on le relance', !/film\.loop\s*=|'loop'/.test(s) && /film\.addEventListener\('ended', tiens\)/.test(s)); }
   if (garde) global.localStorage = garde; else delete global.localStorage;
 }
 

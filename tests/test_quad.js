@@ -883,6 +883,23 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   check('« avant » : on roule avec le décor que l’on a, sans rien prendre', pese3 === 151 && await charge.pret('quad') && !S.journal.some(j => /relief|sol\//.test(j.chemin)), [pese3, await charge.pret('quad'), la3d(), S.journal.map(j => j.chemin)]);
   await prend('quad'); await jusqua(async () => await gardee() === 2); await charge.garder('quad');
   check('Crampons seul sur ce téléphone : la version neuve remplace l’ancienne', await gardee() === 2 && la3d().filter(x => /relief/.test(x)).length === 1, la3d());
+  /* le premier téléchargement de l’avion s’est arrêté en route : une piste est là, l’autre non. Crampons, qui ne les montre pas, refusait de partir sans réseau */
+  { const deux = v => { decor(v, 100 + v, 900); const m = JSON.parse(new TextDecoder().decode(S.fichiers['data/cote-azur/monde.json'])); m.fichiers['aero/phare.webp'] = 700; S.fichiers['data/cote-azur/monde.json'] = new TextEncoder().encode(JSON.stringify(m)); S.fichiers['data/cote-azur/aero/phare.webp'] = octets('data/cote-azur/aero/phare.webp', 700); };
+    await neuf(); deux(1); await prend('quad'); await jusqua(async () => await gardee() === 1); const cle = charge._liste(JSON.parse(new TextDecoder().decode(S.fichiers['data/cote-azur/monde.json'])), false).filter(f => /piste/.test(f.chemin))[0];
+    await B.boites[DECOR].put(cle.url, new Response(octets('data/cote-azur/aero/piste.webp', 900)));
+    const seul = async () => { charge.oublier(); return [await charge.pret('quad'), (await charge.poids('quad')).manquants]; };
+    reseau(false); const coupe = await seul(); reseau(true); S.mort = true; const muet = await seul(); S.mort = false; const avec = await seul();
+    check('l’avion arrêté en plein téléchargement : Crampons part quand même sans réseau, connecté pour rien ou non', coupe.join() === 'true,0' && muet.join() === 'true,0', [coupe, muet]);
+    check('… et avec du réseau, il prend la piste qui manque : le ménage ne retirera rien à l’avion', avec[1] === 700, avec);
+    /* une version neuve arrive là-dessus : celle d’avant sert encore à Crampons, au choix du joueur, ou si la neuve n’a pas pu venir */
+    const memeVersion = (await charge.poids('quad')).avant; deux(2); charge.oublier(); S.journal = []; const neuve = await charge.poids('quad'); await rate(charge.jeu('quad', { avant: true })); const pris = S.journal.map(j => j.chemin).filter(x => /relief|sol\/|aero/.test(x));
+    charge.oublier(); S.regle = x => (/relief/.test(x) ? { code: 500 } : null); const sans = await rate(charge.jeu('quad')); S.regle = null; await neuf(); charge.oublier(); S.regle = x => (/relief/.test(x) ? { code: 500 } : null); const rien = await rate(charge.jeu('quad')); S.regle = null;
+    check('… une version neuve en ligne : celle d’avant, entière pour lui, est offerte et ne demande rien ; elle le dépanne aussi si la neuve n’arrive pas', !memeVersion && neuve.avant && neuve.manquants === 1752 && !pris.length && sans.code === 'script' && rien.code === 'reseau', [memeVersion, neuve.avant, neuve.manquants, pris, sans.code, rien.code]); }
+  { // l’écran : allumé pour ce que l’on attend, pas pour la suite qui vient en fond
+    const E = GG.sim.ecran, dits = []; GG.sim.ecran = { tenir: (n, oui) => dits.push(n + ' ' + oui) }; publie(); await neuf(); QC.oublier();
+    const p1 = await part('barnabe'); await attends(30); const depart = dits.splice(0).join(); await QC.suite({ accord: true }).then(null, () => 0); await attends(30); const fond = dits.splice(0).join(); await rouvre(); B.boites = {}; await QC.suite({ force: true }).then(null, () => 0); await attends(30); const garder = dits.splice(0).join();
+    check('un terrain que l’on attend, ou « Tout garder », tient l’écran allumé ; la suite, en fond, laisse le téléphone s’éteindre', !!p1 && depart === 'decor true,decor false' && fond === '' && garder === 'decor true,decor false', [depart, fond, garder]);
+    if (E) GG.sim.ecran = E; else delete GG.sim.ecran; publie(); await neuf(); }
   { // plus de place : le décor reste en mémoire le temps de la séance, et le menu ne redemande pas dix millions d’octets
     const outils = GG.sim.outils; GG.sim.outils = { lirePaquet: () => ({}) }; global.THREE = {};
     await neuf(); decor(1, 100, 900); B.plein = true; charge.oublier(); const x = await charge.jeu('quad'), y = await charge.poids('quad');

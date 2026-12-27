@@ -40,32 +40,13 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
 ## 3. Défauts des pièces communes
-Relevés en relisant pour un vrai iPhone. Les versions 77 et 79 ont réparé les trois gênants (l’image gardée en mémoire après l’avion ou la voiture, l’écran allumé pendant une pause oubliée, les panneaux qui ne défilaient pas, verrou de rotation mis)
-et la plupart des petits. Restent :
-- `js/sfx.js:1166-1192` et `1476` : la musique d’une autre appli s’arrête au premier toucher. Ne préparer nos lecteurs que si notre musique est voulue.
-- `js/sim/charge.js:137-155` : dans l’avion et la voiture, un cache refusé (`ouvreCache()` rend `null`) n’est pas signalé : `memoire.plein` à mettre à vrai dans ce cas aussi.
-- `css/games/avion.css:410` : « Annuler », dans la barre de chargement, à 44 px au lieu de 48 ; `css/style.css` : boutons ronds à 42 px, pastille « 1–6 » à 10,5 px sur toutes les tuiles.
-- iPhone d’avant iOS 18.4, appli posée sur l’écran d’accueil : le verrou de veille y est accordé mais ne tient rien. L’écran 3D a son petit film (`js/sim/ecran.js`) ; le salon (`js/sim/quad-salon.js`) et le téléchargement d’un terrain (`js/games/quad.js`) n’ont que le verrou :
-  l’hôte rentré au salon pendant que les autres roulent doit toucher son écran de temps en temps.
+Relevés en relisant pour un vrai iPhone, puis en répétant la mise en ligne du 27 décembre 2026. Les versions 77, 79 et 80 les ont réparés. Restent, sans gravité :
 - Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2242-2248`, relancés ligne 2559) ; petits objets créés à chaque image (`js/sim/commandes.js:406`, `js/sim/decor.js:764`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
-- `tests/test_avion_systemes.js` mesure la mémoire au ramasse-miettes près (« moins de 600 octets » : 1092 pour la Cigale, une fois sur GitHub, sans que rien ait changé). Relancer suffit ; mais il peut retenir une publication.
-
-Vus en répétant la mise en ligne, le 27 décembre 2026 ; tous étaient déjà dans la version 77, et aucun ne touche un seul jeu :
-- `js/app.js`, `quitToHome` : la partie gardée est effacée, sans question, par « Mon profil » puis « Retour », par une invitation à laquelle on renonce, et en ouvrant la tuile d’un simulateur ou un lien d’invitation à Crampons (`ouvreJeu`).
-- `js/app.js`, `rechargerPropre` (« Recharger l’application ») : sans réseau, l’appli s’efface et ne se rouvre plus ; avec du réseau, les décors sont à reprendre. Refuser sans réseau, et garder les réserves de décors.
-- `js/app.js`, `openReglages` : la version affichée est la dernière par ordre alphabétique (« v99 » après « v100 »), même quand son installation a échoué.
-- `sw.js`, `install` : interrompue (téléphone plein, réseau lent), elle repart de zéro ; et un fichier que le serveur rendrait encore dans sa version d’avant est gardé jusqu’à la version suivante. Vérifier le vrai site dix minutes après chaque publication.
+- `tests/test_avion_systemes.js` mesure la mémoire au ramasse-miettes près. Il remesure maintenant jusqu’à quatre cents fois avant de se plaindre ; s’il échoue quand même sans que rien ait changé, relancer suffit.
 - Une page qui met plus de 2,5 s à venir est servie dans la version gardée : juste après une publication, une invitation à un jeu tout neuf s’y montre à l’ancienne, et il faut retoucher le lien.
-
-Vus par la dernière relecture, le même jour ; aucun n’a retenu la mise en ligne. « Essayé » : sur une copie, dans Node ou un navigateur, sans repasser toute la suite d’essais.
-- `js/sim/charge.js`, `requis()` : quand le premier téléchargement de l’avion s’arrête en route (réseau coupé, ou « Annuler »), la voiture refuse ensuite de partir sans réseau, pour des images d’aérodrome qu’elle ne montre pas ; Crampons aussi, mais il faut tomber sur une seconde précise.
-  Déjà là en 77 pour la voiture. Essayé : ne réclamer ces images qu’avec du réseau, `if (!re || !loin && !horsLigne() && …`.
-- `js/sim/charge.js`, `avec()` : sans réseau, un paquet du décor commun qui refuse deux fois de se déplier fait effacer les six, et aucun des trois jeux ne part plus avant le retour du réseau. Essayé : ne rien effacer sans réseau.
-- `js/sim/charge.js`, `reprend()` : la photo neuve est rangée sans que sa taille soit vérifiée, et si la place manque pour la ranger, le téléphone est dit « plein » alors qu’il ne manque rien. Essayé : ne ranger que si `b.size === f.octets`, et sans toucher à `memoire.plein`.
-- `js/sim/voiture-charge.js`, `lu()` : une photo de Corniche illisible est effacée avant d’être redemandée, même sans réseau (lu dans le code, pas joué). Suivre plutôt `charge.js` : garder l’ancienne tant que la neuve n’est pas là.
-- Bas de `js/app.js` : une place en ligne datée du futur (horloge avancée, puis remise à l’heure) empêche la sortie de Crampons de se rouvrir seule après un rechargement ; la tuile y ramène. Essayé : compter pour zéro une date à venir, dans cette comparaison seulement.
-  Ne pas toucher à `siegeRecent()` : un invité y perdrait sa place.
-- `sw.js`, dernière règle : un fichier absent de la réserve est attendu sans limite. Une version qui ajouterait une feuille de style ou un script resterait blanche sur un réseau connecté mais muet ; `index.html` ne s’en garde que pour les fichiers de Crampons. En faire autant pour tout nouveau fichier.
+- `sw.js`, `install` : interrompue, l’installation reprend où elle en était, avec ce qui est déjà rangé. Mesuré le 27 décembre 2026, demandes répétées toutes les dix secondes pendant une publication : GitHub vide son cache d’un coup, tous les fichiers changent
+  dans la même seconde. Un fichier de la version d’avant rangé sous la neuve demanderait de tomber sur cette seconde-là, installation coupée juste après. Vérifier quand même le vrai site après chaque publication.
+- Premier téléchargement de l’avion arrêté en route : la voiture et Crampons partent sans réseau. Avec du réseau, ils prennent d’abord les photos que lui seul montre et qui manquent (1,1 Mo pour Crampons, 2,7 pour la voiture), pour que le ménage de la mise à jour suivante ne les lui retire pas.
 
 ## 4. Idées, sans urgence
 Relevées par quatre relecteurs neufs ; rien n’est commencé.

@@ -237,6 +237,13 @@ Exigences :
   « Reprendre »), par exemple sur la carte des mondes de Bonbons.
 - `enPlan(state)` → `true` (jeu à un joueur) : la tuile de l’accueil reprend
   la partie commencée au lieu d’en ouvrir une neuve.
+- Les parties en cours se gardent seules (`gg-partie`, la dernière jouée ;
+  `gg-parties`, trois autres mises de côté). Ouvrir un autre jeu, « Mon
+  profil » ou un simulateur n'en efface aucune : seules la fin, « Quitter »,
+  le ✕ de la carte ou deux semaines le font (`effaceSauvegarde` ne retire que
+  la partie de cette page, reconnue à sa marque `p`). Une seule partie par
+  jeu à jetons (`cashout`) ou à étapes (`enPlan`) : la plus récente chasse
+  l'autre. Test : `tests/browser/test_parties.js`.
 - `bilan(state)` → `{id, issue: 'gagne'|'perdu'}` : pour les jeux sans fin,
   chaque étape terminée compte une fois dans les statistiques du profil.
 - Écran de fin : « 👀 Voir le jeu » laisse admirer le plateau final.

@@ -530,7 +530,7 @@
 
   /* ---------- charger ---------- */
   var enRoute = 0;                                             /* chargements en cours ; tenir : l’appli attend leur fin avant de se recharger (js/sim/charge.js) */
-  function compte(p) { function fini() { enRoute--; } var c = GG.sim.charge; enRoute++; p.then(fini, fini); return c && c.tenir ? c.tenir(p) : p; }
+  function compte(p, fond) { function fini() { enRoute--; } var c = GG.sim.charge; enRoute++; p.then(fini, fini); return c && c.tenir ? c.tenir(p, fond) : p; }      /* fond : personne ne l’attend, l’écran peut s’éteindre */
   function jeu(o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal, carte = o.carte, vehicules = o.vehicules;
@@ -683,7 +683,7 @@
 
   var quadCharge = {
     base: '', CACHE: CACHE, VEHICULES: VEHICULES,
-    poids: poids, jeu: depart, suite: function (o) { return compte(suite(o)); }, jeter: jeter, effacer: effacer,
+    poids: poids, jeu: depart, suite: function (o) { return compte(suite(o), !(o && o.force)); }, jeter: jeter, effacer: effacer,
     plein: plein, occupe: function () { return enRoute > 0; }, mo: mo,
     oublier: function () { arreteSuite(); vierge(); },
     /* pour js/sim/quad-finesse.js, et les bancs d’essai */

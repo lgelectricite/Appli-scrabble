@@ -175,6 +175,58 @@
     var m = /OS (\d+)_(\d+)/.exec(nav.userAgent || ''), v = m ? +m[1] + m[2] / 100 : 'cookieStore' in (page || root) ? 99 : 0;      /* un iPad se présente comme un Mac et tait sa version : le magasin de cookies est arrivé avec la 18.4 */
     return !nav.wakeLock || !!nav.standalone && v < 18.04;
   }
+  /* de quoi garder l'écran allumé tant que utile() le dit : tiens() le demande, lache() le rend, encore() redemande quand un doigt se lève. ou : l'élément qui porte la vidéo */
+  function eveil(ou, utile) {
+    var film = null, sommeil = null, demande = false, refus = -1e9;
+    function joue() {
+      if (!film) {
+        film = document.createElement('video');
+        film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
+        film.disableRemotePlayback = true; film.src = VEILLE;
+        film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+        film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
+        film.addEventListener('ended', tiens);                        /* page figée deux secondes au mauvais moment : il est allé au bout, on le relance. Jamais « loop » : Safari ne retient pas l'écran pour un film en boucle */
+        ou.insertBefore(film, ou.firstChild);
+      }
+      if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
+    }
+    function rends() { if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; } }
+    function tiens() {
+      if (document.hidden || !utile()) return;
+      if (iOS() && sansVerrou()) { joue(); return; }
+      if (sommeil || demande || !navigator.wakeLock) return;
+      demande = true;                                                     /* une seule demande en route : le clic de « Reprendre » arrive ici deux fois */
+      try {
+        navigator.wakeLock.request('screen').then(function (w) {
+          demande = false;
+          if (!utile()) { w.release(); return; }
+          sommeil = w;
+          w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
+        }).catch(function () { demande = false; refus = Date.now(); });
+      } catch (x) { demande = false; }
+    }
+    return {
+      tiens: tiens, encore: function () { if (Date.now() - refus > 3000) tiens(); },
+      lache: function () { if (film) film.pause(); rends(); },
+      fin: function () {
+        rends();
+        if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x) {} film = null; }
+      }
+    };
+  }
+  /* Hors d'une partie aussi, l'écran reste allumé le temps qu'il faut : un téléchargement que l'on attend, un salon où l'on s'attend. Chacun dit son
+     nom et sa raison ; le jeu 3D, tant qu'il est ouvert, s'en charge seul */
+  var raisons = {}, menus = null;
+  function attendu() { return !courant && Object.keys(raisons).length > 0; }
+  function tenir(nom, oui) {
+    if (oui) raisons[nom] = true; else delete raisons[nom];
+    if (oui && !menus) {
+      menus = eveil(document.body, attendu);
+      document.addEventListener('visibilitychange', menus.tiens);
+      ['click', 'pointerup', 'touchend'].forEach(function (n) { document.addEventListener(n, menus.encore); });
+    }
+    if (menus) { if (attendu()) menus.tiens(); else menus.lache(); }
+  }
 
   /* ================================================================
    * Résolution dynamique : on mesure par fenêtres d'une quarantaine
@@ -238,7 +290,7 @@
   function creer(o) {
     var e = { l: 0, h: 0, tourne: false, enPause: false, qualite: 'normale', echelle: 1, ips: 0, marges: { h: 0, d: 0, b: 0, g: 0 } };
     var opts = o, ouvert = true, attente = true, retire = [], tailles = [], visibleRetour = null;
-    var image = 0, fn = null, t = 0, dernier = 0, voulu = false, sommeil = null, etapePlein = 0;
+    var image = 0, fn = null, t = 0, dernier = 0, voulu = false, etapePlein = 0;
     var regul = null, compteur = null, ccN = 0, ccT = 0, panneaux = [], panneauPause = null, mort = false;
     var defil = { x: root.pageXOffset || 0, y: root.pageYOffset || 0 }, avantFocus = document.activeElement;
 
@@ -370,42 +422,12 @@
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
     /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
-    var film = null, demande = false, repos = false, refus = -1e9;
-    function veille() {
-      if (!ouvert || document.hidden || e.enPause || repos) return;       /* une pause oubliée laisse le téléphone s'éteindre */
-      if (iOS() && sansVerrou()) { veilleFilm(); return; }
-      if (sommeil || demande || !navigator.wakeLock) return;
-      demande = true;                                                     /* une seule demande en route : le clic de « Reprendre » arrive ici deux fois */
-      try {
-        navigator.wakeLock.request('screen').then(function (w) {
-          demande = false;
-          if (!ouvert || e.enPause || repos) { w.release(); return; }
-          sommeil = w;
-          w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
-        }).catch(function () { demande = false; refus = Date.now(); });
-      } catch (x) { demande = false; }
-    }
-    function veilleFilm() {
-      if (!film) {
-        film = document.createElement('video');
-        film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
-        film.disableRemotePlayback = true; film.src = VEILLE;
-        film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
-        film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
-        film.addEventListener('ended', veille);                       /* page figée deux secondes au mauvais moment : il est allé au bout, on le relance. Jamais « loop » : Safari ne retient pas l'écran pour un film en boucle */
-        cadre.insertBefore(film, canvas);
-      }
-      if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
-    }
-    function finVerrou() { if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; } }
-    function finVeille() {
-      finVerrou();
-      if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x2) {} film = null; }
-    }
+    var repos = false, eveille = eveil(cadre, function () { return ouvert && !e.enPause && !repos; });       /* une pause oubliée laisse le téléphone s'éteindre */
+    function veille() { eveille.tiens(); }
     /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton. repos(false) : le jeu repart sans que personne ait touché cet écran-ci */
-    e.repos = function (oui) { repos = oui !== false; if (!repos) { veille(); return; } if (film) film.pause(); finVerrou(); };
+    e.repos = function (oui) { repos = oui !== false; if (repos) eveille.lache(); else veille(); };
     ecoute(el, 'click', function (ev) { if (repos && !(ev.target.closest && ev.target.closest('button'))) return; repos = false; veille(); });
-    ['pointerup', 'touchend'].forEach(function (n) { ecoute(el, n, function () { if (Date.now() - refus > 3000) veille(); }); });      /* la scène et les leviers ne font pas de clic : le doigt qui se lève compte aussi. Après un refus (batterie faible), pas à chaque doigt */
+    ['pointerup', 'touchend'].forEach(function (n) { ecoute(el, n, eveille.encore); });      /* la scène et les leviers ne font pas de clic : le doigt qui se lève compte aussi. Après un refus (batterie faible), pas à chaque doigt */
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
     var dVie = 0;
     function signeDeVie() { var n = Date.now(); if (n - dVie > 8000) { dVie = n; temoin(document.hidden); } }
@@ -487,7 +509,7 @@
       mort = true;
       arrete();
       e.enPause = true;
-      if (film) film.pause(); finVerrou();
+      eveille.lache();
       if (opts.surPanne) { try { opts.surPanne(cause); } catch (x) { console.error(x); } }      /* le moteur ne doit pas continuer de sonner derrière la carte */
       e.chargement(false);
       if (panneauPause) { panneauPause.fermer(); panneauPause = null; }
@@ -615,7 +637,7 @@
       e.enPause = oui;
       if (oui) e.tenir(false); // en pause, l'image suit de nouveau la page
       el.classList.toggle('en-pause', oui);
-      if (oui) { arrete(); if (film) film.pause(); finVerrou(); if (cause !== 'cache') redessine(); }
+      if (oui) { arrete(); eveille.lache(); if (cause !== 'cache') redessine(); }
       else { if (voulu && !enPlein()) e.plein(); veille(); }
       if (opts.surPause) { try { opts.surPause(oui, cause || ''); } catch (x) { console.error(x); } }
       else if (oui) {
@@ -658,7 +680,7 @@
       retire.forEach(function (f) { f(); });
       retire = []; tailles = []; panneaux = []; fn = null;
       if (visibleRetour) visibleRetour();
-      finVeille();
+      eveille.fin();
       canvas.width = canvas.height = 1;                                    /* d'abord : une image perdue avant d'être réduite reste dans la mémoire de l'iPhone */
       if (e.renderer) {
         try { e.renderer.setAnimationLoop(null); e.renderer.dispose(); e.renderer.forceContextLoss(); } catch (x2) {}
@@ -675,7 +697,7 @@
       }
       root.scrollTo(defil.x, defil.y);
       try { if (avantFocus && avantFocus.focus && avantFocus !== document.body) avantFocus.focus({ preventScroll: true }); } catch (x5) {}
-      if (courant === e) courant = null;
+      if (courant === e) { courant = null; if (menus) menus.tiens(); }
       opts = {}; // plus rien à appeler : ces fonctions tiendraient en mémoire toute la partie, et celle d'avant avec elle
       musique(document.body.getAttribute('data-jeu') || 'accueil');
     };
@@ -702,13 +724,14 @@
   function preparer(o) {
     if (courant) courant.fermer();
     courant = creer(copie(o));
+    if (menus) menus.lache();
     courant.plein();
     courant.chargement(0, '');
     return courant;
   }
   function ouvrir(o) {
     if (courant && courant._pret) courant.fermer();
-    if (!courant) { courant = creer(copie(o)); courant.plein(); }
+    if (!courant) { courant = creer(copie(o)); if (menus) menus.lache(); courant.plein(); }
     try { return courant._adopte(o || {}); } catch (x) {
       if (courant) courant.fermer();
       throw x;
@@ -717,7 +740,7 @@
 
   GG.sim.ecran = {
     ouvrir: ouvrir, preparer: preparer, disponible: disponible, choisirQualite: choisirQualite, choisirImage: choisirImage, oublie: oublie,
-    actuel: function () { return courant; }, NIVEAUX: NIVEAUX, _Regulateur: Regulateur, _temoinTrouve: temoinTrouve, _apprend: apprend, _sansVerrou: sansVerrou
+    actuel: function () { return courant; }, tenir: tenir, NIVEAUX: NIVEAUX, _Regulateur: Regulateur, _temoinTrouve: temoinTrouve, _apprend: apprend, _sansVerrou: sansVerrou
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.ecran;
 })(typeof self !== 'undefined' ? self : globalThis);
