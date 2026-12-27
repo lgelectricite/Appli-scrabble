@@ -1,14 +1,14 @@
 # Crampons (jeu `quad`) : reprendre le chantier dans une autre session
 
-À lire en premier, puis `docs/JEU-QUAD.md` (le cahier : contrats entre fichiers, poids, essais), `docs/V2-GUIDE.md` et `docs/JEUX-3D.md`. Tenu à jour le 26 décembre 2026.
+À lire en premier, puis `docs/JEU-QUAD.md` (le cahier : contrats entre fichiers, poids, essais), `docs/V2-GUIDE.md` et `docs/JEUX-3D.md`. Tenu à jour le 27 décembre 2026, jour de la mise en ligne.
 
 ## 1. La règle d’or : une seule session à la fois sur cette branche
-Tout le chantier est sur `claude/jeu-quad`. Avant de commencer : `git fetch origin claude/jeu-quad`, repartir de sa pointe, et vérifier auprès du propriétaire que l’autre session a passé la main.
+**Le jeu est en ligne depuis la version 78 de l’appli** : `main` le contient en entier. Pour le reprendre : `git fetch origin main claude/jeu-quad`, réunir d’abord `main` dans `claude/jeu-quad`, y travailler, et vérifier auprès du propriétaire que l’autre session a passé la main.
 Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un dossier de travail : il n’existe plus. Tout ce qui sert est dans le dépôt ; les fichiers de `js/` sont la seule vraie source.
 
 ## 2. Ce que le propriétaire a demandé (toujours valable)
 - Jeu de quad et de buggy ultra réaliste : missions, sorties libres, à plusieurs, cartes hyper réalistes, graphismes de qualité. « Les vrais, avec 4x4, blocage de différentiel, conduite et franchissement hyper réalistes en simulation. »
-- Branche `claude/jeu-quad` seulement ; ni `main`, ni `gh-pages`, ni pull request, sauf s’il le demande à la session qui publie. Ne pas changer `CACHE` dans `sw.js` hors publication.
+- Branche `claude/jeu-quad` seulement ; ni `main`, ni `gh-pages`, ni pull request, sans son accord, donné à chaque fois (« Oui mets sur gggames », le 27 décembre 2026, pour la version 78). Ne changer `CACHE` dans `sw.js` que pour publier, toujours vers un numéro plus grand.
 - JavaScript ES5 en scripts classiques, three.js r159 du dépôt, aucune adresse extérieure, tout marche sans Internet, progression dans `gg-quad`, créations originales (ni marque ni modèle réel).
 - Pièces communes de `js/sim/` : ne pas les modifier, sauf `charge.js`.
 - iPhone d’abord : paysage, inclinaison ou doigt ; 60 images par seconde visées, jamais moins de 30 ; au plus 180 appels de dessin, 350 000 triangles, 160 Mo de textures ; rien de créé dans la boucle ; tout libéré en quittant.
@@ -17,7 +17,7 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 - À la fin : un message de remise (branche, commit, fichiers, poids, essais, reste à faire).
 
 ## 3. Où en est le jeu
-**Fini, et entièrement joué par des essais, jusque dans le vrai Safari d’un Mac et d’un iPhone simulé ; jamais encore sur un vrai téléphone.**
+**Fini, en ligne, et entièrement joué par des essais, jusque dans le vrai Safari d’un Mac et d’un iPhone simulé ; pas encore vérifié sur un vrai téléphone.**
 - Conduite tout-terrain : quatre roues motrices, blocages, gamme courte, treuil, eau, boue ; quatre machines (quad Sanglier, quad sport Sauterelle, petit quad Grillon, buggy Tarasque).
 - Trois terrains réels au relief laser à 50 cm et à la photo à 20 cm (haute finesse, téléchargée carte par carte), qui se prolongent au-delà de leur bord ; maisons en vrai volume au bord des pistes ; ciel et météo, sons.
 - 27 missions aux temps d’or remesurés, sortie libre, neuf franchissements par terrain, « Rouler ensemble » de deux à six en 3D.
@@ -27,9 +27,9 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 | Ordre | Sujet | À prendre |
 |---|---|---|
 | 1 | **Un vrai iPhone** : fluidité, chaleur, mémoire, inclinaison, son, à plusieurs | `RESTES.md`, § 1 : les lieux et les gestes, dans l’ordre ; réglage « Compteur d’images » |
-| 2 | **Publier**, quand le propriétaire le demande : c’est l’affaire de la session qui publie | la branche contient `main` jusqu’à la version 77 ; changer `CACHE` ; `RESTES.md`, § 3 : défauts des pièces communes |
+| 2 | Les défauts des pièces communes, laissés tels quels à la mise en ligne | `RESTES.md`, § 3 |
 
-`RESTES.md` dit aussi les limites connues. `revue-iphone/` garde les 75 points des relectures (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données aux ateliers. Tout le dossier `docs/quad-suite/` pourra être effacé une fois le jeu publié.
+`RESTES.md` dit aussi les limites connues. `revue-iphone/` garde les 75 points des relectures (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données aux ateliers. Une fois le jeu essayé sur un vrai iPhone, tout le dossier `docs/quad-suite/` pourra être effacé.
 
 ## 4. Essais
 - Node : `node tests/tout.js`, et `test_quad.js`, `test_quad_physique.js`, `test_quad_sol.js`, `test_quad_relief.js`, `test_quad_missions.js`, `test_quad_jeu.js`, `test_quad_ensemble.js`, `test_quad_maisons.js` (ou d’un coup le lot `quad` de `tests/lot.js`) ; GitHub les passe à chaque envoi.
