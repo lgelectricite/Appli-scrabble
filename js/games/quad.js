@@ -1861,7 +1861,7 @@
     function dit(n) { D.toutRecu = Math.min(D.toutTotal, n); if (Date.now() - vu > 200) { vu = Date.now(); majTout(); } }
     (w.base ? GG.sim.charge.jeu('quad', { signal: s, progres: function (p, t, o) { if (o) dit(Math.min(w.base, o.octets)); } }) : Promise.resolve()).then(function () {
       return GG.sim.quadCharge.suite({ force: true, signal: s, progres: function (fait) { if (depart < 0) depart = fait; dit(w.base + fait - depart); } });
-    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = e.code === 'hors-ligne' ? 'Vous êtes hors ligne\u00a0: relancez le téléchargement quand le réseau sera revenu. Ce qui est déjà arrivé est gardé.' : messageDe(e); }).then(function () {
+    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = e.code === 'hors-ligne' ? 'Le réseau s’est coupé\u00a0: relancez le téléchargement quand il sera revenu. Ce qui est déjà arrivé est gardé.' : messageDe(e); }).then(function () {
       D.tout = false; D.toutStop = null;
       return peser().catch(function () {});
     });

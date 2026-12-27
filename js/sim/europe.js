@@ -1351,7 +1351,7 @@
       dit();
       return lot(l, 4, { signal: o.signal, priorite: 1e9, garder: 'tout', surOctets: function (n) { recu += n; dit(); } }).then(function () { retient(l); fini(); return sauve(); }, function (e) {
         fini();          // la carte et les terrains, eux, sont là : on ne dit pas que l’Europe manque
-        throw horsLigne() && (!e || !e.code || e.code === 'hors-ligne') ? erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: relancez le téléchargement quand le réseau sera revenu. Ce qui est déjà arrivé est gardé.') : e;
+        throw horsLigne() && (!e || !e.code || e.code === 'hors-ligne') ? erreur('hors-ligne', 'Le réseau s’est coupé\u00a0: relancez le téléchargement quand il sera revenu. Ce qui est déjà arrivé est gardé.') : e;
       })
         .then(function () { dire(1, texte, { octets: du, total: du }); return { octets: du, total: total(l), complet: true }; });
     });
