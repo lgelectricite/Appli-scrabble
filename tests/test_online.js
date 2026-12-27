@@ -101,6 +101,12 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   await jusqua(() => bis.readyState === 1, 3000); await pause(1500);
   check('Paul reprend sa place', B.lien.estOuvert() && !B.fin && bis.readyState === 3, [B.lien.estOuvert(), B.fin, bis.readyState]);
 
+  console.log('--- L’hôte quitte à peine revenu ---');
+  const avantFin = H.lien.appel; H.lien.ws.terminate();
+  const revenu = await jusqua(() => H.lien.appel !== avantFin, 6000);
+  H.lien.close();
+  check('sa question ne partira pas : aucune minuterie ne reste derrière lui', revenu && !!H.lien.appel && H.lien.appel._destroyed === true, [revenu, !!H.lien.appel]);
+
   for (const ws of muets) ws.terminate();
   for (const t of [H, A, A2, B]) t.lien.close();
   await relais.arreter();

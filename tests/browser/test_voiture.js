@@ -310,7 +310,8 @@ function installe(source) {
     b = await p.evaluate(() => BRUITS.filter(x => x[0] === 'demarrer')); check('elle a démarré avec son vrai démarreur : plus d’une seconde avant que le moteur prenne', b.length === 1 && b[0][1] > 1 && b[0][1] < 5, b);
     await p.evaluate(() => { GG.sim.test.jeu().marque = 1; GG.sim.test.jeu().e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
     await p.waitForSelector('.sim-panneau'); await attends(1500); b = await son(); check('l’image se coupe : plus un bruit', /L’image s’est coupée/.test(await p.locator('.sim-panneau').textContent()) && b.niveau < 0.0003, b);
-    await p.locator('.sim-panneau button').first().click(); await p.waitForFunction(() => { const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!j && !j.marque && GG.sim.test.etat().phase === 'route'; });
+    /* la partie se rouvre en entier : près de trois minutes sur une machine chargée */
+    await p.locator('.sim-panneau button').first().click(); await p.waitForFunction(() => { const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!j && !j.marque && GG.sim.test.etat().phase === 'route'; }, null, { timeout: 480000 });
     await dessine(false); await attends(3000); b = await son(); check('elle revient, et son vrai moteur avec elle', b.vrai && b.niveau > 0.004, b); await dessine(true); }
   check('la mission repart sans rien demander au réseau (' + n + ' teintes)', s.mission === 'cles' && n > 60 && net.n === 0, [s.mission, n, net.n]);
   /* un habitacle qui n’est jamais arrivé sur ce téléphone : on regarde du capot, pas depuis une caisse vide */
