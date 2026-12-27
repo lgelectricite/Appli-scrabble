@@ -83,14 +83,23 @@ function outils() {
     const a = T.plat(pas), x = cam.position.x; cam.position.x += dx; cam.updateMatrixWorld(); m.maj(0, cam, cam.position); const b = T.plat(pas, a.centre), r = { surPlace: +pareil(a.d, b.d, pas, 0, 0).toFixed(3), suit: +pareil(a.d, b.d, pas, dx, 0).toFixed(3) };
     cam.position.x = x; cam.updateMatrixWorld(); m.maj(0, cam, cam.position); return r;
   };
-  /* un cercle se verrait-il à D mètres de la caméra ? Écart moyen entre deux points voisins de part et d’autre, comparé à celui de leurs voisins */
-  T.cercle = D => {
-    const px = T.peint(), V = new THREE.Vector3(), n = [0, 0], s = [0, 0], q = (x, y) => { const o = (y * L + x) * 4; return px[o] * .3 + px[o + 1] * .59 + px[o + 2] * .11; }, loin = new Float32Array(L);
-    for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) {
-      V.set((x + .5) / L * 2 - 1, (y + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const e = V.y < -.02 ? -cam.position.y / V.y : 1e9;
-      if (y) { const a = loin[x]; if (a > .9 * D && e < 1.1 * D) { const i = (a - D) * (e - D) <= 0 ? 0 : 1; n[i]++; s[i] += Math.abs(q(x, y) - q(x, y - 1)); } } loin[x] = e;
+  /* un cercle se verrait-il à D mètres de la caméra, en plein reflet du soleil ? Dans chaque colonne de l’image, les deux points voisins de part et d’autre, ceux d’avant et ceux d’après (à 4 % près).
+     Sur n images, chacune ailleurs et à un autre moment : l’écart des deux points comparé à ceux d’à côté (1 : le même), la marche, le même avec son signe (0 : le même ton des deux côtés), et le
+     grain, l’écart d’avant comparé à celui d’après (1 : la même mer) */
+  T.cercle = async (D, n) => {
+    const V = new THREE.Vector3(), ou = [], s = [0, 0, 0], m = [0, 0, 0], y0 = .37 * D; await T.place(y0, 205, -22);
+    for (let x = 0; x < L; x++) {
+      const l = [[], [], []]; let a = 0; for (let y = 0; y < H; y++) {
+        V.set((x + .5) / L * 2 - 1, (y + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const e = V.y < -.02 ? -y0 / V.y : 1e9;
+        if (a > .96 * D && e < 1.04 * D) l[(a - D) * (e - D) <= 0 ? 0 : a < D ? 1 : 2].push(y * L + x); a = e;
+      }
+      if (l.every(q => q.length)) ou.push(l);
     }
-    return { points: n[0], rapport: +(s[0] / n[0] / (s[1] / n[1])).toFixed(3) };
+    for (let k = 0; k < n; k++) {
+      await T.place(y0, 205, -22, 1733 * k); await T.vit(1, 37); const px = T.peint(), q = o => px[4 * o] * .3 + px[4 * o + 1] * .59 + px[4 * o + 2] * .11;
+      ou.forEach(c => c.forEach((l, i) => l.forEach(o => { const d = q(o) - q(o - L); s[i] += Math.abs(d) / l.length; m[i] += d / l.length; })));
+    }
+    const cote = (s[1] + s[2]) / 2; return { points: ou.length * n, rapport: +(s[0] / cote).toFixed(3), marche: +((m[0] - (m[1] + m[2]) / 2) / cote).toFixed(3), grain: +(s[1] / s[2]).toFixed(3) };
   };
 
   /* ------------------------------ les nuages */
@@ -154,7 +163,7 @@ if (require.main !== module) { module.exports = { outils }; return; }
 (async () => {
   const { chromium } = require('playwright'), browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await (await browser.newContext({ viewport: { width: 956, height: 440 }, serviceWorkers: 'block' })).newPage(), fautes = []; page.setDefaultTimeout(120000);
-  page.on('pageerror', e => fautes.push('page : ' + e.message)); page.on('console', x => { if ((x.type() === 'error' || x.type() === 'warning') && !/GPU stall|Automatic fallback|GroupMarkerNotSet|Service Worker|build\/three|Failed to load resource/.test(x.text())) fautes.push(x.text().slice(0, 400)); });
+  page.on('pageerror', e => fautes.push('page : ' + e.message)); page.on('console', x => { if ((x.type() === 'error' || x.type() === 'warning') && !/GPU stall|performance warning|Automatic fallback|GroupMarkerNotSet|Service Worker|build\/three|Failed to load resource/.test(x.text())) fautes.push(x.text().slice(0, 400)); });
   await page.route(/open-meteo\.com/, q => q.abort());
   const C = (nom, ...a) => page.evaluate(([n, a]) => CROISIERE[n](...a), [nom, a]), garde = async nom => { if (CAPTURES) { fs.mkdirSync(CAPTURES, { recursive: true }); fs.writeFileSync(path.join(CAPTURES, nom + '.png'), Buffer.from(await C('png'), 'base64')); } };
   try {
@@ -167,7 +176,7 @@ if (require.main !== module) { module.exports = { outils }; return; }
         check('à ' + y + ' m, aucun carreau de vagues ne se répète', q.dehors < 3000 && (y === 3000 ? q.c127 < .035 : q.e641 < .15), q); check('… et la mer y a encore du grain', q.contraste > 4, q.contraste);
         const a = await C('ancre', pas, y / 10); check('… qui reste à sa place quand l’avion avance', a.surPlace > .5 && a.surPlace > a.suit + .3, a);
       }
-      for (const [D, y] of [[700, 500], [1900, 1400], [4000, 3000]]) { await C('place', y, 90, -40); await C('vit', 2, .2); const q = await C('cercle', D); check('aucun cercle à ' + D + ' m, où une vague change d’échelle', q.points > 300 && q.rapport < 1.25, q); }
+      for (const D of [700, 1900, 4000]) { const q = await C('cercle', D, 12); check('aucun cercle à ' + D + ' m, où une vague change d’échelle', q.points > 9000 && q.rapport < 1.15 && Math.abs(q.marche) < .13 && Math.abs(q.grain - 1) < .1, q); }
     }
 
     if (veut('nuages')) for (const qualite of ['normale', 'eco']) {
