@@ -226,11 +226,13 @@ un tampon qui va du début des indices jusqu’à la fin du morceau. Avec une gr
    8 Mo de copies.
 
 **Le piège de la netteté dans une branche (en préparant la version 82, la mer clignotait au ras des côtes).** `texture2D` choisit sa finesse en comparant les coordonnées
-des quatre points d’un même carré. Sous un `if` qui n’est vrai que pour certains d’entre eux (`if ( eau > 0.0 ) … mer( … )`), la carte graphique n’exécute
-pas la branche des autres : si les coordonnées y sont **choisies** (`a ? b : c`, ou un `if` de plus), celles des autres points sont ce qu’un dessin précédent
-a laissé là, et la couleur change d’une image à l’autre. On les **calcule** donc (`mix( b, c, step( 700.0, dist ) )`), ou l’on donne la finesse soi-même
-(`textureLod`). Seules les versions récentes de Chrome le montrent dans nos essais (la 161 des machines de GitHub, pas la 158) : `constante` dans
-`tests/browser/test_avion_croisiere.js`, et les « arbres lointains » de `test_quad_image.js`, redessinent la même image et n’acceptent aucun point d’écart.
+des quatre points d’un même carré. Sous un `if` qui n’est vrai que pour certains d’entre eux (`if ( eau > 0.0 ) … mer( … )`), la carte graphique n’exécute pas la
+branche des autres : leurs coordonnées sont ce qu’un dessin précédent a laissé là, et la couleur change d’une image à l’autre. Sous un tel `if`, on mesure donc
+l’avancée **avant** la branche (`dFdx`, `dFdy`) et l’on lit avec `textureGrad` (la mer : `vagues`, `grains` ; le sol d’Europe : `gx`, `gy`), ou l’on donne la finesse
+(`textureLod`) ; jamais `texture2D`, sauf si ce qu’on y lit ne pèse rien au bord. Cela ne se voit ni partout ni pareil : rien avec Chrome 158 ; avec le Chrome 161 des
+machines de GitHub, seulement quand les coordonnées sont choisies (`a ? b : c`) ; sur une puce d’Apple, dès qu’il y a une branche. `constante` dans
+`tests/browser/test_avion_croisiere.js` (et, sur Mac, `tests/safari/avion_croisiere.js`), et les « arbres lointains » de `test_quad_image.js`, redessinent la même image et
+n’acceptent aucun point d’écart.
 
 ### 4.5 `GG.sim.commandes` (js/sim/commandes.js)
 ```

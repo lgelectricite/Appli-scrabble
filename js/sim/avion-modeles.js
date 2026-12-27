@@ -2925,13 +2925,19 @@
     if (disq) { disqP = new THREE.Mesh(disq.geometry, disq.poste); disqP.renderOrder = 5; disqP.frustumCulled = false; cock.add(disqP); }
     var hab = o.sansCockpit ? null : creerHabitacle(id, { THREE: THREE, monde: monde, qualite: q, groupe: cock, jeter: jeter, unites: o.unites, soleil: o.soleil });
 
+    /* Ses pièces transparentes ne gardent pas la profondeur : un nuage dessiné après elles (39 à 40) les efface, même à vingt kilomètres derrière. Tant qu'aucun ne peut passer
+       entre l'œil et l'avion (monde.decor.degage), elles viennent donc après les nuages, dans le même ordre entre elles */
+    var claires = [], rang = 0;
+    function claire(o) { if (o) { claires.push({ o: o, r: o.renderOrder }); o.renderOrder += rang; } }
+    function ranger() { var r = !o.fixe && monde && monde.decor && monde.decor.degage ? 40 : 0; if (r !== rang) { rang = r; claires.forEach(function (c) { c.o.renderOrder = c.r + r; }); } }
+    [verre, disq, disqP, halo, cone, chaud].forEach(claire);
     var allume = null, phares = null, fumee = null, veutFumee = false, givre = null, traineesVoulues = null, etin = [], reglEffets = true, flexe = 0, flexV = 0, avantX = null, Vx = 0, Vy = 0, Vz = 0, t = 0, v = null, eau0 = 0, ecoule = 0, dernierEau = 0;
     var tm = { train: null, volets: 0, aero: 0, inv: 0, trappe: 0, regime: 0 };
     function suit(c, cible, taux, dt) { return c < cible ? min(cible, c + taux * dt) : max(cible, c - taux * dt); }
 
     /* pose toutes les pièces d'après l'état */
     function maj(e, dt) {
-      e = e || {}; dt = borne(nb(dt, 0), 0, 0.1); t += dt;
+      e = e || {}; dt = borne(nb(dt, 0), 0, 0.1); t += dt; ranger();
       var q4 = e.q, gv_ = e.gouvernes || e.commandes || {}, cmd = e.commandes || {}, i, g, os = S.os, vit = nb(e.vv, nb(e.vi, 0)), nuit = nb(e.nuit, monde ? nb(monde.nuit, 0) : 0);
       if (typeof e.x === 'number' && !o.fixe) groupe.position.set(e.x, e.y, e.z);
       if (q4 && !o.fixe) groupe.quaternion.set(q4.x, q4.y, q4.z, q4.w);
@@ -3020,7 +3026,7 @@
       if (!o.fixe && reglEffets) vitre(e, vit, regime);
       uni.uLum.value = mel(1, 0.05, nuit);
       if (fumee || veutFumee) {
-        if (!fumee) { fumee = new Fumee(THREE, q === 'eco' ? 220 : 420, f.fumee); jeter.push(fumee.o.geometry, fumee.o.material); }
+        if (!fumee) { fumee = new Fumee(THREE, q === 'eco' ? 220 : 420, f.fumee); jeter.push(fumee.o.geometry, fumee.o.material); claire(fumee.o); }
         if (!fumee.o.parent && groupe.parent) groupe.parent.add(fumee.o);
         fumee.actif = veutFumee;
         var c = K.traine[0]; V1.set(c.x, c.y, c.z).applyQuaternion(groupe.quaternion).add(groupe.position);
@@ -3070,7 +3076,7 @@
       var alt = nb(e.altitude, p.y), tv = traineesVoulues, froid = tv && tv.hautes !== undefined ? tv.hautes : lisse(7600, 8800, alt), humide = tv && tv.saumons !== undefined ? tv.saumons : borne(max(pluie * 1.6, met ? lisse(0.55, 0.95, nb(met.nuages, 0)) * lisse(nb(met.base, 1300) * 0.25, nb(met.base, 1300) * 0.9, p.y) : 0) + (D ? nb(D.dansNuage, 0) : 0), 0, 1) * lisse(1.15, 1.9, nb(e.g, 1) + 0.75 * volets), oui = false;
       if (tv && tv.saumons === undefined && nb(e.g, 1) > 3.2) humide = 1; if (!tv && nb(e.g, 1) > 3.2) humide = max(humide, lisse(3.2, 5, e.g) * 0.8);
       for (k = 0; k < lignes.length; k++) { forces[k] = lignes[k].genre ? (e.auSol || vit < 28 ? 0 : humide) : froid * lisse(0.12, 0.35, nb(reg ? reg[k] : regime, 0)); if (forces[k] > 0.02) oui = true; }
-      if (oui && !sillages) { sillages = new Trainees(THREE, lignes, q === 'eco' ? 40 : 72); jeter.push(sillages.o.geometry, sillages.o.material); }
+      if (oui && !sillages) { sillages = new Trainees(THREE, lignes, q === 'eco' ? 40 : 72); jeter.push(sillages.o.geometry, sillages.o.material); claire(sillages.o); }
       if (sillages) { if (!sillages.o.parent && groupe.parent) { groupe.parent.add(sillages.o); sillages.o.position.copy(p); } if (oui || sillages.o.visible) { var ls = monde && monde.uniformes, lu = sillages.uni.uLum.value; if (ls && ls.uLumCoul && ls.uCielE) { var so_ = ls.uLumCoul.value, ci_ = ls.uCielE.value; lu.setRGB((so_.x * 0.85 + ci_.x) / PI, (so_.y * 0.85 + ci_.y) / PI, (so_.z * 0.85 + ci_.z) / PI); } else lu.setScalar(mel(1.05, 0.05, nuit)); sillages.maj(dt, forces, p, groupe.quaternion, V1, max(vit, 30)); } }
     }
     var V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), phareMis = false, vus = [], vusP = [], Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), HAUT = new THREE.Vector3(0, 1, 0);

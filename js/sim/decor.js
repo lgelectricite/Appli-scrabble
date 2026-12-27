@@ -1855,7 +1855,7 @@
 
     /* vus de haut, ces nuages-là s'arrêtent à « portee ». Au-delà, jusqu'à AULOIN : ceux des mêmes cellules, à leur vraie place et à leur taille, en un à trois panneaux chacun.
        La carte graphique décide de tout (il y a une cellule par point de la grille, rangées de la plus lointaine à la plus proche) : le processeur ne donne que la place de la caméra */
-    var AULOIN = A.qualite === 'eco' ? 60000 : 100000, uL = null, loin = null;
+    var AULOIN = A.qualite === 'eco' ? 60000 : 100000, uL = null, loin = null, baseLoin = 0;
     if (uPortee) (function () {
       var pas = 9300 / CEL, r0 = Math.floor(.6 * PORTEE / pas) - 1, r1 = Math.ceil(AULOIN / pas) + 1, r2 = A.qualite === 'eco' ? 0 : Math.ceil(50000 / pas), place = new Int32Array(r1 * 4 + 2), t = null, tours, a, b, r, k, n = 0;
       for (tours = 0; tours < 2; tours++) {               // rangées par anneaux d'un quart de cellule, du plus loin au plus près : on les compte, puis on les pose
@@ -1868,7 +1868,8 @@
       uL = { mGrain: UM.mGrain, mCourbe: UM.mCourbe, uCase: { value: new Int32Array(2) }, uPart: { value: new THREE.Vector2() }, uVue: { value: new THREE.Vector4() }, uBase: { value: new THREE.Vector4() } };
       for (k in uN) uL[k] = uN[k];
       var gl = A.instances(base, [['iL', t, 4, 1]], t.length / 4);
-      loin = new THREE.Mesh(gl, A.nuanceur({ u: uL, vs: ['attribute vec4 iL; uniform sampler2D mGrain; uniform vec2 mCourbe; uniform ivec2 uCase; uniform vec2 uPart; uniform vec4 uVue; uniform vec4 uBase; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;',
+      /* un panneau sur deux est retourné, pour varier les formes : la carte graphique le prend pour une face arrière, d'où les deux faces */
+      loin = new THREE.Mesh(gl, A.nuanceur({ side: THREE.DoubleSide, u: uL, vs: ['attribute vec4 iL; uniform sampler2D mGrain; uniform vec2 mCourbe; uniform ivec2 uCase; uniform vec2 uPart; uniform vec4 uVue; uniform vec4 uBase; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;',
         /* les tirages de decor.js (hache, suite) : la même cellule donne le même nuage que de près */
         'float hache(ivec2 p) { uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return float((h ^ (h >> 16u)) >> 8u) / 16777216.; }',
         'uint etat; float tire() { etat += 0x6D2B79F5u; uint t = (etat ^ (etat >> 15u)) * (1u | etat); t = (t + (t ^ (t >> 7u)) * (61u | t)) ^ t; return float((t ^ (t >> 14u)) >> 8u) / 16777216.; }',
@@ -1879,7 +1880,7 @@
         '  v = mix(v, .5 + 1.15 * (.6 * dBruit(vec2(c) / 2.7 + 40.) + .4 * dBruit(vec2(c) / 13. + 7.) - .5), .75 * k);',       // le bruit des ombres revient tous les 9 km : de loin, on le verrait
         '  float sur = v - uVue.y - .05 * (hache(c) - .3); if (sur < 0.) return; al *= mix(1., smoothstep(0., .05, sur), min(1., k * 12.)); if (al < .004) return;',       // et en fondu : de plus près, il décide moins
         '  etat = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u); float s = smoothstep(uVue.y - .02, uVue.y + .22, v), R = mix(260., 900., pow(s, .8)) * (.8 + .5 * tire()), H = R * mix(.45, 1.05, tire() * (.4 + .6 * s)), ex = .75 + .5 * tire(), an = tire() * 6.28, y = uBase.x + (tire() - .5) * 90.;',
-        '  float un = smoothstep(38000., 50000., D), e = tire() * 6.28; vec3 o = vec3(0., .24 * H, 0.); vec2 t = vec2(mix(.80, .98, un), mix(.52, .62, un)) * R;',
+        '  float un = max(uBase.z, smoothstep(38000., 50000., D)), e = tire() * 6.28; vec3 o = vec3(0., .24 * H, 0.); vec2 t = vec2(mix(.80, .98, un), mix(.52, .62, un)) * R;',
         '  if (iL.z > .5) { al *= 1. - un; if (al < .004) return; e += iL.z * 2.4; o = iL.z > 1.5 ? vec3(cos(e) * .24 * R, .66 * H, sin(e) * .24 * R) : vec3(cos(e) * .55 * R, .20 * H, sin(e) * .55 * R); t = vec2(iL.z > 1.5 ? .44 : .50) * R; }',
         '  float cb = max(D - mCourbe.x, 0.); vec3 ce = vec3(r.x, y - dCam.y - cb * cb * mCourbe.y, r.y) + o, z = -normalize(ce), x = normalize(cross(vec3(0., 1., 0.), z)), w = cross(z, x); if (h > .5) x = -x;',
         '  vec3 d = x * position.x * t.x + w * position.y * t.y, p = ce + d; vM = vec4(floor(fract(h * 31.7 + iL.z * .37) * 8.), al, R, 0.); vP = p + dCam; vO = vec3(o.x / R, (o.y / H - .32) * .95, o.z / R) + d / R;',
@@ -1984,24 +1985,27 @@
       else { dec[0] -= A.vent.x * dt / ech; dec[1] -= A.vent.z * dt / ech; }
       if (UM.uCimeS && UM.uSoleil && UM.uSoleil.value.y > -.06) uN.uCime.value.setRGB(UM.uCimeS.value.x, UM.uCimeS.value.y, UM.uCimeS.value.z).multiplyScalar(lisse(-.06, .02, UM.uSoleil.value.y) / Math.PI).lerp(A.u.dSolC.value, lisse(.10, .30, UM.uSoleil.value.y)); else uN.uCime.value.copy(A.u.dSolC.value);
       uN.uCime.value.multiplyScalar(1 - .75 * plein * lisse(A.met.base + 400, A.met.base, A.cam.y)); uN.uGris.value = lisse(.35, .8, A.met.nuages);
-      if (couv <= .02) { me.visible = dessous.visible = dessus.visible = voile.visible = false; if (loin) loin.visible = false; d.dansNuage = 0; api.total = 0; return; }
+      if (couv <= .02) { me.visible = dessous.visible = dessus.visible = voile.visible = false; if (loin) loin.visible = false; d.dansNuage = 0; d.degage = true; api.total = 0; return; }
       if (uPortee) {
         tout = tout || A.rapide > 0;                      // derrière le rideau : chaque nuage est entier dès la première image
         plongee = plein > .5 ? 0 : lisse(A.met.base + 1500, A.met.base + 4000, c.y); v = melange(PORTEE, borne(manque, .7 * PORTEE, LOIN), plongee);
         portee += tout ? v - portee : borne(v - portee, -4000 * dt, 4000 * dt); uPortee.value.set(portee * .8, portee, plongee);
         VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        baseLoin += tout || !loin.visible ? A.met.base - baseLoin : borne(A.met.base - baseLoin, -20 * dt, 20 * dt);       // le plafond change : ils glissent, comme ceux de près
         v = plongee * (1 - plein) * couv;
         if ((loin.visible = v > .01)) {
           dx = (c.x / ech + dec[0]) * CEL; dz = (c.z / ech + dec[1]) * CEL; i = Math.floor(dx); j = Math.floor(dz);
-          uL.uCase.value[0] = i; uL.uCase.value[1] = j; uL.uPart.value.set(dx - i, dz - j); uL.uVue.value.set(ech / CEL, seuil, portee, v); uL.uBase.value.set(A.met.base, AULOIN, 0, 0);
+          uL.uCase.value[0] = i; uL.uCase.value[1] = j; uL.uPart.value.set(dx - i, dz - j); uL.uVue.value.set(ech / CEL, seuil, portee, v); uL.uBase.value.set(baseLoin, AULOIN, A.qualite === 'eco' ? 1 : 0, 0);
         }
       }
       if (api.image % (plongee ? 8 : 20) === 0 || sale || tout) { recenser(sale || tout); sale = false; } api.image++;
+      var sommet = A.met.base + EPAIS + 60, pied = A.met.base - 110;               // du plus haut des nuages d'ici au plus bas : voir d.degage, à la fin
       for (i = 0; i < NB; i++) {
         n = liste[i]; if (!n.on) continue;
         n.x = (n.qx - dec[0]) * ech; n.z = (n.qz - dec[1]) * ech; dx = n.x - c.x; dz = n.z - c.z; D = n.d = Math.sqrt(dx * dx + dz * dz);
         if (n.sol === undefined || (api.image + i) % 60 === 0 || n.cleSol !== n.cle) { n.cleSol = n.cle; n.sol = Math.max(M.hauteur(n.x, n.z), M.hauteur(n.x + n.R * .6, n.z), M.hauteur(n.x - n.R * .6, n.z), M.hauteur(n.x, n.z + n.R * .6), M.hauteur(n.x, n.z - n.R * .6)); }
         var y0 = Math.max(n.y, n.sol + 280); n.yy = n.yy === undefined || n.k <= 0 ? y0 : n.yy + borne(y0 - n.yy, -20 * dt, 20 * dt);
+        if (n.yy + 1.5 * n.H > sommet) sommet = n.yy + 1.5 * n.H; if (n.yy - 60 < pied) pied = n.yy - 60;
         /* un nuage tout proche qui arrive : c’est la caméra qui vient de tourner vers lui, il ne traîne pas */
         n.k = tout ? n.vise : borne(n.k + (n.vise ? dt : -dt) * (plongee || uPortee && D < .8 * portee ? 1.2 : .35), 0, 1); v = n.k * lisse(portee, portee * .86, D); if (plein > .5) v *= lisse(bord, bord * .55, D); if (v <= .003 || uPortee && D > 3000 && ailleurs(n.qx, n.qz)) continue;
         /* au loin, moins de bouffées ; en Europe elles viennent une à une, à mesure que l’on approche, au lieu de changer d’un coup la forme du nuage */
@@ -2033,6 +2037,8 @@
         dessous.material.uniforms.uAlt.value = b; dessus.material.uniforms.uAlt.value = h; dessous.visible = c.y < b + 60; dessus.visible = c.y > h - 60;
         dn = Math.max(dn, uS.uCouv.value * lisse(b - 70, b + 50, c.y) * lisse(h + 70, h - 50, c.y) * 1.2);
       } else dessous.visible = dessus.visible = false;
+      /* l’œil et l’avion tous deux au-dessus des nuages, ou tous deux dessous : aucun ne passe entre eux. L’avion dessine alors ses feux et ses traînées par-dessus (avion-modeles.js) */
+      v = A.sujet; d.degage = Math.min(c.y, v.y) > sommet || Math.max(c.y, v.y) < pied;
       dn = borne(dn * 1.5, 0, 1); densite += (dn - densite) * (tout ? 1 : Math.min(1, dt * 5)); d.dansNuage = densite < .003 ? 0 : densite;
       voile.visible = densite > .01; uW.uK.value = densite * .97;
       if (voile.visible) { v = A.sujet; o = Math.sqrt((v.x - c.x) * (v.x - c.x) + (v.y - c.y) * (v.y - c.y) + (v.z - c.z) * (v.z - c.z)); uW.uLoin.value = o < 200 ? Math.max(34, o * 1.35 + 8) : 34; uW.uSol.value = Math.max(1, c.y - Math.max(0, M.hauteur(c.x, c.z))); }
@@ -2909,7 +2915,7 @@
 
   /* ================================================================== assemblage */
   function creer(o) {
-    var A = new Atelier(o), THREE = A.THREE, d = { groupe: A.groupe, dansNuage: 0 }, sans = String(o.sans || '').split(','), parties = [], bati;
+    var A = new Atelier(o), THREE = A.THREE, d = { groupe: A.groupe, dansNuage: 0, degage: false }, sans = String(o.sans || '').split(','), parties = [], bati;
     /* azur : la partie n’existe que sur la Côte d’Azur ; elle dort quand on en est loin */
     function part(nom, F, azur) { if (sans.indexOf(nom) >= 0 || !F) return null; var p = F(A, d); p.nom = nom; p.azur = !!azur && A.europe; parties.push(p); A[nom] = A[nom] || p; return p; }
     /* les bâtiments de la zone pour les ombres et les arbres : rien quand elle dort */

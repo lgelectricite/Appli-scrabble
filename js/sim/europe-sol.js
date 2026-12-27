@@ -1069,11 +1069,11 @@
     '  float baisse = mBaisse( rel.xz ), plongee = camY - vHaut.y + baisse;',
     '  if ( rel.y < -0.001 && plongee > 0.0 && min( haut, camY + rel.y + baisse ) < vHaut.y ) { rel *= min( 1.0, plongee / - rel.y ); haut = vHaut.y; }',
     '  vec3 P = vec3( cameraPosition.x + rel.x, haut, cameraPosition.z + rel.z );',
-    '  float dist = length( rel ), px = dist * uPixel; vec3 V = rel / dist;',
+    '  float dist = length( rel ), px = dist * uPixel; vec3 V = rel / dist; vec4 dxz = vec4( dFdx( rel.xz ), dFdy( rel.xz ) );',
     '  float d = - 1000.0, bati = 0.0, eau = 1.0, reste = 1.0, lumiere = 0.0; vec3 alb = vec3( 0.0 ), N = vec3( 0.0, 1.0, 0.0 ); vec2 g = vec2( 0.0 );',
     '#ifdef PRES',
     /* l’empreinte du point sur le sol, une ellipse : son petit axe choisit l’étage, sauf si elle s’étire plus que ne sait lire l’anisotropie. Un versant qui nous fait face reste donc net */
-    '  vec2 dx = dFdx( rel.xz ), dy = dFdy( rel.xz ); vec4 f = vec4( 0.0 ); float ds = dot( dx, dx ) + dot( dy, dy ), dt = dx.x * dy.y - dx.y * dy.x, axe = sqrt( 0.5 * ( ds + sqrt( max( ds * ds - 4.0 * dt * dt, 0.0 ) ) ) ), large = max( abs( dt ) / max( axe, 1e-6 ), axe / ETIRE );',
+    '  vec2 dx = dxz.xy, dy = dxz.zw; vec4 f = vec4( 0.0 ); float ds = dot( dx, dx ) + dot( dy, dy ), dt = dx.x * dy.y - dx.y * dy.x, axe = sqrt( 0.5 * ( ds + sqrt( max( ds * ds - 4.0 * dt * dt, 0.0 ) ) ) ), large = max( abs( dt ) / max( axe, 1e-6 ), axe / ETIRE );',
     '  if ( vTuile.x >= 0.0 ) for ( int l = 0; l < ETAGES; l ++ ) {',
     '    vec4 h = uPhases[ l ]; float t = h.z, s = 1.0 / ( t * COTE_TAPIS ); vec4 c = uCadres[ l ]; vec2 b = min( rel.xz - c.xy, c.zw - rel.xz ) / t;',
     '    float w = clamp( min( b.x, b.y ) / 80.0, 0.0, 1.0 ) * ( 1.0 - smoothstep( 1.0, 2.0, large / t ) ) * reste;',
@@ -1132,7 +1132,7 @@
     '    float abri = vTuile.x < 0.0 ? 0.0 : smoothstep( 2.0, 14.0, ( textureLod( uCouches, vec3( vUV, vTuile.x ), log2( 65536.0 / vCote ) ).r * 255.0 / 8.0 - 16.0 ) * vCote / 512.0 ), ferme = max( max( step( 0.05, abs( vHaut.y ) ), smoothstep( 3.0, 10.0, haut ) ), abri );',
     /* une eau fermée n’a pas de houle, et d’autant moins de vagues qu’elle est étroite : un fleuve luit au soleil, il ne crépite pas */
     '    mCalme = mix( 1.0, mix( 0.5, 0.06, smoothstep( -128.0, -30.0, d ) ), ferme );',
-    '    col = mix( col, mer( rel.xz, V, dist, alb, min( d, -45.0 * ferme ), lum ), eau );',
+    '    col = mix( col, mer( rel.xz, dxz, V, dist, alb, min( d, -45.0 * ferme ), lum ), eau );',
     '  }',
     '  gl_FragColor = vec4( mBrume( col, rel, camY ), 1.0 );',
     '  #include <tonemapping_fragment>',

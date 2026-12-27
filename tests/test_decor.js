@@ -282,6 +282,14 @@ async function nuages() {
   check('… et posés, comme ceux de près, sur les ombres du sol', loin.visible && cale() < 1e-6 && u.uVue.value.x === CEL && u.uVue.value.z === P.y && u.uVue.value.w === 1 && u.uBase.value.y === 100000, cale().toExponential(1) + ' ' + u.uVue.value.toArray().map((v) => +v.toFixed(3)));
   m.glisser(16384, -8192, b.d); await b.image(1, 300 - 16384, 10500, 200 + 8192, 1300 - 16384, 10300, 200 + 8192); const ap = ici(); check('… et l’origine peut glisser : la même cellule, au même point', la.every((v, i) => Math.abs(v - ap[i]) < 1e-6), la + ' puis ' + ap); m.glisser(-16384, 8192, b.d);
   for (const [n, vu] of [[0, false], [.12, true], [.9, false], [.5, true]]) { b.d.meteo({ nuages: n }); await b.image(2, 300, 10500, 200, 1300, 10300, 200); check('… ' + ({ 0: 'ciel clair : aucun', .12: 'beau temps : là', .9: 'ciel couvert : la nappe suffit', .5: 'et de retour' })[n], loin.visible === vu); }
+  check('… leurs deux faces se dessinent (un panneau sur deux est retourné), en un seul passage', loin.material.side === THREE.DoubleSide && loin.material.forceSinglePass === true);
+  /* le plafond change en vol : ceux du lointain montent comme ceux de près, sans saut */
+  { const y0 = u.uBase.value.x; b.d.meteo({ base: 1440 }); await b.image(1, 300, 10500, 200, 1300, 10300, 200); const y1 = u.uBase.value.x; await b.image(60, 300, 10500, 200, 1300, 10300, 200); const y2 = u.uBase.value.x; await b.image(200, 300, 10500, 200, 1300, 10300, 200);
+    check('… et montent de 20 m par seconde quand le plafond monte', y0 === 1300 && y1 - y0 > 0 && y1 - y0 < 1 && Math.abs(y2 - y0 - 61 * 20 / 30) < .1 && u.uBase.value.x === 1440, [y0, y1, y2, u.uBase.value.x].map((v) => +v.toFixed(2)).join()); b.d.meteo({ base: 1300 }); }
+  /* l’avion peut-il dessiner ses feux et ses traînées par-dessus les nuages ? Oui tant qu’aucun ne peut passer entre l’œil et lui */
+  const devant = async (yCam, yAvion, n, dx) => { b.d.meteo({ nuages: n }); await b.image(30, 300, yCam, 200, 1300, yCam, 200, { x: 300 + (dx || 50), y: yAvion, z: 200 }); return b.d.degage; };
+  const vus = []; for (const q of [[10500, 10490, .5], [700, 690, .5], [2000, 1990, .5], [30, 10500, .5, 4000], [2000, 1990, 0], [10500, 10490, .9], [700, 690, .9], [700, 10500, .9, 4000]]) vus.push(await devant(...q) ? 1 : 0);
+  check('l’avion sait quand aucun nuage ne peut le cacher : au-dessus d’eux, dessous, ou ciel clair ; ni parmi eux, ni vu de la tour', vus.join() === '1,1,0,0,1,1,1,0', vus.join()); b.d.meteo({ nuages: .5 });
   U.mNuagesB.value.x = .8; await b.image(250, 300, 700, 200, 1300, 690, 200);
   /* un saut, rideau baissé : dès la première image, pas un nuage n’est à moitié là */
   const saut = b.d.attendre(60300, 700, 40200); await b.image(1, 60300, 700, 40200, 61300, 690, 40200); await saut; await b.image(1, 60300, 700, 40200, 61300, 690, 40200);

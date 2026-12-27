@@ -875,30 +875,35 @@
   ].join('\n');
 
   /* ---- la mer ---- */
-  /* xz : mètres dans le monde ; en Europe, mètres depuis la caméra : les motifs restent fins et ancrés au sol si loin que l'on aille (monde : ancrer) */
+  /* xz : mètres dans le monde ; en Europe, mètres depuis la caméra : les motifs restent fins et ancrés au sol si loin que l'on aille (monde : ancrer)
+     dxz : ce que xz avance d'un point de l'image à son voisin (dFdx, dFdy), mesuré AVANT le « if ( eau > 0.0 ) » qui appelle mer(). Au ras des côtes, la carte graphique n'exécute
+     pas mer() pour les voisins qui sont à terre : texture2D y mesurerait la netteté sur ce qu'ils contenaient avant, et des points clignoteraient. Ici, donc, jamais texture2D : vagues() et
+     grains(), à qui l'on donne le même calcul pour la place et pour son avancée */
   var GLSL_MER = [
     '#ifdef EUROPE',
     'float mCalme = 1.0;',                          // part des vagues de la mer que porte cette eau : qui dessine un lac ou un fleuve la baisse avant d'appeler mer()
     '#endif',
-    'vec3 mer( const in vec2 xz, const in vec3 V, const in float dist, const in vec3 fond, const in float d, const in float lum ) {',
-    '  vec2 w = uVent * xz;',
+    'vec4 vagues( const in mat2 m, const in vec2 w, const in vec2 wx, const in vec2 wy, const in float cote, const in vec2 phase ) {',
+    '  return textureGrad( uVagues, m * w / cote + phase, m * wx / cote, m * wy / cote );',
+    '}',
+    'vec4 grains( const in vec2 p, const in vec4 dp, const in vec2 k, const in vec2 phase ) { return textureGrad( mGrain, p * k + phase, dp.xy * k, dp.zw * k ); }',
+    'vec3 mer( const in vec2 xz, const in vec4 dxz, const in vec3 V, const in float dist, const in vec3 fond, const in float d, const in float lum ) {',
+    '  vec2 w = uVent * xz; vec4 dw = vec4( uVent * dxz.xy, uVent * dxz.zw );',
     /*
      * De près, quatre trains de vagues, chacun dans son carreau : 7, 30, 127 et 641 m. Vu de haut, un carreau ne tient plus que quelques points et l'œil ne voit plus que
      * lui, répété comme un tissu matelassé. Chaque train s'efface donc avec la distance, et sa part passe dans la rugosité : la largeur du reflet ne change pas. Les deux
      * petits, qu'on ne distingue plus bien avant, sont alors relus en plus grand (223 m, puis 2 903 et 397 m), tournés autrement : pas une lecture de plus.
-     * Ce choix se calcule (mix), jamais « ? : » : au ras des côtes, là où un seul des quatre points d'un carré est de l'eau, la carte graphique n'exécute pas les branches des
-     * trois autres, et la netteté de la lecture se mesurerait sur ce qu'elles contenaient avant : des points qui clignotent.
      */
     '  float ka = step( 700.0, dist ), kb = step( 1900.0, dist ), kh = step( 4000.0, dist );',
     '  float km = smoothstep( 700.0, 1700.0, dist ), kl = smoothstep( 4000.0, 10000.0, dist ), fb = 1.0 - smoothstep( 700.0, 1900.0, dist );',
     '#ifdef EUROPE',
-    '  float r1 = texture2D( mGrain, xz / 5300.0 + uMerP[ 0 ].xy + uTemps * 0.0009 ).a, r2 = texture2D( mGrain, w * vec2( 0.4, 1.0 ) / 1270.0 + uMerP[ 0 ].zw - uTemps * 0.0021 ).a;',
+    '  float r1 = grains( xz, dxz, vec2( 1.0 / 5300.0 ), uMerP[ 0 ].xy + uTemps * 0.0009 ).a, r2 = grains( w, dw, vec2( 0.4, 1.0 ) / 1270.0, uMerP[ 0 ].zw - uTemps * 0.0021 ).a;',
     '  vec2 pa = mix( uMerP[ 3 ].xy, uMerP[ 3 ].zw, kh ), pb = uMerP[ 4 ].xy, pg = mix( uMerP[ 1 ].xy, uMerP[ 4 ].zw, kh );',
     '#else',
-    '  float r1 = texture2D( mGrain, xz / 5300.0 + uTemps * 0.0009 ).a, r2 = texture2D( mGrain, w * vec2( 0.4, 1.0 ) / 1270.0 - uTemps * 0.0021 ).a;',
+    '  float r1 = grains( xz, dxz, vec2( 1.0 / 5300.0 ), vec2( uTemps * 0.0009 ) ).a, r2 = grains( w, dw, vec2( 0.4, 1.0 ) / 1270.0, vec2( - uTemps * 0.0021 ) ).a;',
     '  vec2 pa = vec2( 0.0 ), pb = pa, pg = pa;',
     '#endif',
-    '  vec4 gr = texture2D( mGrain, mix( xz / 23.0, w * vec2( 0.35, 1.0 ) / 29300.0, kh ) + pg );',
+    '  vec4 gr = grains( mix( xz, w, kh ), mix( dxz, dw, kh ), mix( vec2( 1.0 / 23.0 ), vec2( 0.35, 1.0 ) / 29300.0, kh ), pg );',
     '  float g1 = mix( gr.g, 0.52, kh );',
     '  float risee = clamp( 0.35 + 1.5 * r1 * r2 * 2.0 - 0.1, 0.35, 1.9 );',                // risées : plaques plus ou moins ridées ; vues de haut, de grandes traînées sous le vent
     '  risee = mix( risee, clamp( 0.40 + 1.10 * gr.a + 0.35 * ( r1 * r2 * 2.0 - 0.5 ), 0.45, 1.7 ), kl );',
@@ -908,10 +913,10 @@
     '#endif',
     '  float mss = uMer.x * risee * abri;',
     '  vec4 ra = mix( vec4( 0.921, 0.390, -0.390, 0.921 ), vec4( 0.788, 0.616, -0.616, 0.788 ), ka ); mat2 ma = mat2( ra.xy, ra.zw );',
-    '  vec4 a = texture2D( uVagues, ma * w / mix( 7.3, mix( 223.0, 2903.0, kh ), ka ) + mix( uVagD1.xy, pa - vec2( uTemps / mix( 30.0, 240.0, kh ), 0.0 ), ka ) );',
-    '  vec4 b = texture2D( uVagues, mat2( 0.857, -0.515, 0.515, 0.857 ) * w / mix( 29.7, 397.0, kb ) + mix( uVagD1.zw, pb - vec2( uTemps / 40.0, 0.0 ), kb ) );',
-    '  vec4 c = texture2D( uVagues, mat2( 0.978, 0.208, -0.208, 0.978 ) * w / 127.0 + uVagD2.xy );',
-    '  vec4 e = texture2D( uVagues, mat2( 0.995, -0.105, 0.105, 0.995 ) * w / 641.0 + uVagD2.zw );',
+    '  vec4 a = vagues( ma, w, dw.xy, dw.zw, mix( 7.3, mix( 223.0, 2903.0, kh ), ka ), mix( uVagD1.xy, pa - vec2( uTemps / mix( 30.0, 240.0, kh ), 0.0 ), ka ) );',
+    '  vec4 b = vagues( mat2( 0.857, -0.515, 0.515, 0.857 ), w, dw.xy, dw.zw, mix( 29.7, 397.0, kb ), mix( uVagD1.zw, pb - vec2( uTemps / 40.0, 0.0 ), kb ) );',
+    '  vec4 c = vagues( mat2( 0.978, 0.208, -0.208, 0.978 ), w, dw.xy, dw.zw, 127.0, uVagD2.xy );',
+    '  vec4 e = vagues( mat2( 0.995, -0.105, 0.105, 0.995 ), w, dw.xy, dw.zw, 641.0, uVagD2.zw );',
     '  vec4 mt = vec4( 0.28, 0.32, 0.20, 0.06 ) * mss + vec4( 0.0, 0.0, 0.0009, 0.0030 ) * uMer.y * abri;',
     /* ce que l'on voit de chaque train */
     '  vec4 m = vec4( mt.x * ( 1.0 - smoothstep( 350.0, 700.0, dist ) ) + 0.50 * mt.z * km * ( 1.0 - smoothstep( 2600.0, 4000.0, dist ) ) + 0.32 * mt.w * kl * ( 1.0 - 0.8 * smoothstep( 14000.0, 45000.0, dist ) ),',
@@ -965,9 +970,9 @@
     '  if ( uMer.w > 0.0 ) {',
     '    float cre = ( b.a * 0.62 * fb + c.a * 0.66 + e.a * 0.25 + ( r2 - 0.5 ) * 1.5 ) * sqrt( 0.75 / ( 0.57 + 0.18 * fb * fb ) );',      // le second train s'efface : les autres montent d'autant, il y a toujours autant de crêtes
     '#ifdef EUROPE',
-    '    vec4 f1 = texture2D( mGrain, w * vec2( 0.071, 0.043 ) + uMerP[ 2 ].xy + vec2( - uTemps * 0.011, 0.0 ) ), f2 = texture2D( mGrain, w * vec2( 0.31, 0.21 ) + uMerP[ 2 ].zw );',
+    '    vec4 f1 = grains( w, dw, vec2( 0.071, 0.043 ), uMerP[ 2 ].xy + vec2( - uTemps * 0.011, 0.0 ) ), f2 = grains( w, dw, vec2( 0.31, 0.21 ), uMerP[ 2 ].zw );',
     '#else',
-    '    vec4 f1 = texture2D( mGrain, w * vec2( 0.071, 0.043 ) + vec2( - uTemps * 0.011, 0.0 ) ), f2 = texture2D( mGrain, w * vec2( 0.31, 0.21 ) );',
+    '    vec4 f1 = grains( w, dw, vec2( 0.071, 0.043 ), vec2( - uTemps * 0.011, 0.0 ) ), f2 = grains( w, dw, vec2( 0.31, 0.21 ), vec2( 0.0 ) );',
     '#endif',
     '    float br = f1.g * 0.55 + f2.g * 0.45;',
     '    ec1 = smoothstep( uMer.z, uMer.z + 1.3, cre ) * smoothstep( 0.36, 0.78, br ) * 0.95;',         // la crête qui déferle
@@ -978,9 +983,9 @@
     '#endif',
     '  }',
     '#ifdef EUROPE',
-    '  float v = - d + ( texture2D( mGrain, xz / 71.0 + uMerP[ 1 ].zw ).a - 0.5 ) * 9.0;',
+    '  float v = - d + ( grains( xz, dxz, vec2( 1.0 / 71.0 ), uMerP[ 1 ].zw ).a - 0.5 ) * 9.0;',
     '#else',
-    '  float v = - d + ( texture2D( mGrain, xz / 71.0 ).a - 0.5 ) * 9.0;',
+    '  float v = - d + ( grains( xz, dxz, vec2( 1.0 / 71.0 ), vec2( 0.0 ) ).a - 0.5 ) * 9.0;',
     '#endif',
     '  if ( v < 40.0 ) {',
     '    float pas = dist * uPixel / max( - V.y, 0.05 );',
@@ -1138,6 +1143,7 @@
     '  float dist = length( rel );',
     '  vec3 V = rel / dist;',
     '  float px = dist * uPixel;',
+    '  vec4 dxz = vec4( dFdx( rel.xz ), dFdy( rel.xz ) );',
     '  float lum = mOmbreNuages( P );',
     '  vec3 col = vec3( 0.0 );',
     '  vec3 alb = uSolMer; vec3 N = vec3( 0.0, 1.0, 0.0 ); float eau = 1.0; float d = -254.0; float bati = 0.0;',
@@ -1240,9 +1246,9 @@
     '    col = al * E * RECIPROCAL_PI;',
     '  }',
     '#ifdef EUROPE',
-    '  if ( eau > 0.0 ) col = mix( col, mer( rel.xz, V, dist, alb, d, lum ), eau );',
+    '  if ( eau > 0.0 ) col = mix( col, mer( rel.xz, dxz, V, dist, alb, d, lum ), eau );',
     '#else',
-    '  if ( eau > 0.0 ) col = mix( col, mer( xz, V, dist, alb, d, lum ), eau );',
+    '  if ( eau > 0.0 ) col = mix( col, mer( xz, dxz, V, dist, alb, d, lum ), eau );',
     '#endif',
     '  gl_FragColor = vec4( mBrume( col, rel, cameraPosition.y ), 1.0 );',
     '  #include <tonemapping_fragment>',

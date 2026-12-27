@@ -8,7 +8,7 @@
 'use strict';
 const P = require('./pilote.js'), fs = require('fs'), path = require('path'), { outils, COTES } = require('../browser/test_avion_croisiere.js');
 const SUR = process.argv[2] || 'mac', C = process.env.GG_CAPTURES || path.join(__dirname, 'captures'), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
-const IMAGES = +process.env.GG_IMAGES || 15; let echecs = 0, ou = 'au départ', dits = null; P.garde(40, () => ou);
+const EN_LIGNE = 'https://lgelectricite.github.io/Appli-scrabble/', IMAGES = +process.env.GG_IMAGES || 15; let echecs = 0, ou = 'au départ', dits = null; P.garde(40, () => ou);
 const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL ') + n + (e === undefined ? '' : ' : ' + JSON.stringify(e))); }, check = (...a) => { if (dits) dits.push(a); else dit(...a); };
 
 (async () => {
@@ -41,9 +41,13 @@ const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL
     });
 
     if (SUR === 'mac') { console.log('— La mer au ras des côtes : la même image, redessinée, est la même'); await partie(async () => {
-      for (const [nom, lieu, y, cap, tangage, seule] of COTES) {
-        await M('monde', 'normale', false, {}, lieu, seule); await M('place', y, cap, tangage); await M('pret'); await M('vit', 4, .2); const q = await M('constante', 9); await garde('cotes-' + y); check(nom + ', aucun point ne clignote', q.points === 0, q);
-      }
+      const vue = async (i, garder) => {
+        const [, lieu, y, cap, tangage, seule] = COTES[i]; await M('monde', 'normale', false, {}, lieu, seule); await M('place', y, cap, tangage); await M('pret'); await M('vit', 4, .2); const q = await M('constante', 9); if (garder) await garde('cotes-' + y);
+        await M('taille', 1912, 880); await M('duree', 1); q.ms = []; for (let k = 0; k < 3; k++) q.ms.push(await M('duree', IMAGES)); await M('taille', 956, 440); return q;
+      };
+      const ici = []; for (let i = 0; i < COTES.length; i++) { ici.push(await vue(i, true)); check(COTES[i][0] + ', aucun point ne clignote', ici[i].points === 0, ici[i]); }
+      /* un témoin, à lire à côté : la version en ligne, sur la même puce */
+      if (!process.env.GG_URL) try { await M('version', EN_LIGNE); for (let i = 0; i < COTES.length; i++) console.log('    la version en ligne, ' + COTES[i][0] + ' : ' + JSON.stringify(await vue(i))); } catch (e) { console.log('    la version en ligne ne se laisse pas lire : ' + e.message.slice(0, 200)); } finally { await M('version', ''); }
     }); }
 
     for (const qualite of SUR === 'mac' ? ['normale', 'eco'] : ['normale']) {

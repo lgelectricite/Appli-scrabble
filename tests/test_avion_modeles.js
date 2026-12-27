@@ -40,4 +40,12 @@ for (const id of Object.keys(MO.FICHES)) for (const qualite of id === 'comete' ?
   const vu = t.version; v.livree(1); check(nom + ' : une autre livrée renvoie tout', t.version === vu + 1 && t.image.data.length === n * n * 2 && K.A.c.width === T);
   let rendues = 0; ['c', 'm', 'n'].forEach((k) => K.tex[k].addEventListener('dispose', () => rendues++)); v.detruire(); check(nom + ' : tout est rendu en partant', rendues === 3);
 }
+/* les nuages se dessinent après l’avion (39 à 40) et ne regardent pas ce qui est transparent : ses vitres, ses feux et ses traînées passent par-dessus eux dès qu’aucun ne peut être devant lui */
+for (const id of Object.keys(MO.FICHES)) {
+  const decor = { degage: false }, scene = new THREE.Group(), v = MO.creer(id, { THREE, qualite: 'normale', livree: 0, sansCockpit: true, monde: { nuit: 1, decor } }), e = { x: 0, y: 9000, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: -150 }, vv: 150, vi: 150, regime: 0.8, train: 0, hauteur: 9000, auSol: false };
+  scene.add(v.groupe); v.trainees(true); v.fumeeVoltige(true); const rangs = () => { const l = []; e.z -= 7; v.maj(e, 0.05); scene.traverse((o) => { if (o.material && o.material.transparent && o.renderOrder > 1) l.push(o.renderOrder); }); return l; }; rangs();
+  const avant = rangs(), pied = () => { const l = []; scene.traverse((o) => { if (o.renderOrder === 1) l.push(o); }); return l.length; }; decor.degage = true; const apres = rangs(), p = pied(); decor.degage = false; const retour = rangs();
+  check(id + ' : ses pièces transparentes viennent après les nuages quand rien ne peut le cacher, avant eux sinon', avant.length >= 4 && Math.max(...avant) < 38 && apres.every((r, i) => r === avant[i] + 40) && Math.max(...apres) < 50 && p === 1 && retour.join() === avant.join(), avant.join(' ') + ' puis ' + apres.join(' '));
+  const pose = MO.creer(id, { THREE, qualite: 'normale', livree: 0, sansCockpit: true, fixe: true, monde: { nuit: 1, decor: { degage: true } } }), l = []; pose.maj(e, 0.05); pose.groupe.traverse((o) => { if (o.material && o.material.transparent) l.push(o.renderOrder); }); check(id + ' : posé dans le décor, il reste derrière les nuages', Math.max(...l) < 38, l.join(' ')); v.detruire(); pose.detruire();
+}
 console.log(echecs ? '\nFAIL : ' + echecs + ' échec(s) sur ' + controles : '\nOK : ' + controles + ' contrôles'); process.exit(echecs ? 1 : 0);

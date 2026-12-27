@@ -26,6 +26,8 @@ function outils() {
     donnees = await GG.sim.charge.jeu('avion', {}); base = await GG.sim.europe.charge.base();
     r = new THREE.WebGLRenderer({ canvas: c, antialias: false, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(l, h, false); cam = new THREE.PerspectiveCamera(56, l / h, 1, 330000);
   };
+  /* les nuanceurs d’une autre version de l’appli, prise à cette adresse : pour comparer sur la même machine */
+  T.version = async adresse => { for (const n of ['monde', 'europe-sol']) { const q = await fetch(adresse + 'js/sim/' + n + '.js', { cache: 'no-store' }); if (!q.ok) throw new Error(n + ' : ' + q.status); (0, eval)(await q.text()); } };
   T.taille = (l, h) => { L = l; H = h; r.setSize(l, h, false); cam.aspect = l / h; cam.updateProjectionMatrix(); };
   /* au large de la Côte d’Azur, ou là où l’on demande (longitude et latitude) ; seule : le monde des voitures et du quad, sans l’Europe autour */
   T.monde = async (qualite, decor, meteo, lieu, seule) => {
@@ -176,6 +178,16 @@ function outils() {
     tous.forEach(p => { if (p.D < .89 * porte || p.D > .98 * porte || !dedans(p.x, p.y, p.z, .9)) return; o.loin++; if (!ici.some(q => Math.hypot(p.x - q.x, p.z - q.z) < 400)) o.orphelins++; }); });
     o.ecart = +o.ecart.toFixed(2); o.taille = +o.taille.toFixed(4); return o;
   };
+  /* Ce qui précède écoute les sommets, et ne dit pas si la carte graphique peint ensuite le panneau : elle peut l’écarter, parce qu’il montre son dos par exemple. Chaque nuage du lointain peint
+     seul, sur fond noir, change-t-il l’image à son milieu ? On s’en tient au corps des plus gros, assez loin les uns des autres pour ne pas se confondre */
+  T.peintsAuLoin = () => {
+    const me = objet('nuages au loin'), tous = ecoute(me).filter(q => q.k === 0 && q.o > .6 && dedans(q.x, q.y + .24 * q.H, q.z, .97)), V = new THREE.Vector3(), o = { nuages: 0, peints: 0 };
+    const voir = q => { while (q) { q.visible = true; q = q.parent; } }, tout = []; scene.traverse(q => { tout.push([q, q.visible]); q.visible = false; }); voir(me);
+    const fond = scene.background; scene.background = null; r.setClearColor(0, 1); const px = T.peint(); tout.forEach(([q, v]) => { q.visible = v; }); scene.background = fond;
+    tous.forEach(q => { V.set(q.x, q.y + .24 * q.H, q.z); const e = V.distanceTo(cam.position); V.project(cam); const t = q.R / e / Math.tan(cam.fov * RAD / 2) * H / 2; if (t < 4) return; const i = Math.floor((V.x * .5 + .5) * L), j = Math.floor((V.y * .5 + .5) * H);
+      let v = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const k = ((j + b) * L + i + a) * 4; v = Math.max(v, px[k] + px[k + 1] + px[k + 2]); } o.nuages++; if (v > 30) o.peints++; });
+    return o;
+  };
   T.etat = () => { const me = objet('nuages au loin'); return me ? { vu: me.visible, panneaux: me.geometry.instanceCount, rang: me.renderOrder } : null; };
   T.jusquou = () => { const l = ecoute(objet('nuages au loin')).filter(q => q.k === 0 && dedans(q.x, q.y, q.z, 1)), o = { tous: l.length, anneaux: [40, 50, 60, 70, 80, 90, 100].map(b => l.filter(q => q.D < b * 1000 && q.D > (b - 10) * 1000).length), max: 0 }; l.forEach(q => { o.max = Math.max(o.max, q.D); }); o.max = Math.round(o.max / 1000); return o; };
   T.garde = () => { T.avant = new Map(ecoute(objet('nuages au loin')).map(q => [q.cle, q])); const O = m.origine; T.avant.forEach(q => { q.x += O.x; q.z += O.z; }); return T.avant.size; };
@@ -185,7 +197,7 @@ function outils() {
   /* la part de l’image que les nuages du lointain changent, par bande : au-dessus de l’horizon, juste dessous, puis là où sont ceux de près */
   T.change = () => {
     const me = objet('nuages au loin'), a = T.peint(); me.visible = false; const b = T.peint(); me.visible = true; const V = new THREE.Vector3(), n = [0, 0, 0], s = [0, 0, 0], u = me.material.uniforms, bas = -Math.atan2(cam.position.y - u.uBase.value.x, .75 * u.uVue.value.z) / RAD;
-    for (let y = 0; y < H; y++) { V.set(0, (y + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const t = Math.asin(V.y) / RAD, i = t > -1.5 ? 0 : t > bas ? 1 : 2; for (let x = 0; x < L; x++) { const o = (y * L + x) * 4; n[i]++; if (Math.abs(a[o] - b[o]) + Math.abs(a[o + 1] - b[o + 1]) + Math.abs(a[o + 2] - b[o + 2]) > 12) s[i]++; } }
+    for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) { V.set((x + .5) / L * 2 - 1, (y + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const t = Math.asin(V.y) / RAD, i = t > -1.5 ? 0 : t > bas ? 1 : 2, o = (y * L + x) * 4; n[i]++; if (Math.abs(a[o] - b[o]) + Math.abs(a[o + 1] - b[o + 1]) + Math.abs(a[o + 2] - b[o + 2]) > 12) s[i]++; }
     return s.map((v, i) => +(100 * v / Math.max(1, n[i])).toFixed(1));
   };
 }
@@ -229,7 +241,8 @@ if (require.main !== module) { module.exports = { outils, COTES }; return; }
       await C('place', 10500, 205, -9); await C('pret'); await C('vit', 50, .1); e = await C('etat'); check('à 10 500 m, ceux du lointain sont là', !!e && e.vu && e.panneaux < 40000, e); if (!e) continue;
       const q = await C('pareils', [.6, .72, .84]); check('chacun est celui que l’on bâtit de près dans la même cellule : même place, même taille', q.pres > (qualite === 'eco' ? 14 : 30) && q.loin > (qualite === 'eco' ? 3 : 15) && !q.seuls && !q.orphelins && q.ecart < 2 && q.taille < .002, q);
       const j = await C('jusquou'); check('il y en a à toutes les distances, jusqu’à ' + loin + ' km', j.max > loin - 6 && j.max <= loin + 1 && j.anneaux.slice(1, loin / 10 - 3).every(n => n > 6), j);
-      const c = await C('change'); await garde('nuages-' + qualite); check('ils emplissent l’image sous l’horizon, sans toucher au ciel ni aux nuages proches', c[1] > 5 && c[0] < .5 && c[2] < 5, c);
+      const pe = await C('peintsAuLoin'); check('… et chacun est peint pour de bon', pe.nuages > 40 && pe.peints > .97 * pe.nuages, pe);
+      const c = await C('change'); await garde('nuages-' + qualite); check('ils emplissent l’image sous l’horizon, sans toucher au ciel ni aux nuages proches', c[1] > 5 && c[0] < .5 && c[2] < 2, c);
       await C('garde'); await C('place', 10500, 205, -9, 12); await C('vit', 1, .05); let d = await C('depuis'); check('d’une image à l’autre, aucun ne paraît ni ne disparaît d’un coup', d.communs > 300 && d.saut < .08 && d.bouge < 3, d);
       await C('garde'); await C('glisse', 16384, -8192); await C('place', 10500, 205, -9, 12); await C('vit', 1, 0); d = await C('depuis'); check('l’origine du monde se déplace : tous restent où ils sont', d.communs > 300 && d.saut < .02 && d.bouge < 1, d);
     }
