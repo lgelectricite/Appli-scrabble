@@ -113,7 +113,8 @@ function oeil(S) {
   };
   for (const [id, x, z, cap] of L) {
     const q = machine(id, x, z, cap), non = t => mal.push(id + ' ' + Math.round(x) + ' : ' + t); if (q.m.dit !== 'pilote') non('pas dans son œil au départ');
-    q.j.gaz = 0.2; while (q.t < 10) q.tour(); if (!q.tombe) non('il n’est pas tombé : l’essai ne prouve rien'); if (q.bouge > 2) non(q.bouge + ' changements de vue'); if (q.bas < 0.15) non('objectif à ' + q.bas.toFixed(2) + ' m du sol'); if ((q.v.pilote.ejecte || q.v.retourne > 0) && q.dedans) non('encore dans son œil, par terre');
+    /* s’il a passé là où il tombait, on le renverse : c’est la caméra que l’on essaie, pas son adresse */
+    q.j.gaz = 0.2; while (q.t < 5) q.tour(); if (!q.tombe) { q.v._s.vy = 4.2; q.v._s.wz = 3.9; dits.push('renversé'); } while (q.t < 11) q.tour(); if (!q.tombe) non('il n’est pas tombé : l’essai ne prouve rien'); if (q.bouge > 2) non(q.bouge + ' changements de vue'); if (q.bas < 0.15) non('objectif à ' + q.bas.toFixed(2) + ' m du sol'); if ((q.v.pilote.ejecte || q.v.retourne > 0) && q.dedans) non('encore dans son œil, par terre');
     dits.push(id + ' ' + q.bouge + ', ' + q.bas.toFixed(1) + ' m'); QP.redresser(q.v); q.K.saut(); q.voir(); if (!q.dedans || q.m.dit !== 'pilote') non('relevé, il n’est pas dans son casque');
   }
   check('un tonneau dans l’œil du pilote : la vue sort, ne clignote pas, ne passe jamais sous terre ; relevé, il est aussitôt dans son casque', !mal.length, (mal.length ? mal : dits).join(' ; '));
@@ -170,12 +171,34 @@ function nettete() {
   check('un iPhone passé pour trop lent à cause de sa bride est pardonné, une fois ; une image coupée faute de mémoire compte toujours', !une.max && une.memoire === 'normale' && deux.max === 'eco' && deux.memoire === 'normale', JSON.stringify([une.max, une.memoire, deux.max, deux.memoire]));
 }
 
+/* les sorties libres : la flèche ne montre jamais derrière au départ, le chemin est libre du côté où l’on regarde, et qui file tout droit dans le décor n’est jamais laissé sans un mot */
+function departs(id, S) {
+  const mal = [], muets = [], l = J._defis(id), vers = (d, faits) => J._vers(S, d, faits), angle = (d, cap, q) => Math.abs(((Math.atan2(S.x0 + q[1] - d.x, d.z - S.z0 - q[2]) / D - cap) % 360 + 540) % 360 - 180); let tourne = 0;
+  S.departs.forEach(d => {
+    const cap = vers(d, ''), pres = l.slice().sort((a, b) => Math.hypot(S.x0 + a[1] - d.x, S.z0 + a[2] - d.z) - Math.hypot(S.x0 + b[1] - d.x, S.z0 + b[2] - d.z)); tourne += cap !== d.cap ? 1 : 0;
+    if (cap !== d.cap && cap !== (d.cap + 180) % 360) mal.push(d.id + ' : cap ' + cap); if (angle(d, cap, pres[0]) > 90.5) mal.push(d.id + ' : la flèche à ' + angle(d, cap, pres[0]).toFixed(0) + '°');
+    const faits = l.map(q => q === pres[0] ? '1' : '0').join(''); if (angle(d, vers(d, faits), pres[1]) > 90.5) mal.push(d.id + ', le premier déjà trouvé'); if (vers(d, l.map(() => '1').join('')) !== d.cap) mal.push(d.id + ', tous trouvés');
+    if (!O.QM.libre(S, d.x + Math.sin(cap * D) * 3, d.z - Math.cos(cap * D) * 3, 0.9)) mal.push(d.id + ' : un arbre ou une pierre à trois mètres devant');
+  });
+  check('au départ, la flèche ne montre jamais derrière', !mal.length, mal.length ? mal.slice(0, 6).join(' ; ') : S.departs.length + ' départs, ' + tourne + ' tournés vers le premier franchissement à trouver');
+  let plantes = 0; const R = { niveau: 'assiste', boite: 'auto' };
+  for (const d of S.departs.slice(0, 2)) for (let c = 0; c < 360; c += 45) {
+    S.fenetre.suivre(d.x, d.z, 1e9, 0, 0); const v = QP.creer(VEH, S, { x: d.x, z: d.z, cap: (d.cap + c) % 360 }), j = { direction: 0, gaz: 1, freins: 0, mode: '4rm', gamme: 'H', treuil: 0 }; let x = v.x, z = v.z, t0 = 0, muet = 0, o = null, compte = false;
+    for (let t = 0; t < 14; t += 1 / 60) {
+      o = QP.aider(v, j, R, 1 / 60, o); QP.pas(v, o, 1 / 60); S.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z); if (v.retourne > 0 || v.pilote.ejecte) break;
+      if (Math.hypot(v.x - x, v.z - z) > 1) { x = v.x; z = v.z; t0 = t; } if (t - t0 > 4.5) { if (!compte) { compte = true; plantes++; } if (!v.conseil) muet += 1 / 60; }
+    }
+    if (muet > 1.5) muets.push(d.id + ' vers ' + (d.cap + c) % 360 + '° : ' + muet.toFixed(1) + ' s sans un mot, nez à ' + v.tangage.toFixed(0) + '°');
+  }
+  check('tout droit dans le décor, gaz à fond : planté, il est toujours conseillé', !muets.length, muets.length ? muets.join(' ; ') : plantes + ' fois planté sur 16');
+}
+
 (async () => {
   sons(); roues(); mains(); pente(); nettete();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));
-    await ensemble(id, S); if (id === 'esterel') oeil(S);
+    await ensemble(id, S); if (id === 'esterel') oeil(S); departs(id, S);
     for (let n = 0; n < l.length; n++) {
       const q = l[n], x = S.x0 + q[1], z = S.z0 + q[2], r = q[3], dits = []; let bon = true;
       for (const cap of q[5] ? [q[4]] : [q[4], q[4] + 180]) {

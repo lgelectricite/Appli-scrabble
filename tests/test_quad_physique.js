@@ -371,6 +371,22 @@ partie('gue', function () {
   rouler(a.v, ordres({ gaz: 0.3 }), 2); QP.replacer(b.v, { x: 0, z: 4, cap: 180 });
   check('sorti de l’eau, ou replacé ailleurs, il est sec', sec(a.v) && sec(b.v), 'eau ' + f(a.v.eau.profondeur, 3) + ' et ' + f(b.v.eau.profondeur, 3) + ' m');
   rouler(b.v, ordres({ gaz: 0.4 }), 3); check('et le moteur noyé repart', b.v.moteur.marche && b.v.vitesse > 1);
+  /* « Trop profond : reculez » : dit avant que le moteur boive, jamais dans un gué que la machine passe */
+  function entre(id, prof, gaz) {
+    function fond(x, z) { var u = -z - 6; return u < 0 ? 0 : -prof * Math.min(1, u / 9); }
+    var sol = terrain(function (x, z) { return z < -6 ? N.galets : N.terre; }, fond, { eau: 0 }), v, j = ordres(), o = null, R = { niveau: 'assiste', boite: 'auto' }, i, dit = 0, noye = 0, vu = 0, recule = 0;
+    sol.eau = function (x, z) { return fond(x, z) < -0.001 ? 0 : -1e9; };
+    v = QP.creer(id, sol, { x: 0, z: 0, vitesse: 3 }); j.mode = quatre(id) ? '4rm' : '2rm';
+    for (i = 0; i < 16 * 60 && !noye; i++) {
+      j.gaz = recule ? 0 : gaz; j.freins = recule ? 1 : 0; o = QP.aider(v, j, R, DT, o); QP.pas(v, o, DT); vu = Math.max(vu, v.eau.profondeur);
+      if (v.conseil === 'profond' && !dit) dit = i * DT; if (dit && i * DT > dit + 1) recule = 1; if (!v.moteur.marche && i > 60) noye = i * DT;
+    }
+    return { dit: dit, noye: noye, vu: vu, z: v.z };
+  }
+  var tot = [], ok = true; IDS.forEach(function (id) { [0.35, 1].forEach(function (g) { var e = entre(id, 2.2, g); ok = ok && e.dit > 0 && !e.noye; tot.push(id + ' ' + (g < 1 ? 'doux' : 'à fond') + ' : ' + (e.dit ? 'dit à ' + f(e.dit) + ' s' : 'muet') + (e.noye ? ', NOYÉ à ' + f(e.noye) + ' s' : ', eau ' + f(e.vu * 100, 0) + ' cm au plus')); }); });
+  check('l’eau devient trop profonde : on le dit à temps, il recule et le moteur vit', ok, tot.join(' ; '));
+  tot = []; IDS.forEach(function (id) { var e = entre(id, id === 'tarasque' ? 0.6 : 0.46, 0.6); if (e.dit) tot.push(id + ' à ' + f(e.dit) + ' s'); });
+  check('… et dans un gué ordinaire, pas un mot là-dessus', !tot.length, tot.join(', ') || undefined);
 });
 
 /* ================================================================== le tonneau */
@@ -681,6 +697,9 @@ partie('conseils', function () {
   }
   a = contre('arbre', '4rm'); r = contre('mur', '2rm');
   check('arrêté par un arbre, ou par un mur : « reculez », et rien d’autre', a.c.join() === 'recule' && a.bute === 'arbre' && r.c.join() === 'recule' && r.bute === 'mur', a.c.join(', ') + ' (' + a.bute + ') ; ' + r.c.join(', ') + ' (' + r.bute + ')');
+  /* on vient de lui dire de reculer : il écrase le frein et le garde. Pas besoin de le relâcher pour que la marche arrière passe */
+  r = (function () { var v = QP.creer('sanglier', terrain(N.terre, null, { troncs: [{ x: 0.1, z: -6, r: 0.18, h: 12, essence: 2 }] }), { x: 0, z: 0 }), j = ordres({ gaz: 0.7, mode: '4rm' }), o = null, i, dit = 0, loin = 0; for (i = 0; i < 900 && loin < 1.5; i++) { if (v.conseil === 'recule' && !dit) dit = i * DT; if (dit && i * DT > dit + 1) { j.gaz = 0; j.freins = 1; } o = QP.aider(v, j, { niveau: 'assiste', boite: 'auto' }, DT, o); QP.pas(v, o, DT); if (j.freins) loin = Math.max(loin, v.z + 4.6); } return [dit, i * DT, loin]; })();
+  check('« reculez » : tenir le frein suffit', r[0] > 0 && r[2] >= 1.5 && r[1] < r[0] + 5, 'dit à ' + f(r[0]) + ' s, dégagé d’un mètre et demi à ' + f(r[1]) + ' s');
   a = conseil('sanglier', terrain(N.boue, null, FOSSE), { x: 0, z: 0 }, function (j) { j.freins = 1; }, 12, SEUL);
   check('en marche arrière dans la boue : rien sur la boîte ni sur les ponts', !a.some(function (c) { return /^(4rm|2rm|bloque|L|H)$/.test(c); }), a.join(', ') || undefined);
   a = conseil('sanglier', terrain(N.terre, montee(16)), { x: 0, z: 0, vitesse: 4 }, function (j) { j.gaz = 1; j.mode = '4rm'; }, 8);

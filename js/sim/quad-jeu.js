@@ -131,12 +131,12 @@
     /* les pédales dosent : le doigt monte, la réserve monte */
     '.qj .sim-pedale { overflow: hidden; background: rgba(9, 13, 18, .52); } .qj .sim-pedale.actif { background: rgba(9, 13, 18, .60); transform: none; } .qj .sim-pedale span { position: relative; z-index: 1; text-shadow: 0 0 5px #000, 0 0 3px #000; }',
     '.qj-dose { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%; transform: scaleY(0); background: linear-gradient(0deg, rgba(124, 211, 122, .42), rgba(124, 211, 122, .82)); } .frein .qj-dose { background: linear-gradient(0deg, rgba(255, 110, 90, .42), rgba(255, 110, 90, .82)); } .frein.recule .qj-dose { background: linear-gradient(0deg, rgba(255, 181, 46, .42), rgba(255, 181, 46, .85)); }',
-    '.qj-trait { position: absolute; left: 0; right: 0; bottom: -4px; height: 100%; background: linear-gradient(0deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .5) 2.5px, #fff 2.5px, #fff 5.5px, rgba(0, 0, 0, .5) 5.5px, rgba(0, 0, 0, 0) 8px); opacity: 0; } .actif .qj-trait { opacity: 1; } .qj .sim-pedale::before { content: \'\'; position: absolute; left: 26%; right: 26%; top: 12%; bottom: 26%; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 2px, transparent 2px 11px); }',
+    '.qj-trait { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; opacity: 0; } .qj-trait::after { content: \'\'; position: absolute; left: 0; right: 0; bottom: -1.5px; height: 3px; background: #fff; box-shadow: 0 0 5px rgba(0, 0, 0, .7); } .actif .qj-trait { opacity: 1; } .qj .sim-pedale::before { content: \'\'; position: absolute; left: 26%; right: 26%; top: 12%; bottom: 26%; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 2px, transparent 2px 11px); }',
 
     /* les boutons propres au jeu */
     '#sim-plein .qj .sim-rond { background: rgba(9, 13, 18, .56); } #sim-plein .qj .sim-rond.appui { background: rgba(120, 190, 225, .6); } #sim-plein .qj .sim-rond.on { background: rgba(22, 92, 132, .74); border-color: var(--bleu, #8fdcff); }',
     '#sim-plein .qj .sim-rond[data-id="mode"], #sim-plein .qj .sim-rond[data-id="gamme"], #sim-plein .qj .sim-rond[data-id="treuil"], #sim-plein .qj .sim-rond[data-id="redresser"] { overflow: visible; } .qj .sim-rond-ic b { font: 700 24px/25px var(--f-titre, sans-serif); }',
-    '#sim-plein .qj .sim-rond.bat { animation: qjBat 1.15s ease-in-out infinite; border-color: var(--ambre, #ffb52e); } @keyframes qjBat { 50% { box-shadow: 0 0 0 8px rgba(255, 181, 46, .42); transform: scale(1.05); } }',
+    '#sim-plein .qj .sim-rond.bat, #sim-plein .qj .sim-pedale.bat:not(.actif) { animation: qjBat 1.15s ease-in-out infinite; border-color: var(--ambre, #ffb52e); } @keyframes qjBat { 50% { box-shadow: 0 0 0 8px rgba(255, 181, 46, .42); transform: scale(1.05); } } #sim-plein .qj .sim-rond.seul { border-style: dashed; }',
     '#sim-plein .qj .sim-rond.secours { background: linear-gradient(135deg, rgba(255, 150, 60, .92), rgba(214, 78, 26, .92)); border: 2px solid rgba(255, 255, 255, .6); } #sim-plein .qj .sim-rond.tire { background: rgba(22, 92, 132, .84); border-color: #fff; }',
     '.qj .sim-rond::after { content: \'\'; position: absolute; inset: -5px; border-radius: 50%; }',
 
@@ -335,11 +335,12 @@
   /* Un conseil de la physique (§ 5.4) : le bouton qui bat, et sa raison (voir raison() pour ce qui dépend du moment). Le texte s’en va dès qu’il n’est plus vrai. */
   var CONSEILS = {
     '4rm': ['mode', 'Ça patine\u00a0: passez en 4RM'], bloque: ['mode', 'Une roue tourne à vide\u00a0: bloquez (BLOC)'], L: ['gamme', 'Ça force\u00a0: gamme courte (L)'], H: ['gamme', 'Terrain roulant\u00a0: gamme longue (H)'],
-    '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['', 'Reculez un peu, puis reprenez avec de l’élan'],
-    pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'], contourne: ['', 'Trop raide ici\u00a0: passez ailleurs'],
-    /* et deux de la partie : quand rien de tout cela ne peut servir */
-    rien: ['redresser', 'Rien où accrocher le câble\u00a0: «\u00a0Repartir\u00a0»'], vain: ['redresser', 'Trop profond\u00a0: touchez «\u00a0Repartir\u00a0»']
-  }, PLANTE = /^(?:treuil|pousser|recule|contourne|balancer|rien|vain)$/;      /* bloqué : la phrase reste à l’écran tant que c’est vrai, et chaque fois que ça l’est */
+    '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['frein', 'Reculez un peu, puis reprenez avec de l’élan'],
+    pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'], contourne: ['frein', 'Trop raide\u00a0: reculez, et passez ailleurs'], profond: ['frein', 'Trop profond\u00a0: reculez'],
+    /* et ceux de la partie : quand rien de tout cela ne peut servir ; un câble qui tire pour rien ; à terre */
+    rien: ['redresser', 'Rien où accrocher le câble\u00a0: «\u00a0Repartir\u00a0»'], vain: ['redresser', 'Trop profond\u00a0: touchez «\u00a0Repartir\u00a0»'],
+    cable: ['treuil', 'Le câble n’y fait rien\u00a0: touchez «\u00a0Décrocher\u00a0»'], couche: ['redresser', 'Touchez «\u00a0Relever\u00a0»'], selle: ['redresser', 'Touchez «\u00a0En selle\u00a0»']
+  }, PLANTE = /^(?:treuil|pousser|recule|contourne|profond|balancer|rien|vain|cable|couche|selle)$/;      /* bloqué : la phrase reste à l’écran tant que c’est vrai, et chaque fois que ça l’est */
 
   /*
    * C = creerMains(e, {F (fiche), R (réglages), H, treuil: {appui(), tient(oui), peut(), pris()}, redresser(), vue(), actif()})
@@ -369,7 +370,7 @@
       q.dose = document.createElement('i'); q.dose.className = 'qj-dose'; q.trait = document.createElement('i'); q.trait.className = 'qj-trait'; q.dit = q.el.querySelector('span'); q.el.insertBefore(q.dose, q.dit); q.el.appendChild(q.trait);      /* devant : la réserve de commandes.js, qui n’est plus dessinée */
       return q;
     }
-    var G = pedale('gaz'), P = pedale('frein'), pt = { x: 0, y: 0 };
+    var G = pedale('gaz'), P = pedale('frein'), pt = { x: 0, y: 0 }; B.frein = P.el;
     function quelle(ev) { var t = ev.target; return !t || !t.nodeType ? null : G.el === t || G.el.contains(t) ? G : P.el === t || P.el.contains(t) ? P : null; }
     function vise(q, ev) {                                                                              /* 8 % de la hauteur : un filet ; 85 % : à fond */
       var p = e.point(ev, pt), y = (p || pt).y, t = q.el, haut = 0;
@@ -432,26 +433,32 @@
 
     /* ---------- les ordres ---------- */
     var MODES = ['2rm', '4rm', 'bloque'], NOMS = { '2rm': 'Deux roues motrices', '4rm': 'Quatre roues motrices', bloque: 'Différentiels bloqués' }, tMode = -1, tTreuil = -1, tire = false, vit = 0;
+    /* la réponse à un toucher prend la place du conseil affiché, sans attendre qu’il ait été lu */
+    function reponds(texte, genre) { if (dit) H.tait({ test: function (x) { return x === dit; } }); H.toast(texte, genre); vibre(genre === 'refus' ? 'warning' : 'medium'); }
+    function refuse(id, texte) { c.refuse(id); reponds(texte, 'refus'); }
+    /* où mène un toucher : au cran que conseille le bouton qui bat, ou que demande la leçon ; à celui que la machine a engagé d’elle-même, et que la touche montre ; sinon, au suivant */
+    function suivant() { var q = bat === 'mode' ? avis : o.cran && o.cran() || seule; return MODES.indexOf(q) >= 0 && q !== j.mode ? q : MODES[(MODES.indexOf(j.mode) + 1) % 3]; }
     function passe(m) {
       if (!quatre) return;
-      if (m === 'bloque' && abs(vit) > 8.2) { c.refuse('mode'); H.toast('BLOC\u00a0: seulement sous 30\u00a0km/h', 'refus'); vibre('warning'); return; }
+      if (m === 'bloque' && abs(vit) > 8.2) { refuse('mode', 'BLOC\u00a0: seulement sous 30\u00a0km/h'); return; }
       if (j.mode === m) return;
-      j.mode = m; H.obei(/BLOC/); H.toast(NOMS[m], 'etat'); vibre('medium'); if (o.fait) o.fait('mode', m);
+      j.mode = m; H.obei(/BLOC/); reponds(NOMS[m], 'etat'); if (o.fait) o.fait('mode', m);
     }
     function gamme(g) {
       if (!courte) return;
-      if (abs(vit) > 1.25) { c.refuse('gamme'); H.toast('Gamme\u00a0: arrêtez-vous d’abord', 'refus'); vibre('warning'); return; }
-      j.gamme = g; H.obei(/Gamme/); H.toast(g === 'L' ? 'Gamme courte\u00a0: lente et puissante' : 'Gamme longue', 'etat'); vibre('medium'); if (o.fait) o.fait('gamme', g);
+      if (abs(vit) > 1.25) { refuse('gamme', 'Gamme\u00a0: arrêtez-vous d’abord'); return; }
+      j.gamme = g; H.obei(/Gamme/); reponds(g === 'L' ? 'Gamme courte\u00a0: lente et puissante' : 'Gamme longue', 'etat'); if (o.fait) o.fait('gamme', g);
     }
     /* sans treuil : descendre de la selle, et pousser. Il remonte tout seul dès que la machine file */
     function pousse(oui) {
-      if (oui && abs(vit) > 1.1) { c.refuse('pousser'); H.toast('Arrêtez-vous pour descendre', 'refus'); vibre('warning'); return; }
-      j.pousser = oui; H.obei(/descendre|descendez/); H.toast(oui ? 'Vous poussez\u00a0: un filet de gaz' : 'En selle', 'geste'); vibre('medium');
+      if (oui && abs(vit) > 1.1) { refuse('pousser', 'Arrêtez-vous pour descendre'); return; }
+      j.pousser = oui; H.obei(/descendre|descendez/); reponds(oui ? 'Vous poussez\u00a0: un filet de gaz' : 'En selle', 'geste');
     }
     function agir(id) {
       if (!o.actif()) return;
       switch (id) {
-        case 'mode+': case 'mode-': passe(MODES[(MODES.indexOf(j.mode) + (id === 'mode+' ? 1 : 2)) % 3]); break;
+        case 'mode+': passe(suivant()); break;
+        case 'mode-': passe(MODES[(MODES.indexOf(j.mode) + 2) % 3]); break;
         case 'gamme': gamme(j.gamme === 'H' ? 'L' : 'H'); break;
         case 'rapport+': j.monter = true; break;
         case 'rapport-': j.descendre = true; break;
@@ -470,9 +477,9 @@
       j.direction = s.direction; j.gaz = dose(G, s.gaz, dt); j.freins = dose(P, s.freins, dt);
       for (k = 0; k < a.length; k++) if (a[k] !== 'mode') agir(a[k]);
       if (pad) lirePad();
-      /* transmission : un appui passe au cran suivant, un appui long ramène en deux roues motrices */
+      /* transmission : un appui passe au cran suivant (voir suivant), un appui long ramène en deux roues motrices */
       if (m.mode) { t = tMode < 0 ? 0 : tMode + dt; if (tMode < 0.5 && t >= 0.5 && o.actif()) passe('2rm'); tMode = t; }
-      else if (tMode >= 0) { if (tMode < 0.5 && o.actif()) passe(MODES[(MODES.indexOf(j.mode) + 1) % 3]); tMode = -1; }
+      else if (tMode >= 0) { if (tMode < 0.5 && o.actif()) passe(suivant()); tMode = -1; }
       /* treuil : le premier appui accroche ; tenir enroule ; un appui bref, une fois accroché, décroche */
       j.treuil = 0;
       if (tTreuil >= 0) {
@@ -485,7 +492,7 @@
     };
 
     /* ---------- ce que montrent les boutons ---------- */
-    var bat = '', dit = null, avis = null, vu = {}, DITS = [], iDit = 0, BUTE = { arbre: 'Un arbre vous retient\u00a0: reculez', mur: 'Un mur vous arrête\u00a0: reculez', rocher: 'Un rocher vous arrête\u00a0: reculez' };
+    var bat = '', dit = null, avis = null, seule = '', vu = {}, DITS = [], iDit = 0, BUTE = { arbre: 'Un arbre vous retient\u00a0: reculez', mur: 'Un mur vous arrête\u00a0: reculez', rocher: 'Un rocher vous arrête\u00a0: reculez' };
     function montre(id, oui) { oui = !!oui; if (vu[id] !== oui) { vu[id] = oui; c.montrer(id, oui); } }
     function raison(code, v) {
       var a = v ? abs(v.vitesse) : 0;
@@ -517,14 +524,14 @@
       var manuel = rapports && R.boite === 'manuelle' && R.aide !== 'assiste', t = o.treuil.pris(), ar, k;
       montre('mode', quatre); montre('gamme', courte); montre('rapport+', manuel); montre('rapport-', manuel);
       montre('treuil', choix.tenu || !!F.treuil && (t || o.treuil.peut())); montre('pousser', aPied && !choix.tenu && (j.pousser || choix.plante || v.conseil === 'pousser'));      /* au bout du câble d’un ami, « Lâcher » a cette place */ montre('redresser', choix.secours);
-      ar = v.transmission.auto && j.mode !== 'bloque' && v.transmission.mode !== j.mode ? v.transmission.mode : ''; k = ar || j.mode;      /* la machine les a engagées d’elle-même : la touche le montre */
-      if (vu.m !== k + !!ar) { vu.m = k + !!ar; B.mode.setAttribute('data-m', k); c.etat('mode', ar ? 'Auto' : k === '2rm' ? '2RM' : k === '4rm' ? '4RM' : 'BLOC'); c.etat('mode', k !== '2rm'); }
+      seule = v.transmission.auto && j.mode !== 'bloque' && v.transmission.mode !== j.mode ? v.transmission.mode : ''; k = seule || j.mode;      /* la machine les a engagées d’elle-même : la touche dit le même mot que le tableau, dans un anneau en pointillé */
+      if (vu.m !== k + !!seule) { vu.m = k + !!seule; B.mode.setAttribute('data-m', k); B.mode.classList.toggle('seul', !!seule); c.etat('mode', k === '2rm' ? '2RM' : k === '4rm' ? '4RM' : 'BLOC'); c.etat('mode', k !== '2rm'); }
       if (vu.g !== j.gamme) { vu.g = j.gamme; B.gamme.firstChild.firstChild.textContent = j.gamme; c.etat('gamme', j.gamme === 'L' ? 'Courte' : 'Longue'); c.etat('gamme', j.gamme === 'L'); }
       ar = t ? choix.decroche ? 'Décrocher' : 'Tenir' : choix.tenu ? 'Lâcher' : 'Treuil'; if (vu.t !== ar) { vu.t = ar; c.etat('treuil', ar); c.etat('treuil', t); }
       if (vu.tire !== j.treuil) { vu.tire = j.treuil; B.treuil.classList.toggle('tire', j.treuil > 0); }
       if (vu.p !== j.pousser) { vu.p = j.pousser; c.etat('pousser', j.pousser ? 'En selle' : 'Pousser'); c.etat('pousser', j.pousser); }
       if (vu.s !== choix.texte) { vu.s = choix.texte; c.etat('redresser', choix.texte); }
-      c.bute('gamme', abs(v.vitesse) > 1.25); c.bute('mode', j.mode === '4rm' && abs(v.vitesse) > 8.2);
+      c.bute('gamme', abs(v.vitesse) > 1.25); c.bute('mode', j.mode === '4rm' && abs(v.vitesse) > 8.2 && bat !== 'mode');
       ar = choix.recule ? 'Arrière' : 'Frein'; if (vu.r !== ar) { vu.r = ar; P.dit.textContent = ar; P.el.classList.toggle('recule', choix.recule); }
     };
     C.neuf = function (mode, g) { j.mode = quatre ? mode || '2rm' : '2rm'; j.gamme = courte && g === 'L' ? 'L' : 'H'; j.pousser = false; H.tait(/poussez/); tMode = tTreuil = -1; C.conseille(null); };
@@ -555,7 +562,7 @@
   var VUES = ['poursuite', 'franchir', 'pilote'], NOMS_VUES = { poursuite: 'Vue de poursuite', franchir: 'Vue près des roues', pilote: 'Vue du pilote' };
 
   function creerCameras(o) {
-    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, bas: 0.82, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.10, 0.35, 74, 0.10] : [0.02, 0.10, 0.52, 80, 0.10], suit: F.genre === 'buggy' ? 0.35 : 0.25, decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
+    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, tourne: 0, libre: 0.5, bas: 0.82, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.10, 0.35, 74, 0.10] : [0.02, 0.10, 0.52, 80, 0.10], suit: F.genre === 'buggy' ? 0.35 : 0.25, decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
     var Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler(0, 0, 0, 'YXZ'), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PT = { x: 0, y: 0, z: 0 }, TR = [], MU = [];
     var neuf = true, az = 0, vaz = 0, cible0 = 0, rCap = 0, el = 0.3, plat = 0.3, bras = 4, fov = 58, pen = 0, reg = 0, px = 0, py = 0, vy = 0, pz = 0, hp = 0.85, av = 0, pente = 0, acc = 0, vPrec = 0, haus = 0, court = 1, ch = 0, vch = 0, kp = 0, oy = 0, ovy = 0, ox = 0, oz = 0;
     var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(6 * 64), tRug = 0, tBasc = 9, tVite = 0, dev = 0, lev = 0, devV = 0, levV = 0, tVoie = 9, nLibre = 0, rx = 0, ry = 0, rz = 0, coteR = 0, pat = 0, assis = 0, rugG = 0, rugD = 0, lat = 0, kBas = 1, bord = 1, tBordure = 9, tAutre = 0, tVise = 9, tSort = 0, tRec = 0;
@@ -777,7 +784,7 @@
          a ôté son casque ; on le lui rend, même si l’on en regarde déjà une autre */
       m = kp > 0 && m && m.vue && cam.position.distanceToSquared(V2) < 0.0625 ? m : null; K.casque = !!m;
       if (m !== K.tete) { if (K.tete) K.tete.vue('dehors'); if (m) m.vue('pilote'); K.tete = m; }
-      E1.setFromQuaternion(cam.quaternion); K.azimut = -E1.y;
+      E1.setFromQuaternion(cam.quaternion); K.azimut = -E1.y; K.tourne = tournA;
 
       /* ---- l’objectif */
       k = decor && decor.precision ? decor.precision(cam.position.y - S.base(cam.position.x, cam.position.z), false) : null; x = kp > 0.4 ? K.oeil[4] : min(k ? k.proche : 0.15, 0.15); y = k ? k.loin : 60000;
@@ -915,6 +922,7 @@
           'vec3 fPied = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz; float fD = distance( fPied, cameraPosition );',
           'float fPro = step( 0.5, fE ) * step( fE, 1.5 ), fPas = step( 1.5, fE ) * step( fE, 2.5 ), fTou = step( 2.5, fE );',
           'fGros = aFan.w * ( 0.86 + 0.64 * fPro ) * ( 1.0 + ( 0.35 + 0.85 * fPro ) * smoothstep( 30.0, 280.0, fD ) ); if ( souple > 0.0 ) fH -= 0.80 * normal.x * fPro;',
+          'fGros *= smoothstep( 0.8, 2.0, distance( fPied.xz, cameraPosition.xz ) );',      /* celui que l’objectif va traverser se replie : sinon, un ruban barre toute l’image */
           'float fA = atan( uFV.z, uFV.x ) + 0.30 * sin( uFT * 0.9 + fPhi ) + 0.12 * sin( uFT * 2.3 + fPhi * 2.0 ), fF = uFV.y * ( 0.8 + 0.2 * sin( uFT * 1.7 + fPhi ) );',
           'vec3 fDir = vec3( cos( fA ), 0.0, sin( fA ) ), fCo = vec3( - fDir.z, 0.0, fDir.x );',
           'float fO = 7.5 * fU - uFT * ( 5.0 + 5.0 * fF ) + fPhi, fAmp = 0.17 * fU * ( 0.45 + fF ), fPente = 0.17 * ( 0.45 + fF ) * ( sin( fO ) + fU * 7.5 * cos( fO ) );',
@@ -1275,6 +1283,12 @@
   function defisDe(carte) { var q = GG.byId && GG.byId.quad; return q && q.FRANCHIS && q.FRANCHIS[carte] || []; }
   /* les mares à creuser pour les sorties libres, en coordonnées du monde : à joindre aux options du sol */
   function mares(carte, x0, z0) { return defisDe(carte).filter(function (q) { return q[6]; }).map(function (q) { return { x: x0 + q[1], z: z0 + q[2], r: 2.6, L: q[6], cap: q[4] }; }); }
+  /* où regarder en partant de q : le long du chemin, mais dans le sens du premier franchissement à trouver ; au départ, la flèche ne montre jamais derrière */
+  function versLeBut(S, q, faits) {
+    var f = String(faits || ''), m = 1e9, c = q.cap;
+    defisDe(S.id).forEach(function (d, i) { var x = S.x0 + d[1] - q.x, z = S.z0 + d[2] - q.z, k = x * x + z * z; if (f.charAt(i) !== '1' && k < m) { m = k; c = cos(atan2(x, -z) - q.cap * RAD) < 0 ? (q.cap + 180) % 360 : q.cap; } });
+    return c;
+  }
   /* o : {sol, H, v, faits : « 0101… », ceux des sorties d’avant, garde(faits) : à retenir} */
   function creerBalade(o) {
     var S = o.sol, H = o.H, B = { distance: 0, defi: null, vise: null, d: 0, passes: 0, total: 0, v: o.v, fanions: null }, meilleur = { devers: 22, saut: 3, montee: 22, descente: 24, gue: 0.3 }, pas = { devers: 3, saut: 1, montee: 3, descente: 3, gue: 0.1 }, tenu = { devers: 0, montee: 0, descente: 0 }, plancher = { devers: 0, montee: 0, descente: 0 }, faits = {},
@@ -1353,7 +1367,7 @@
   function oublier() { clearTimeout(RES.minuteur); RES.id = ''; RES.carte = RES.formes = RES.pret = RES.suit = null; }
   MOD.oublier = oublier;
   MOD.defis = function (carte) { return defisDe(carte).length; };                                  /* combien de franchissements à trouver : le menu les annonce */
-  MOD._defis = defisDe; MOD._mares = mares; MOD._balade = creerBalade;                                     /* pour tests/test_quad_jeu.js, qui roule chaque ligne */
+  MOD._defis = defisDe; MOD._mares = mares; MOD._balade = creerBalade; MOD._vers = versLeBut;                                     /* pour tests/test_quad_jeu.js, qui roule chaque ligne */
   MOD._cameras = function (o) { THREE = root.THREE; return creerCameras(o); };                        /* de même : il tombe et recule, dans l’œil du pilote */
   /*
    * La netteté, image après image. L’écran commun (js/sim/ecran.js) sait la régler, mais il vise toujours 60 images par seconde. Or un iPhone en économie d’énergie, ou qui a chaud,
@@ -1673,9 +1687,8 @@
     }
     function depart() {
       var l = S.departs, q = l[0], i;
-      if (M) return M.depart;
-      for (i = 0; i < l.length; i++) if (L && l[i].id === L.depart) q = l[i];
-      return { x: q.x, z: q.z, cap: q.cap, mode: F.motrices === '4' ? '4rm' : '2rm', gamme: 'H' };
+      if (M) q = M.depart; else for (i = 0; i < l.length; i++) if (L && l[i].id === L.depart) q = l[i];
+      return { x: q.x, z: q.z, cap: P.libre && !X ? versLeBut(S, q, o.franchis) : q.cap, mode: q.mode || (F.motrices === '4' ? '4rm' : '2rm'), gamme: q.gamme || 'H' };
     }
     function lieuDe(d) { var l = S.departs.concat(S.lieux || []), i, q = '', m = 500 * 500, t; for (i = 0; i < l.length; i++) { t = (l[i].x - d.x) * (l[i].x - d.x) + (l[i].z - d.z) * (l[i].z - d.z); if (t < m) { m = t; q = l[i].nom; } } return q; }
     function naitre(d) { return QP.creer(idVeh, S, { x: d.x, z: d.z, cap: d.cap, charge: M && M.charge ? M.charge.kg : 0, passager: !!(L && L.passager) }); }
@@ -1700,10 +1713,10 @@
       etape(0.95, 0.955, 'Derniers réglages…');
       rend(poserStyles());
       H = creerAffichage(e, { vehicule: idVeh, reglages: R, ensemble: !!X }); rend(H.detruire);
-      C = creerMains(e, { F: F, R: R, H: H, treuil: { appui: function () { return X && X.retenu() ? true : T.appui(); }, peut: function () { return T.peut(); }, pris: function () { return T.pris(); }, lacher: function () { T.lacher(); }, tenu: function () { return !!X && !!X.tire && !moi.v.treuil; }, delivrer: function () { X.lacher(moi.v); } }, redresser: redresser, vue: vueSuivante, actif: function () { return P.phase === 'route' && !P.fige && !P.halte; }, klaxon: X ? X.klaxonner : null }); rend(C.detruire); if (X) C.cmd.el.classList.add('ensemble');
+      C = creerMains(e, { F: F, R: R, H: H, treuil: { appui: function () { return X && X.retenu() ? true : T.appui(); }, peut: function () { return T.peut(); }, pris: function () { return T.pris(); }, lacher: function () { T.lacher(); }, tenu: function () { return !!X && !!X.tire && !moi.v.treuil; }, delivrer: function () { X.lacher(moi.v); } }, redresser: redresser, vue: vueSuivante, actif: function () { return P.phase === 'route' && !P.fige && !P.halte; }, cran: function () { return /^Débloquez/.test(consigne()) ? '4rm' : ''; }, klaxon: X ? X.klaxonner : null }); rend(C.detruire); if (X) C.cmd.el.classList.add('ensemble');
       K = P.K = creerCameras({ sol: S, F: F, eau: function (x, z) { return D.effets && D.effets.surfaceEau ? D.effets.surfaceEau(x, z) : S.eau(x, z); }, direction: function () { return C.joueur.direction; } });
       K.choisir(R.vue);
-      OT = { sol: S, F: F, v: moi.v, H: H, scene: scene, habiller: D.habiller, autres: function () { return P.machines; }, ancres: function () { return M && M.ancres || null; }, refuse: function () { C.cmd.refuse('treuil'); }, voulu: function (A) { var a = X && X.enPeine(); if (a) return A.vehicule === a.v; return !!M && !P.libre && (!!(M.cible && M.cible.genre === 'vehicule' && M.cible.distance < 16) || TREUIL.test(consigne())); }, plante: function () { return tPlante > 1.5; }, premier: function () { if (R.vus.treuil) return false; vu('treuil'); return true; } };
+      OT = { sol: S, F: F, v: moi.v, H: H, scene: scene, habiller: D.habiller, autres: function () { return P.machines; }, ancres: function () { return M && M.ancres || null; }, refuse: function () { C.cmd.refuse('treuil'); }, voulu: function (A) { var a = X && X.enPeine(); if (a) return A.vehicule === a.v; return !!M && !P.libre && (!!(M.cible && M.cible.genre === 'vehicule' && M.cible.distance < 16) || TREUIL.test(consigne())); }, plante: function () { return tPlante > 1.5 && !barre && !ecole(); }, premier: function () { if (R.vus.treuil) return false; vu('treuil'); return true; } };
       if (X) { OT.accrocher = X.accrocher; OT.decrocher = X.lacher; OT.tireur = X.tireur; }
       T = creerTreuil(OT); rend(T.detruire);
       G = creerFanions({ habiller: D.habiller, scene: scene, sol: S }); rend(G.detruire); if (meteo && meteo.vent) G.vent(meteo.vent.de, meteo.vent.force);
@@ -1831,7 +1844,7 @@
     }
 
     /* ================================================================ une image */
-    var PT = { x: 0, y: 0, z: 0 }, PU = { x: 0, y: 0, z: 0 }, V3 = new THREE.Vector3(), NO = { x: 0, y: 1, z: 0 }, tB = 0, tLent = 0, tVib = 0, tPlante = 0, tCouche = 0, couche = false, selle = false, COUCHE = /Couché|en selle/, tBord = 0, bAvant = 1e9, pres = false, tRoute = 0, lance = false, lecon = 0, tLecon = 0, choix = { secours: false, plante: false, texte: 'Relever', recule: false, decroche: false }, wAir = [0, 0, 0, 0], wPat = [0, 0, 0, 0];
+    var PT = { x: 0, y: 0, z: 0 }, PU = { x: 0, y: 0, z: 0 }, V3 = new THREE.Vector3(), NO = { x: 0, y: 1, z: 0 }, tB = 0, tLent = 0, tVib = 0, tPlante = 0, tCouche = 0, couche = false, COUCHE = /^Couché/, tBord = 0, bAvant = 1e9, pres = false, tRoute = 0, lance = false, lecon = 0, tLecon = 0, choix = { secours: false, plante: false, texte: 'Relever', recule: false, decroche: false }, wAir = [0, 0, 0, 0], wPat = [0, 0, 0, 0];
     var ARRET = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, parking: true, neutre: false, boite: 'auto', glisse: 0 };
     var MI = new Float64Array(24 * 4), nMi = 0, iMi = 0;                                                  /* les miettes : les derniers endroits où elle roulait bien, tous les deux mètres */
     var top = 0;
@@ -1858,6 +1871,8 @@
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
     var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|treuil|contourne|pousser)$/;
     function consigne() { var q = M && !P.libre && M.etapes[M.etape]; return q ? q.texte : ''; }
+    /* une leçon qui n’a pas parlé du treuil : le proposer là dérouterait */
+    function ecole() { return !!M && !P.libre && M.genre === 'ecole' && !TREUIL.test(consigne()); }
     /* commandes, conduite, sol, règles */
     function avance(dt, ms) {
       var v = moi.v, j, d = dt * P.ralenti, roule = P.phase === 'route' && !(M && M.compte > 0), q, i, tenu, court, rangee = !!X && P.phase !== 'route' && P.phase !== 'essai';      /* rangée : on regarde un ami, ou le podium ; pendant la prise en main, elle suit les mains */
@@ -1960,7 +1975,7 @@
       else if (c && !P.libre) { E.cible = true; E.distance = c.distance || sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
       else if (P.but) { c = P.but; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); if (E.distance < 8) { P.but = null; H.toast('Vous y êtes', 'or'); } }
       else if (P.balade && P.balade.vise) { c = P.balade.vise; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
-      if (E.cible) H.fleche = angle(atan2(c.x - v.x, v.z - c.z) - K.azimut);
+      if (E.cible) H.fleche = angle(atan2(c.x - v.x, v.z - c.z) - v.cap * RAD - K.tourne);      /* de combien braquer : elle se lit depuis le guidon, pas depuis la caméra, qui se met de trois quarts dans les passages lents ; elle ne suit que le doigt qui tourne le regard */
       tB -= dt;
       if (tB <= 0 || dt === 0) {
         tB = 0.1; E.chrono = -1; E.compte = '';                          /* ici, avec ce qui les remplit : effacés à chaque image, le chronomètre et « 2 sur 9 » clignotaient */
@@ -1968,7 +1983,7 @@
         else if (P.libre) { E.titre = metres(P.balade.distance); E.compte = P.balade.compte(); E.etape = P.but ? P.but.nom || 'Votre repère' : P.balade.defi ? P.balade.defi.nom : 'parcourus'; }
         else if (M) { suivreMission(E, dt === 0 ? 0 : 0.1); }
         attelage(v, E);
-        choix.secours = P.secours; choix.plante = tPlante > 1.5; choix.texte = v.retourne > 0 ? 'Relever' : v.pilote.ejecte ? 'En selle' : 'Repartir'; choix.recule = !!(P.ordres && P.ordres.arriere); choix.decroche = !!v.treuil && /décroch/i.test(consigne()); choix.tenu = !!X && !!X.tire && !moi.v.treuil;
+        choix.secours = P.secours; choix.plante = tPlante > 1.5 && !tCouche; choix.texte = v.retourne > 0 ? 'Relever' : v.pilote.ejecte ? 'En selle' : 'Repartir'; choix.recule = !!(P.ordres && P.ordres.arriere); choix.decroche = !!v.treuil && (tCable > 3.5 || /décroch/i.test(consigne())); choix.tenu = !!X && !!X.tire && !moi.v.treuil;
         C.montrer(moi.v, choix); C.conseille(conseil(moi.v), moi.v); if (X) { if (P.volet) carteVivante(); if (P.pause) pauseVivante(); }
         G.regler(P.libre ? P.balade.fanions : M);
         if (dt > 0) veilleCapteur(0.1);
@@ -2026,9 +2041,11 @@
     }
 
     /* ---------- ce que dit la mission ---------- */
+    var phraseDe = -1, phrase = '';                                                                       /* la dernière consigne dite, et son étape */
     function annonce() {
       var q, g; if (X && X.grave && H.dit() === X.grave) return;                                             /* « Léa a fermé la sortie » se lit jusqu’au bout : la suite attend */
-      q = M.message();
+      if (phrase && M.etape !== phraseDe) { g = phrase; phrase = ''; H.tait({ test: function (x) { return x === g; } }); }      /* l’étape est faite : ce qu’elle demandait n’est plus à lire, ni à l’écran, ni dans la file */
+      q = M.message(); if (q && q.ton === 'etape') { phrase = q.texte; phraseDe = M.etape; }
       if (!q || X && X.jeu === 'zone' && q.ton === 'etape' && !M.passage) return;                          /* « À vous ! » tient l’écran, et le cartouche dit déjà la consigne */
       g = TONS[q.ton] || ''; H.toast(q.texte, g);
       if (q.ton === 'compte') { joue('bip', { volume: 0.7 }); secoue('light'); } else if (q.ton === 'bien') { joue('etape', { volume: 0.7 }); secoue('success'); } else if (q.ton === 'attention') { joue('declic', { hauteur: 0.6, volume: 0.6 }); secoue('warning'); } else if (q.ton === 'etape' && M.etape > 0) joue('etape', { volume: 0.55 });
@@ -2036,8 +2053,13 @@
     /* au tout premier départ : comment on dose, comment on recule. Une fois chacun, au moment où cela sert */
     function enseigner(dt, j) {
       var v = moi.v;
-      if (lecon === 1) { tLecon += dt; if (j.gaz > 0.05 && tLecon > 1 || tLecon > 7) { if (!H.dit() || tLecon > 12) { lecon = 0; vu('pedales'); H.toast('Plus le pouce monte sur la pédale, plus elle pousse', 'aide'); } } }
-      else if (!R.vus.roue && !K.casque && !H.dit() && v.auSol > 1 && max(wAir[0], wAir[1], wAir[2], wAir[3]) > 0.35 && v.auSol < 4) { vu('roue'); H.toast('Pointillé\u00a0: cette roue est en l’air', 'aide'); }
+      if (tCouche > 0) return;
+      if (lecon === 1) {
+        if (j.gaz > 0.6 && v.vitesse > 3) { lecon = 0; vu('pedales'); return; }                            /* le pouce est déjà en haut, et la machine file : il a trouvé tout seul */
+        tLecon += dt; if ((j.gaz > 0.05 && tLecon > 1 || tLecon > 7) && v.vitesse < 3 && (!H.dit() || tLecon > 12)) { lecon = 0; vu('pedales'); H.toast('Plus le pouce monte sur la pédale, plus elle pousse', 'aide'); }
+      }
+      else if (!R.vus.ponts && !H.dit() && v.transmission.auto && C.joueur.mode !== 'bloque' && v.transmission.mode === 'bloque') { vu('ponts'); H.toast('Les roues se bloquent ensemble, toutes seules', 'aide'); }
+      else if (!R.vus.roue && !K.casque && !H.dit() && v.auSol > 1 && v.eau.profondeur < 0.1 && max(wAir[0], wAir[1], wAir[2], wAir[3]) > 0.35 && v.auSol < 4) { vu('roue'); H.toast('Pointillé\u00a0: cette roue est en l’air', 'aide'); }
       else if (!R.vus.reculer && !(P.ordres && P.ordres.arriere)) { tLent = abs(v.vitesse) < 0.15 && j.freins > 0.4 && j.gaz < 0.05 && v.auSol > 2 ? tLent + dt : 0; if (tLent > 2.2) { vu('reculer'); tLent = 0; H.toast('Pour reculer\u00a0: relâchez le frein, puis tenez-le', 'aide'); } }
     }
 
@@ -2060,13 +2082,19 @@
 
     /* ================================================================ se remettre sur ses roues, repartir, ne pas sortir du terrain */
     /* le conseil de la physique, vu d’ici : rien où s’accrocher, ou dix secondes à pousser pour rien, et c’est « Repartir » qui bat */
-    var tPied = 0, xPied = 0, zPied = 0, essaie = false;                                                  /* essaie : l’école vient de dire quelle touche toucher ; on laisse le temps de le faire */
+    var tPied = 0, xPied = 0, zPied = 0, essaie = false,                                                  /* essaie : l’école vient de dire quelle touche toucher ; on laisse le temps de le faire */
+      barre = false, xBarre = 0, zBarre = 0, tCable = 0, xCable = 0, zCable = 0, lCable = 0;             /* barre : un arbre ou un mur est devant ; tCable : depuis quand le câble tire, ou les gaz, sans que rien ne vienne */
     function conseil(v) {
       var c = v.conseil;
-      if (P.phase !== 'route' || v.retourne || v.treuil || M && M.compte > 0) return null;
+      if (P.phase !== 'route' || M && M.compte > 0) return null;
+      if (tCouche > 1.2) return v.retourne > 0 ? 'couche' : 'selle';
+      if (v.retourne) return null;
+      if (v.treuil) return tCable > 3.5 ? 'cable' : null;
       if (C.joueur.pousser) return P.secours && tPied > 10 ? 'vain' : null;
-      /* la boîte et les ponts : c’est au pilote de choisir en trial, à la consigne quand elle en parle déjà ; et l’on ne touche à rien avec une machine au bout du câble */
-      if (BOITE.test(c) && (M && M.genre === 'trial' || K.remorque || DEJA.test(consigne())) || essaie && GESTE.test(c)) return null;
+      /* la boîte et les ponts : c’est au pilote de choisir en trial, à la consigne quand elle en parle déjà et que la machine avance ; et l’on ne touche à rien avec une machine au bout du câble. Ce que
+         souffle la leçon passe devant, tant que l’on n’est pas planté pour de bon */
+      if (BOITE.test(c) && (M && M.genre === 'trial' || K.remorque || DEJA.test(consigne()) && tPlante < 3.5) || GESTE.test(c) && (essaie || M && !P.libre && M.souffle && tPlante < 6)) return null;
+      if (c === 'treuil' && ecole()) c = 'recule';
       if (c === 'treuil' && !T.ancre) c = v.tangage > 14 ? 'contourne' : P.secours ? 'rien' : null;
       return c === 'contourne' && M && !P.libre ? 'recule' : c;                                                         /* en mission, le chemin passe par là */
     }
@@ -2074,11 +2102,18 @@
       var v = moi.v, a = abs(v.vitesse), k, dx, dz;
       traine();
       tCouche = v.retourne > 0 || v.pilote.ejecte ? tCouche + dt : 0;                                      /* la machine peut être retombée sur ses roues, et lui par terre */
-      if (tCouche > 0) couche = true; else if (couche) { couche = selle = false; H.tait(COUCHE); }         /* de nouveau en route : le conseil n’est plus vrai */
-      if (tCouche > 1.2 && !(v.retourne > 0) && !selle) { selle = true; H.toast('Remettez-vous en selle', 'mal'); }
-      if (v.treuil || a > 0.9) tPlante = max(0, tPlante - 2 * dt); else if (a < 0.3 && (j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3)) tPlante += dt;
-      k = !!M && M.genre === 'ecole' && /[Tt]ouchez (?:2RM|4RM|[HL]\b)|[Bb]loquez/.test(consigne()); if (essaie && !k) tPlante = 0; essaie = k; k = k ? 12 : 3;      /* la touche faite, la consigne change, et l’on recompte */
-      P.secours = tCouche > 1.2 || tPlante > k && !(M && M.sansSecours); if (tPlante > k + 6) tPlante = k + 6;      /* là où l’on apprend le treuil, « Repartir » ne se propose pas : il ne sortirait personne */
+      if (tCouche > 0) couche = true; else if (couche) { couche = false; H.tait(COUCHE); }         /* de nouveau en route : le conseil n’est plus vrai */
+      if (v.treuil || a > 0.9 || tCouche > 0) tPlante = max(0, tPlante - 2 * dt); else if (a < 0.3 && (j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3)) tPlante += dt;
+      /* un arbre ou un mur lui barre la route : le treuil ne ferait que l’y serrer. On s’en souvient jusqu’à ce qu’il ait reculé d’un mètre */
+      dx = v.x - xBarre; dz = v.z - zBarre;
+      if (v.bute === 'arbre' || v.bute === 'mur') { barre = true; xBarre = v.x; zBarre = v.z; } else if (barre && dx * dx + dz * dz > 1) barre = false;
+      /* le câble est tendu, ou les gaz ouverts, et rien ne vient depuis trois secondes et demie, ni la machine, ni le câble : il ne la sortira pas. Sauf dans la leçon : là, il la sort */
+      k = v.treuil ? nb(v.treuil.cable, 0) : 0; dx = v.x - xCable; dz = v.z - zCable;
+      if (!v.treuil || M && M.sansSecours) tCable = 0;
+      else if (!tCable || dx * dx + dz * dz > 0.09 || abs(k - lCable) > 0.3) { tCable = 0.001; xCable = v.x; zCable = v.z; lCable = k; }
+      else if (j.treuil > 0 || j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3) tCable += dt;
+      k = !!M && M.genre === 'ecole' && /[Tt]ouchez (?:2RM|4RM|[HL]\b)|[Bb]loquez/.test(consigne()) && !(/^Débloquez/.test(consigne()) && j.mode !== 'bloque'); if (essaie && !k) tPlante = 0; essaie = k; k = k ? 12 : 3;      /* la touche faite, la consigne change, et l’on recompte */
+      P.secours = tCouche > 1.2 || tCable > 3.5 || tPlante > k && !(M && M.sansSecours); if (tPlante > k + 6) tPlante = k + 6;      /* là où l’on apprend le treuil, « Repartir » ne se propose pas : il ne sortirait personne */
       if (!j.pousser) tPied = 0; else { dx = v.x - xPied; dz = v.z - zPied; if (!tPied || dx * dx + dz * dz > 1) { xPied = v.x; zPied = v.z; tPied = 0; } tPied += dt; }
       if (v.auSol > 3 && !v.retourne && a > 0.6 && abs(v.tangage) < 22 && abs(v.roulis) < 17 && v.eau.profondeur < 0.3) {
         k = (iMi + 23) % 24 * 4; dx = MI[k] - v.x; dz = MI[k + 1] - v.z;
@@ -2143,7 +2178,7 @@
       P.fige = attends(170).then(function () {
         if (!vivant) return null;
         fn(); if (!vivant) return null; var v = ici();
-        S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = 0; P.secours = selle = false; bAvant = 0; T.ancre = null; T.maj(0);
+        S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = tCable = 0; P.secours = barre = false; bAvant = 0; T.ancre = null; T.maj(0);
         return Promise.race([pret(v.x, v.z), attends(12000)]);                                             /* une seconde d’habitude ; levé trop tôt, la nature finirait de se poser en roulant, par à-coups */
       }).then(function () {
         clearTimeout(mot); if (!vivant) return;

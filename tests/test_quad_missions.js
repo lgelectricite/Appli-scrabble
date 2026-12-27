@@ -86,13 +86,15 @@ function lieux() {
  *   côtés     quand le jeu annonce un virage à gauche, le premier vrai virage, ou le plus fort de ceux qui suivent, tourne à gauche ; et quand il dit le vide à droite, le sol y descend
  */
 function reperes() {
-  var pentes = [], perdus = [], sauts = 0, envers = [], annonces = 0;
+  var pentes = [], perdus = [], sauts = 0, envers = [], annonces = 0, roches = [], vides = 0;
   titre('Tout droit d’une porte à l’autre, et reposé plus haut');
   return suite(IDS, function (id) {
     return O.mondeDe(id).then(function (S) {
       var M = QM.creer(id, S, { ms: 1e9 }), L = M.ligne, v = papier(M.depart.x, M.depart.z), o = {}, a = M.depart, propre = 0, pire = 0, ou = '', s;
       function raide(x, z, u, w) { return Math.abs(Math.atan((S.base(x + u * 0.65, z + w * 0.65) - S.base(x - u * 0.65, z - w * 0.65)) / 1.3)) * 57.3; }
       if (M.genre === 'ecole') {
+        /* une pierre cachée dans l’herbe, à deux mètres de la ligne, a couché un débutant dans sa toute première leçon (27 décembre 2026) */
+        for (s = 0; s < L.long; s += 2) { L.en(s, o); if (S.pistePres(o.x, o.z, 0.5, {})) continue; vides++; [-1, 0, 1].forEach(function (i) { [-1, 0, 1].forEach(function (j) { S.rochesDe(Math.floor((o.x - S.x0) / 32) + i, Math.floor((o.z - S.z0) / 32) + j).forEach(function (r) { if (Math.sqrt((r.x - o.x) * (r.x - o.x) + (r.z - o.z) * (r.z - o.z)) < 6.5 && roches.length < 9) roches.push(id + ' à ' + s + ' m : ' + f(r.x - S.x0, 0) + ' ; ' + f(r.z - S.z0, 0)); }); }); }); }
         for (s = 1; s < L.long; s++) { L.en(s, o); propre = Math.max(propre, raide(o.x, o.z, Math.sin(o.cap / 57.3), -Math.cos(o.cap / 57.3))); }
         M.passages.forEach(function (p, i) {
           var d = Math.sqrt((p.x - a.x) * (p.x - a.x) + (p.z - a.z) * (p.z - a.z)), u = (p.x - a.x) / d, w = (p.z - a.z) / d, k, q;
@@ -114,6 +116,7 @@ function reperes() {
       if (M.n.dors) perdus.push(id + ' : « Hors du parcours », ' + M.n.dors + ' fois'); M.detruire();
     });
   }).then(function () {
+    verifie(!roches.length && vides > 100, 'à l’école, hors des pistes, pas une roche à six mètres de la ligne', roches.length ? roches.join(' ; ') : f(2 * vides, 0) + ' m regardés');
     verifie(!pentes.length, 'à l’école, de porte en porte, tout droit : rien de plus raide que la leçon', pentes.length ? pentes.join(' ; ') : Object.keys(pentes).map(function (k) { return k + ' ' + pentes[k]; }).join(', '));
     verifie(annonces > 12 && !envers.length, 'ce que le jeu annonce à gauche ou à droite l’est vraiment', envers.length ? envers.join(' ; ') : annonces + ' annonces');
     verifie(!perdus.length, 'reposé huit mètres plus haut, n’importe où : la mission ne s’y perd jamais', perdus.length ? perdus.join(' ; ') : sauts + ' fois');
@@ -345,6 +348,17 @@ function juge() {
   function minute(t) { return /Encore une minute/.test(t); }
   verifie(h[0] === '0 1' && h[1] === '0 0', '« Encore une minute pour l’étoile du temps » : une fois, à temps ; jamais là où il n’y a pas d’étoile', h.join(' | '));
   verifie(dites[0] === 'Étoile perdue\u00a0: aucun choc, Étoile du temps perdue' && !dites[1], 'une étoile qui tombe se dit, une seule fois', dites.join(' | '));
+  h = [{ discret: true }, {}].map(function (plus) {
+    M = partie(plus); v = papier(0, 0); mene(M, v, 0, -14, 4); v.retourne = 1; v.evenements = [{ t: 'choc', force: 2, roue: -1 }, { t: 'retourne', force: 0, roue: -1 }]; d = attend(M, v, DT); v.evenements = []; v.retourne = 3; d = d.concat(attend(M, v, 6)); r = d.filter(function (t) { return /Étoile/.test(t); }).length;
+    v.retourne = 0; d = mene(M, v, 0, -19, 4); return r + ' ' + d.concat(attend(M, v, 5)).filter(function (t) { return /Étoile/.test(t); }).length + ' ' + M.objectifs[1].tenu;
+  });
+  verifie(h[0] === '0 0 false' && h[1] === '0 1 false' && DEFS['premiers-tours'].discret === true, 'couché, on ne lui parle pas d’étoile : on attend qu’il soit relevé ; et dans la toute première leçon, jamais', h.join(' | '));
+  /* la consigne faite, la suivante arrive : on ne laisse pas à l'écran ce qui est déjà fait */
+  M = partie({ etapes: [{ t: 'Une porte', pts: [{ s: 4, l: 4 }] }, { t: 'La suivante', pts: [{ s: 90, l: 4 }] }] }); v = papier(0, 0); d = []; h = 0; for (k = 0; k < 6 / DT; k++) { var m; if (k * DT > 1) { v.z = Math.max(-8, v.z - 4 * DT); v.v.z = -4; v.vitesse = 4; } M.maj(v, J0, DT); if ((m = M.message())) d.push([k * DT, m.texte]); if (M.etape === 1 && !h) h = k * DT; }
+  verifie(d.length === 2 && d[1][1] === 'La suivante' && d[1][0] - h < 0.4, 'consigne faite : la suivante sans attendre', 'faite à ' + f(h) + ' s, la suivante dite à ' + f(d[1] && d[1][0]) + ' s');
+  /* le mot du moniteur, tant que sa raison dure : la partie se tait pendant ce temps-là */
+  M = partie({ etapes: [{ t: 'Tout droit', pts: [{ s: 90, l: 4 }], conseils: [{ t: 'Un filet de gaz', d: 1, si: function (M, v) { return v.vitesse < 1; } }] }] }); v = papier(0, 0); attend(M, v, 0.5); r = [M.souffle || '']; attend(M, v, 1.5); r.push(M.souffle); mene(M, v, 0, -20, 4); attend(M, v, 0); r.push(M.souffle);
+  verifie(r.join('|') === '|Un filet de gaz|', 'le mot du moniteur se sait tant qu’il vaut', r.join(' | '));
 }
 /* sur les vraies cartes : une machine de papier vole droit du départ à l'arrivée, qu'elle passe dans le bon sens */
 function raccourcis() {
@@ -502,7 +516,18 @@ function lecons() {
     function () { return O.jouer('treuil', {}).then(function (B) { verifie(B.etat === 'gagne' && B.etoiles.join('') === '111' && B.stats.treuil, 'au treuil, elle sort', f(B.temps, 0) + ' s'); }); },
     function () { return autrement('bourbier', '2rm', 'H', 60).then(function (B) { verifie(B.etat === 'gagne' && !B.stats.treuil && !B.reprises, 'la vase en deux roues, lancée : elle passe', dit(B)); }); },
     /* le même conducteur, au même endroit, les mêmes gestes : la gamme longue dans le pierrier, sans antipatinage ; puis le frein à fond, un colis dans la remorque */
-    function () { return O.jouer('pierrier-rouge', { duree: 200, aide: 'realiste', pilote: function (P) { var d = P.decider; P.decider = function (dt) { var j = d.call(P, dt), s = P.C.s; if (s > 50 && s < 122) j.gamme = 'H'; return j; }; } }).then(function (B) { verifie(B.etoiles.join('') !== '111' && B.reprises, 'le pierrier en longue : elle s’emballe, et se couche', B.reprises + ' reprise(s), étoiles ' + B.etoiles.join('')); }); },
+    /* le propriétaire a voulu des machines plus fortes (27 décembre) : on y passe parfois en longue. La leçon reste vraie : en courte, c'est le moteur qui retient */
+    function () {
+      function dans(g) {
+        var frein = 0, duree = 0;
+        return O.jouer('pierrier-rouge', { duree: 200, aide: 'realiste', pilote: function (P) { var d = P.decider; P.decider = function (dt) { var j = d.call(P, dt), s = P.C.s; if (s > 50 && s < 122) { j.gamme = g; duree += dt; if (j.freins > 0.05) frein += dt; } return j; }; } })
+          .then(function (B) { return { B: B, frein: frein, duree: duree }; });
+      }
+      return dans('L').then(function (L) { return dans('H').then(function (H) {
+        verifie(L.B.etoiles.join('') === '111' && L.frein < 4 && (H.B.reprises || H.frein > 12 && H.duree > L.duree * 1.1), 'le pierrier : en courte, le moteur retient ; en longue, on se couche, ou l’on tient le frein tout du long',
+          'au frein ' + f(L.frein, 0) + ' s sur ' + f(L.duree, 0) + ' en courte ; ' + f(H.frein, 0) + ' s sur ' + f(H.duree, 0) + ' en longue, ' + H.B.reprises + ' reprise(s)');
+      }); });
+    },
     function () { return O.jouer('colis', { duree: 300, pilote: function (P) { var d = P.decider, tenu = 0; P.decider = function (dt) { var j = d.call(P, dt), v = P.v.vitesse; if (j.freins > 0.05 && v > 1 && !j.arriere) tenu = 0.35; if ((tenu -= dt) > 0 && v > 0.8) { j.freins = 1; j.gaz = 0; } return j; }; } }).then(function (B) { verifie(B.etat === 'gagne' && B.etoiles[1] === 0, 'le colis, en ne freinant qu’à fond : arrivé, mais abîmé', 'intact à ' + f(100 * B.charge.sante, 0) + ' %, ' + f(B.temps, 0) + ' s'); }); }
   );
   return suite(l, function (g) { return g(); });

@@ -152,7 +152,7 @@
   /* ---------------------------------------------------------------- l’école */
 
   def('premiers-tours', {
-    carte: 'barnabe', vehicule: 'grillon', genre: 'ecole', saute: true, allure: 7.5,
+    carte: 'barnabe', vehicule: 'grillon', genre: 'ecole', saute: true, discret: true, allure: 7.5,
     ligne: ['1401,1224.3 1409,1224.2 1418,1224 1424.5,1226.3 1431,1231 1441,1241 1450,1251 1455,1263 1454,1276 1447,1286 1437,1291 1429,1297.5 1427,1307 1430,1318 1435.5,1328 1438.5,1339 1441.2,1348.5 1443.9,1354.8 1446,1359.3 1446.8,1363 1446,1367.5 1446.4,1372 1447.6,1377 1448.8,1382 1448,1388 1446,1394 1444.3,1399', [1447, 1463]],
     etapes: [
       { t: 'Un filet de gaz, jusqu’à la première porte', pts: [{ p: [1418.5, 1224.2], l: 5 }] },
@@ -373,16 +373,19 @@
     carte: 'esterel', vehicule: 'sanglier', genre: 'randonnee', saute: true, allure: 6.5, pierres: true,
     ligne: [[1381, 2461], [1591, 2141], [1604, 2106], [1552, 1977], [1611, 1933]],
     objets: [
-      { forme: 'bloc', s: 158, e: 0.9, cap: 20, a: 1.1, b: 0.75, c: 1.3, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 238, e: -0.9, cap: 75, a: 1.2, b: 0.65, c: 1.1, nature: 1, dy: -0.1 },
+      { forme: 'bloc', s: 158, e: 0.9, cap: 20, a: 1.1, b: 0.75, c: 1.3, nature: 1, dy: -0.12 },
+      /* deux d’affilée, là où la piste est droite et rapide : à la vue des phares, on passe ; le pouce collé, jamais */
+      { forme: 'chaos', s: 188, e: -0.9, cap: 110, a: 1.2, b: 0.6, c: 1.1, nature: 1, dy: -0.1 }, { forme: 'bloc', s: 198, e: 0.9, cap: 75, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 },
+      { forme: 'chaos', s: 238, e: -0.9, cap: 75, a: 1.2, b: 0.65, c: 1.1, nature: 1, dy: -0.1 },
       { forme: 'bloc', s: 334, e: 0.9, cap: 130, a: 1.0, b: 0.7, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'plaque', s: 426, e: -0.9, cap: 40, a: 1.3, b: 0.6, c: 1.2, nature: 1, dy: -0.08 },
-      { forme: 'bloc', s: 604, e: 0.9, cap: 60, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 613, e: -0.9, cap: 110, a: 1.2, b: 0.6, c: 1.1, nature: 1, dy: -0.1 },
-      { forme: 'chaos', s: 666, e: -0.9, cap: 10, a: 1.2, b: 0.7, c: 1.2, nature: 1, dy: -0.1 }
+      { forme: 'bloc', s: 604, e: 0.9, cap: 60, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 666, e: -0.9, cap: 10, a: 1.2, b: 0.7, c: 1.2, nature: 1, dy: -0.1 }
     ],
     conduite: [
-      { s: 136, e: -0.9 }, { s: 164, e: 0 }, { s: 216, e: 0.95 }, { s: 244, e: 0 }, { s: 312, e: -0.9 }, { s: 340, e: 0 }, { s: 404, e: 0.95 }, { s: 432, e: 0 }, { s: 582, e: -0.9 }, { s: 605.4, e: 0.95 }, { s: 620.5, e: 0 },
-      { s: 644, e: 0.95 }, { s: 672, e: 0 }
+      { s: 136, e: -0.9 }, { s: 164, e: 0 }, { s: 172, e: 0.95 }, { s: 189.4, e: -0.9 }, { s: 202, e: 0 }, { s: 216, e: 0.95 }, { s: 244, e: 0 }, { s: 312, e: -0.9 }, { s: 340, e: 0 }, { s: 404, e: 0.95 }, { s: 432, e: 0 },
+      { s: 582, e: -0.9 }, { s: 610, e: 0 }, { s: 644, e: 0.95 }, { s: 672, e: 0 }
     ],
-    notes: [{ s: 95, t: 'Des pierres sont tombées sur la piste\u00a0: ouvrez l’œil', ton: 'etape' }, { s: 285, t: 'Une ombre longue\u00a0: c’est une pierre' }, { s: 545, t: 'Les pierres, encore\u00a0: d’un côté, puis de l’autre' }],
+    notes: [{ s: 95, t: 'Des pierres sont tombées sur la piste\u00a0: ouvrez l’œil', ton: 'etape' }, { s: 165, t: 'Deux d’affilée\u00a0: d’un côté, puis de l’autre', ton: 'attention' }, { s: 285, t: 'Une ombre longue\u00a0: c’est une pierre' },
+      { s: 545, t: 'Les pierres, encore\u00a0: levez le pied' }],
     etapes: [
       { t: 'Ne roulez jamais plus vite que vos phares n’éclairent', pts: [{ g: 'semis', pas: 70 }, { p: [1592, 2124] }] },
       { t: 'Voilà le col. Montez encore, jusqu’en haut de la crête', pts: [{ g: 'semis', pas: 70 }, { s: -3, g: 'arret', r: 5, d: 0.6 }] }
@@ -1069,13 +1072,14 @@
   }
   /*
    * Là où la ligne quitte les pistes, on a fait le ménage : une roche semée au hasard n’a rien à faire sous les roues, et la difficulté ne doit pas changer le jour où l’on
-   * redessine les roches. Un rond par mètre, de la largeur de la machine. Les vraies marches, les vraies dalles restent : elles sont dans le relief.
+   * redessine les roches. Un rond par mètre, de la largeur de la machine. Les vraies marches, les vraies dalles restent : elles sont dans le relief. À l’école, on élargit : sept
+   * mètres de chaque côté sans une roche ; un débutant ne suit pas la ligne au mètre près, et une pierre cachée dans l’herbe ne lui apprend rien.
    */
   function couloir(D, c) {
     var l = D.ligne || [], r = [], i, k, L, a = null, S = { x0: c[0], z0: c[1] }, F = GG.sim.quadPhysique && GG.sim.quadPhysique.VEHICULES[D.vehicule], g = (F ? F.gabarit.L / 2 : 0.6) - 0.15;
     for (i = 0; i < l.length; i++) {
       if (typeof l[i] !== 'string') { a = l[i]; continue; }
-      L = ligne(S, a ? [a, l[i]] : [l[i]]); for (k = 0; k < L.n; k++) r.push({ x: L.x[k], z: L.z[k], r: g });
+      L = ligne(S, a ? [a, l[i]] : [l[i]]); for (k = 0; k < L.n; k++) { r.push({ x: L.x[k], z: L.z[k], r: g }); if (D.genre === 'ecole' && !(k % 3)) r.push({ x: L.x[k], z: L.z[k], r: 7, roches: true }); }
       a = l[i].split(' ').pop().split(',').map(Number);
     }
     return r;
@@ -1165,7 +1169,7 @@
       if (horloge < parole) return;
       if (SUITE) { q = SUITE; SUITE = ''; if (mettre(q, 'etape', 4)) parole = horloge + 2.5; }
       else if (iNote < NOTES.length && M.avance >= NOTES[iNote].s) { q = NOTES[iNote++]; if (M.avance < q.s + 60 && L.d < 15) dire(q.t, q.ton || 'info', 3.5); }      /* un mot du pays, là où il a un sens */
-      else if (TOMBEES.length) dire(TOMBEES.shift(), 'info', 3);                                          /* une étoile vient de tomber : dit une fois, après ce qui l’a fait tomber */
+      else if (TOMBEES.length && !aTerre) dire(TOMBEES.shift(), 'info', 3);                               /* une étoile vient de tomber : dit une fois, après ce qui l’a fait tomber, et sur ses roues */
     }
     M.message = function (texte, ton, duree) { if (texte) { dire(texte, ton, duree); return null; } var b = boite; boite = null; return b; };
 
@@ -1205,7 +1209,7 @@
       while (M.etape < D.etapes.length && n++ < 9) {
         e = D.etapes[M.etape]; if (M.passage < M.etapes[M.etape].fin || e.attend && !(v && e.attend(M, v, j || {}, S, tEtape))) break;
         if (e.fin) e.fin(M, v, j);
-        M.etapes[M.etape].texte = e.t; M.etape++; tEtape = dRecul = 0; CONSEILS.length = 0; M.sansSecours = D.sansSecours > M.etape; e = D.etapes[M.etape]; TEXTE = e ? e.sinon && e.sinon.si(M) ? e.sinon.t : e.t : ''; if (e) M.etapes[M.etape].texte = TEXTE; SUITE = TEXTE;
+        M.etapes[M.etape].texte = e.t; M.etape++; tEtape = dRecul = 0; CONSEILS.length = 0; M.sansSecours = D.sansSecours > M.etape; if (dernier === TEXTE) parole = min(parole, horloge); e = D.etapes[M.etape]; TEXTE = e ? e.sinon && e.sinon.si(M) ? e.sinon.t : e.t : ''; if (e) M.etapes[M.etape].texte = TEXTE; SUITE = TEXTE;
       }
       if (M.etape >= D.etapes.length && D.etapes.length) finir('gagne');
       else prochaine();
@@ -1213,13 +1217,13 @@
     /* les conseils d’une étape, [{t, d (s), si(M, v, j, S)}] : dits quand leur raison dure depuis d secondes ; le bandeau les garde tant qu’elle tient, et ils ne reviennent pas avant vingt secondes */
     function conseiller(v, j, dt) {
       var e = D.etapes[M.etape], l = e && e.conseils, i, c, dit = '';
-      if (!l) return;
+      M.souffle = ''; if (!l) return;
       for (i = 0; i < l.length; i++) {
         c = CONSEILS[i] = CONSEILS[i] || { t: 0, q: -99 }; c.t = l[i].si(M, v, j, S) ? min(c.t + dt, l[i].d + 1.5) : max(0, c.t - dt);
         if (c.t < l[i].d || dit) continue;
         dit = l[i].t; if (horloge - c.q > 20 && horloge >= parole && !SUITE) { c.q = horloge; dire(dit, 'info', 4); }
       }
-      M.etapes[M.etape].texte = dit || TEXTE;
+      M.etapes[M.etape].texte = dit || TEXTE; M.souffle = dit;
     }
     function juger(fin) {
       var i, b, r, t = M.temps + M.penalites, k = M.objectifs;
@@ -1231,7 +1235,7 @@
         else if (b.min) r = N0[b.min[0]] >= b.min[1] ? true : fin ? false : null;
         else r = b.test(M, fin);
         if (b.jusqu && M.etape >= b.jusqu && r === null) r = !b.min;           /* ce qui comptait est passé : c’est acquis ; ou perdu, s’il fallait l’avoir fait */
-        k[i + 1].tenu = r; if (r === false && !fin && !li) TOMBEES.push(b.temps ? 'Étoile du temps perdue' : 'Étoile perdue\u00a0: ' + k[i + 1].texte.charAt(0).toLowerCase() + k[i + 1].texte.slice(1).replace(/\u00a0:/, ',').replace(/(\d) /g, '$1\u00a0'));
+        k[i + 1].tenu = r; if (r === false && !fin && !li && !D.discret) TOMBEES.push(b.temps ? 'Étoile du temps perdue' : 'Étoile perdue\u00a0: ' + k[i + 1].texte.charAt(0).toLowerCase() + k[i + 1].texte.slice(1).replace(/\u00a0:/, ',').replace(/(\d) /g, '$1\u00a0'));
         /* l’étoile de temps va se perdre : on le dit une fois, une minute avant, quand la sortie est longue ; hors mission, il n’y a pas d’étoile */
         if (b.temps && !li && r === null && !prevenu && M.argent > 150 && t > M.argent - 60) { prevenu = true; dire(b.minute || 'Encore une minute pour l’étoile du temps', 'info', 3.5); }
       }

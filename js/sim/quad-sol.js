@@ -2315,10 +2315,10 @@
     var voisins = [];
     function presMur(x, z, r) { var n = lesMurs(x + X0, z + Z0, r, voisins), k; for (k = 0; k < n; k++) if (!voisins[k].air && versMur(voisins[k], x + X0, z + Z0) < r) return true; return false; }
     var DEPARTS = carte.meta.departs || [], DEGAGE = (o.degage || []).concat((o.bourbiers || []).map(function (t) { return { x: t.x, z: t.z, r: max(t.r, (t.L || 0) / 2) + 0.5 }; }));
-    function degage(x, z, r) {
+    function degage(x, z, r, roche) {      /* un rond marqué « roches » ne chasse qu’elles : les pins et les buissons y restent */
       var k, dx, dz, q;
       for (k = 0; k < DEPARTS.length; k++) { dx = DEPARTS[k].x - X0 - x; dz = DEPARTS[k].z - Z0 - z; q = 8 + r; if (dx * dx + dz * dz < q * q) return true; }
-      for (k = 0; k < DEGAGE.length; k++) { dx = DEGAGE[k].x - X0 - x; dz = DEGAGE[k].z - Z0 - z; q = DEGAGE[k].r + r; if (dx * dx + dz * dz < q * q) return true; }
+      for (k = 0; k < DEGAGE.length; k++) { if (DEGAGE[k].roches && !roche) continue; dx = DEGAGE[k].x - X0 - x; dz = DEGAGE[k].z - Z0 - z; q = DEGAGE[k].r + r; if (dx * dx + dz * dz < q * q) return true; }
       return false;
     }
 
@@ -2487,7 +2487,7 @@
             if (AL[r + 4] > 0.30) continue;
             d = 0.17 + 0.11 * AL[r + 5];
           }
-          if (natureDure(x, z, 0.5) || degage(x, z, d) || presMur(x, z, 0.4 + d * 0.6) || presTronc(x, z, d * 0.55 + 0.1)) continue;
+          if (natureDure(x, z, 0.5) || degage(x, z, d, true) || presMur(x, z, 0.4 + d * 0.6) || presTronc(x, z, d * 0.55 + 0.1)) continue;
           if (fine && d > 0.45 && enTravers(x, z, d * 0.5 + 0.25) > 0.04 + 0.06 * d) continue;      /* une vraie dalle, ou un vrai bloc, est déjà là */
           for (k = 0; k < n; k++) { o = tout[k]; u = o.x - X0 - x; p = o.z - Z0 - z; a = 0.42 * (d + max(o.a, o.c)); if (d > 0.45 && u * u + p * p < a * a) break; }
           if (k < n) continue;

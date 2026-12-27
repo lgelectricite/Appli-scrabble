@@ -342,7 +342,8 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 - **Marche** au pas (pierre posée sur la terre) : 25 cm, le Sanglier passe en 4RM ; 35 cm, la Tarasque échoue en 2RM et passe en 4RM ; à 60 cm, personne.
 - **Mare de boue** (24 cm) : arrêté au milieu, gaz à fond et rien d’autre, on en sort toujours, en moins de 11 s ; lancé, on la traverse sans jamais tomber sous 15 km/h ; arrêté, rien ne tremble.
 - **Fosse** de 10 m (60 cm) : 2RM au pas s’y plante ; en 4RM, gaz ouverts, on traverse ; en courte aussi, plus lentement. Arrêté dedans, on s’enterre : le treuil sort de là en une demi-minute.
-- **Bloqué, le pouce enfoncé, on n’est jamais laissé sans phrase** : au bout de trois secondes, un conseil dit quoi faire, et il aide.
+- **Bloqué, le pouce enfoncé, on n’est jamais laissé sans phrase** : au bout de trois secondes, un conseil dit quoi faire, et il aide. Sur les trois cartes aussi, tout droit dans le décor (`tests/test_quad_jeu.js`).
+  « Reculez » : tenir le frein suffit. Eau trop profonde : on le dit à temps, on recule, et le moteur vit, pour les quatre machines, en douceur comme à fond.
 - Rattrapage : assistée, la machine sur deux roues, à 46° et basculant encore, retombe sur ses quatre roues. Le pilote ne fait pas se dandiner la machine au pas.
 - Gué de 60 cm : passe ; 1,1 m : le moteur se noie. Tonneau à 40 km/h dans un dévers : le véhicule finit immobile et le dit (`v.retourne`).
 - Face de rocher, mur ou tronc plus haut que les roues : on s’arrête net, jamais catapulté (moins de 40 cm à 60 km/h) ; c’est la violence du choc qui éjecte, pas la nature de l’obstacle.
@@ -360,20 +361,24 @@ au bord d’un tremplin ou en l’air est oublié. `normal` : posture automatiqu
 seulement avant le tête-à-queue, le trou ou la culbute ; guidon lâché, il file droit.
 `realiste` : rien, sauf la posture automatique tant que le joueur ne la prend pas en main. À ces deux niveaux, le guidon tourne d’autant moins que l’on va vite, sans empêcher la faute, et suit un peu l’arrière qui part, comme sous des bras : à
 40 km/h quatre degrés suffisent à se coucher, un téléphone incliné n’a pas cette finesse.
-Marche arrière, partout : à l’arrêt, frein relâché puis tenu 0,4 s (aussitôt si l’on est planté à plat) ; le frein devient les gaz, les gaz arrêtent puis repartent ; 22 km/h au plus.
+Marche arrière, partout : à l’arrêt, frein relâché puis tenu 0,4 s (aussitôt si l’on est planté à plat ; sans même le relâcher quand le conseil du moment est de reculer) ; le frein devient les gaz,
+les gaz arrêtent puis repartent ; 22 km/h au plus.
 Demander l’autre sens en roulant (`arriere`), c’est d’abord freiner.
 **Les ponts, en assisté** : au pied d’une côte (14° et plus, moins sur un sol trempé), ou dès qu’une roue s’emballe sans que l’on avance, les quatre roues s’engagent, puis les différentiels se bloquent, d’eux-mêmes ;
-ils se libèrent une fois lancé, et le blocage s’ouvre quand on braque. `v.transmission.auto` le dit : l’affichage montre l’état vrai, la touche porte « Auto ». `reglages.seul` rend tout au joueur :
+ils se libèrent une fois lancé, et le blocage s’ouvre quand on braque. `v.transmission.auto` le dit : la touche et le tableau montrent le même mot, l’état vrai, et la touche s’entoure de pointillés ; la toucher
+alors, c’est garder ce que la machine a choisi. `reglages.seul` rend tout au joueur :
 les trois leçons qui apprennent ces touches (`seul: true` dans leur fiche). En normal et en réaliste, la transmission reste toujours au joueur ; la gamme, à tous les niveaux.
+**L’eau trop profonde, en assisté** : devant une eau où le moteur boirait, on arrive au pas (`noie`, sondée sur quinze mètres), et `v.conseil` vaut `'profond'` une seconde avant ; tenir le frein recule, et le moteur
+a cinq secondes pour ressortir la prise d’air (deux, si l’on insiste). Dans un gué que la machine passe, pas un mot. Les roues poussent aussi dans l’eau, comme des aubes : les quatre machines sortent des gués.
 **On tient mieux en selle, et la machine se rattrape** : `ordres.tient` (le choc qui désarçonne : 8 m/s en assisté, 6,6 en normal, 5,4 en réaliste) et `ordres.rattrape` (1, 0,45, 0) : sur deux roues ou en l’air,
 la machine revient vers ses quatre roues, comme si le pilote se jetait de l’autre côté ; pas de quoi tenir couchée dans un dévers. En reculant dans une pente, le frein arrière se relâche : il la retournait.
 Au pas, le pilote déplace son poids lentement (plus d’une seconde et demie) : plus vite, il pousse la machine à contretemps et la fait se dandiner.
 Une phrase, et un bouton qui bat quand il y en a un, conseillent au bon moment : `v.conseil` vaut `null`, `'4rm'`,
 `'bloque'`, `'L'`, `'H'`, `'2rm'` (jamais ceux que la machine engage d’elle-même), `'treuil'`, `'balancer'` (gaz une seconde en avant, une seconde en arrière), `'recule'` (prendre de l’élan), `'pousser'` (sans treuil,
-planté, ou qui patine dans une pente glissante de moins de 26° : le pilote descend et pousse, 800 N ; le bouton tient `pousser`, avec un filet de gaz) ou `'contourne'` (trop raide : passez ailleurs ; dit tout de suite au-delà de 34°, où l’élan ne sert plus à rien) ; il dure trois secondes au moins, sauf s’il est suivi. Bloqué, la phrase reste à l’écran
+planté, ou qui patine dans une pente glissante de moins de 26° : le pilote descend et pousse, 800 N ; le bouton tient `pousser`, avec un filet de gaz), `'contourne'` (trop raide : reculez, et passez ailleurs ; dit tout de suite au-delà de 34°, où l’élan ne sert plus à rien) ou `'profond'` ; il dure trois secondes au moins, sauf s’il est suivi. Bloqué, même très cabré, la phrase reste à l’écran
 tant que c’est vrai ; un message plus pressé passe devant, et elle revient. La partie tait ceux de la boîte et des ponts en trial, avec une machine au bout du câble,
 et quand la consigne du moment en parle déjà ; à l’école, quand la consigne nomme la touche, `balancer`, `recule`, `treuil`, `pousser` et `contourne` se taisent aussi, et « Repartir » attend douze secondes.
-En mission ou sur un chrono, `'contourne'` devient « reculez » : le chemin passe par là ; en balade, il reste « Trop raide ici : passez ailleurs ».
+Ce que souffle la leçon (`M.souffle`) passe devant pendant six secondes. En mission ou sur un chrono, `'contourne'` devient « reculez » : le chemin passe par là ; en balade, il reste « Trop raide : reculez, et passez ailleurs ».
 
 `pas` avance par sous-pas fixes et garde le reste ; les champs publiés (`v.x`, `v.q`, roues) sont interpolés entre les deux derniers sous-pas : l’image ne tremble pas,
 quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`, ses objets sont réutilisés.
@@ -756,7 +761,13 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   reviennent, on regarde s’il sait de nouveau aller plus vite. Des images trop longues sans que la netteté y soit pour rien : c’est l’herbe et le lointain qui s’allègent (`alleger`). « Trop lent » ne se dit que si les points
   comptent. Le régulateur de la partie prend cette méthode à sa première image ; l’avion et la voiture gardent la leur. Essais : dix téléphones imaginaires dans `tests/test_quad_jeu.js`.
 - Ce qui bouge à chaque image dans l’affichage ne bouge que par `transform`, sans ombre calculée (`filter`) : la flèche, l’ancre, le trait des pédales.
-- Un conseil (§ 5.4) fait battre son bouton. Rien où accrocher le câble, ou dix secondes à pousser pour rien : c’est « Repartir » qui bat.
+- Un conseil (§ 5.4) fait battre son bouton, ou la pédale de frein quand il faut reculer. Toucher le bouton qui bat mène à ce que dit le conseil, pas au cran suivant. Rien où accrocher le câble, ou dix secondes
+  à pousser pour rien : c’est « Repartir » qui bat. La partie en a trois à elle : `cable` (le câble tire, ou les gaz, depuis trois secondes et demie sans que rien ne vienne : le bouton devient « Décrocher »), `couche` et
+  `selle` (à terre : « Touchez « Relever » », et aucun autre bouton pour s’y tromper). Un arbre ou un mur devant : le treuil n’est pas proposé, il ne ferait qu’y serrer la machine ; on recule.
+- La réponse à un toucher (nouvel état, ou refus et sa raison) prend aussitôt la place du conseil affiché. Une étape faite, sa consigne quitte l’écran et la file, et la suivante arrive sans attendre.
+- La flèche dit de combien braquer : elle se lit depuis le guidon (`v.cap`), jamais depuis la caméra, qui se met de trois quarts dans les passages lents. En sortie libre, on part le long du chemin, mais dans le sens
+  du premier franchissement à trouver (`_vers`) : elle ne montre jamais derrière.
+- Un fanion que l’objectif va traverser se replie (à moins de deux mètres) : sinon, un ruban barre toute l’image.
 - Tout message passe par `H.toast(texte, genre)`, genres `geste, etat, refus, aide, or, long, mal, compte` ; `H.obei(quoi)`, `H.tait(quoi)` retirent un texte qui n’est plus vrai.
 - À plusieurs, tout est dans `creerEnsemble` (§ 13 du fichier), que la partie voit comme `jeu().ens` et n’appelle qu’à travers lui : voir la fin du § 8.3.
 - Essais : `GG.sim.test` (`etat, avancer(s), commander(fn), camera(nom), aller(x, z, cap), geler(oui), jeu(), finir()`), `tests/browser/test_quad_messages.js` (les mots, les mains), `tests/browser/test_quad_partie.js` (rien de gagné ne se perd :
@@ -775,13 +786,16 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 - **Le sol, la conduite, les roches ou une mission ont changé** : `node tests/outils/pilote-quad.js recaler -p2` (quelques minutes) revérifie lignes, portes et reprises, fait rouler le pilote, récrit
   les temps (`TEMPS`, `ORS`) et ce qui en découle au menu (départ, minutes, objectifs 2 et 3), et dit ce qui reste à regarder. `jouer`, `verifier`, `voie` : voir son en-tête.
 - **27 décembre, machines plus fortes** (demandé par le propriétaire, § 5) : tous les temps ont été refaits ; `trial-4` et `trial-5` se jouent en 4RM, BLOC seulement là où une roue se lève (bloqué d’un bout à l’autre, on ne
-  tournait plus assez court) ; `lapiaz`, `escalier` et `trial-3` restent en BLOC. « Nuit au col des Monges » : ses deux pierres rapprochées sont à 9 m l’une de l’autre, pour que l’on ne passe toujours pas, gaz collés.
+  tournait plus assez court) ; `lapiaz`, `escalier` et `trial-3` restent en BLOC. « Nuit au col des Monges » : ses deux pierres rapprochées sont là où la piste est droite et rapide (188 et 198 m) : à la vue des phares on passe, gaz collés jamais. Le pierrier se passe parfois en longue,
+  mais au frein tout du long.
   Deux essais au navigateur ont changé de geste, pas d’exigence : on accélère moins longtemps avant de regarder le feu stop (au bout de deux secondes, l’aide freine d’elle-même, et le feu a raison de s’allumer),
   et les arbres lointains se comptent toujours du même endroit.
 - Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
   `M = creer(id | {libre}, S, {vehicule, aide})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
   `aide` : celle du joueur, que ses rivaux prennent aussi ('assiste' sans rien dire). `couleur` : la sienne ; un rival qui l’aurait, ou presque, court en vert vif.
 - Une pierre posée se demande par son allure (`dalle`, `arrondie`, `usee`, `bloc`, `chaos`, `plaque`, `lames-a`, `lames-b`) : on prend la plus ressemblante de `roches.bin`, jamais un rang.
+- À l’école, hors des pistes, on ôte les roches semées à sept mètres de chaque côté de la ligne (`couloir`, ronds `{roches: true}` de `degage`) : une pierre cachée dans l’herbe couchait un débutant dans sa toute première leçon.
+  Dans cette leçon-là (`discret: true`), une étoile perdue ne se dit pas ; et nulle part on ne parle d’étoile à qui est à terre.
 - Une leçon fait sentir l’échec avant la solution : `attend(M, v, joueur)` clôt une étape sans porte ; `conseils:[{t, d, si}]` se disent à qui reste planté `d` secondes, sans jamais remplacer
   la consigne ; `sinon:{t, si}` donne l’autre phrase quand la machine a passé en force ; `notes:[{s, t}]` parlent en route (jamais plus d’une minute de silence). Tout ce qui est écrit doit se dire :
   l’essai le vérifie. Une phrase ne demande jamais un geste que l’écran n’offre pas (le pilote se penche et se lève tout seul).
