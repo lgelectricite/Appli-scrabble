@@ -1586,7 +1586,7 @@
           function lire(relief, sol, fine) { return sim.quadSol.decoder({ id: idCarte, relief: relief, sol: sol, fin: fine }, { surPart: function (a, b) { if (RES.id === id && RES.suit) RES.suit(a, b); } }); }
           return lire(t[0], t[1], t[3]).then(null, function (x) {                                        /* la haute finesse n’est qu’un plus : illisible, elle s’en va, et l’on roule sans */
             if (!t[3] || RES.id !== id) throw x;
-            console.error(x); if (root.navigator.onLine !== false && sim.quadCharge && sim.quadCharge.jeter) sim.quadCharge.jeter({ chemin: base + '-fin.bin' });
+            console.error(x); if (sim.quadCharge && sim.quadCharge.jeter) sim.quadCharge.jeter({ chemin: base + '-fin.bin' });
             return Promise.all([p.tampon(base + '-relief.bin'), p.tampon(base + '-sol.bin')]).then(function (u) { return lire(u[0], u[1], null); });
           }).then(function (c) {
             if (RES.id === id) { RES.carte = c; RES.formes = sim.quadNature.formes ? sim.quadNature.formes(t[2]) : null; }

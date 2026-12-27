@@ -1712,7 +1712,7 @@
       if (fini) return;
       if (!x || typeof x.code !== 'string') console.error(x);
       // un fichier entier que le jeu n’a pas su lire : il s’en va, pour revenir neuf au prochain essai. Sans son nom, on ne jette rien : la faute est peut-être au décor commun, que charge.js garde
-      if (x && x.code === 'abime' && x.chemin && !horsLigne()) GG.sim.quadCharge.jeter({ chemin: x.chemin });      // sans Internet, on ne pourrait pas le reprendre
+      if (x && x.code === 'abime' && x.chemin) GG.sim.quadCharge.jeter({ chemin: x.chemin });      // il reste si rien ne peut le rendre
       echec(x && x.code === 'annule' ? '' : messageDe(x));
     }
     GG.sim.charge.scripts(['ecran']).then(function (absents) {

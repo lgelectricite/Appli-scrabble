@@ -745,6 +745,15 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
     const m = B.boites[QC.CACHE].m, cle = Array.from(m.keys()).find(x => /matieres\.json/.test(x)), bon = m.get(cle); m.set(cle, new Blob(['{"roche":12']));
     S.mort = true; e = await rate(pq.json('matieres/matieres.json')); const la = m.has(cle); m.set(cle, bon); const lu = await pq.json('matieres/matieres.json'); S.mort = false;
     check('… mais seulement si le réseau peut le rendre : sinon il reste, et il se relit', e.code === 'abime' && la && lu.roche === 1, [e.code, la]);
+    /* la mémoire a manqué un instant : une seule lecture rate, et rien ne répond, ou seulement la page de connexion de l’hôtel */
+    const relief = Array.from(m.keys()).find(x => /barnabe-relief/.test(x)), photo = Array.from(m.keys()).find(x => /barnabe-photo\.webp/.test(x)), lit = Boite.prototype.match, avant = range().join(), suites = [];
+    for (const reseauDe of ['mort', 'portail', 'bon']) {
+      let une = true; await rouvre(); Boite.prototype.match = function (k) { return une && (k.url || k) === relief ? (une = false, Promise.reject(new Error('mémoire'))) : lit.call(this, k); };
+      S.mort = reseauDe === 'mort'; if (reseauDe === 'portail') S.regle = () => ({ html: true, remplace: new TextEncoder().encode('<html>Bienvenue') });
+      await rate(part('barnabe')); Boite.prototype.match = lit; if (reseauDe !== 'bon') { await QC.jeter({ chemin: 'cartes/barnabe-photo.webp' }); suites.push(range().join() === avant, (await rate(part('barnabe'))).code === 'aucune erreur'); }
+      else { await QC.jeter({ chemin: 'cartes/barnabe-photo.webp' }); suites.push(m.has(relief) && !m.has(photo)); }
+    }
+    check('une lecture qui rate une fois : le fichier reste tant que rien ne peut le rendre, et le départ suivant marche ; avec du réseau, il est repris', suites.length === 5 && suites.every(Boolean), suites);
   }
   QC.oublier();
 

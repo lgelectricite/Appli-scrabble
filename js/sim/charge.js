@@ -309,14 +309,14 @@
     });
   }
   /* Le réseau répond-il vraiment ? À demander avant de jeter un fichier illisible : illisible une fois n'est pas perdu (la mémoire a pu manquer un instant), et sans réseau
-     rien ne viendrait le remplacer. « En ligne » ne veut pas dire que quelque chose passe, et lent ne veut pas dire coupé. table : ce que l'on demande, monde.json d'ordinaire */
+     rien ne viendrait le remplacer. « En ligne » ne veut pas dire que quelque chose passe, une page de connexion d'hôtel n'est pas une réponse, et lent ne veut pas dire coupé. table : ce que l'on demande, monde.json d'ordinaire */
   var questions = {};
   function repond(table) {
     var u = table || adresse(DECOR + 'monde.json'), o = { cache: 'no-cache', headers: {} }, veille = null;
     if (horsLigne()) return Promise.resolve(false);
     if (questions[u]) return questions[u];
     o.headers[MARQUE] = '1';
-    return (questions[u] = Promise.race([fetch(u, o).then(function (r) { return r.ok; }), new Promise(function (oui) { veille = setTimeout(function () { oui(false); }, 8000); })])
+    return (questions[u] = Promise.race([fetch(u, o).then(function (r) { return r.ok && !/html/i.test(r.headers && r.headers.get && r.headers.get('content-type') || ''); }), new Promise(function (oui) { veille = setTimeout(function () { oui(false); }, 8000); })])
       .catch(function () { return false; }).then(function (oui) { clearTimeout(veille); delete questions[u]; return oui; }));
   }
   /* poids.json : la table des postes de pilotage. Jamais bloquante : sans elle, une table vide */

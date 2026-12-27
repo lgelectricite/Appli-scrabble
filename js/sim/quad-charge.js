@@ -180,6 +180,11 @@
     return ouvre().then(function (c) { return c ? Promise.all(urls.map(function (u) { return c.delete(u); })) : null; }).catch(function () {});
   }
   function jette(f) { delete memoire.la[f.url]; return ote(adresses(f)); }
+  /* Illisible une fois n’est pas perdu : la mémoire a pu manquer un instant. On ne jette que si le réseau peut vraiment le rendre, sinon il manquerait pour de bon */
+  function siReseau(f) {
+    var c = GG.sim.charge;
+    return (c && c._repond ? c._repond(adresse(TABLE)) : Promise.resolve(!horsLigne())).then(function (oui) { return oui ? f() : null; }).then(function () { return null; });
+  }
 
   /* ---------- un gros fichier : ses morceaux, et la fiche qui dit que tout y est ---------- */
   function gros(f) { return f.octets > GROS.des; }
@@ -190,13 +195,13 @@
   }
   function fiche(f) { return f.url + '&entier'; }
   function adresses(f) { return gros(f) ? [f.url, fiche(f)].concat(morceaux(f).map(function (m) { return m.url; })) : [f.url]; }
-  function reunit(f) {                                         /* → Promise<Blob|null> ; null : il en manque, et ceux qui étaient abîmés sont partis */
+  function reunit(f) {                                         /* → Promise<Blob|null> ; null : il en manque, et ceux qui étaient abîmés sont partis, si le réseau peut les rendre */
     var l = morceaux(f);
     return ouvre().then(function (c) {
       return Promise.all(l.map(function (m) { return memoire.blobs[m.url] || (c ? c.match(m.url).then(function (r) { return r ? r.blob() : null; }) : null); }));
     }).then(function (b) {
       var mal = l.filter(function (m, i) { return !b[i] || b[i].size !== m.octets; });
-      return mal.length ? ote(mal.map(function (m) { return m.url; })).then(function () { return null; }) : new Blob(b, { type: type(f.url) });
+      return mal.length ? siReseau(function () { return ote(mal.map(function (m) { return m.url; })); }) : new Blob(b, { type: type(f.url) });
     }).catch(function () { return null; });
   }
   function trouve(f) {                                         /* → Promise<Blob|null> : le fichier entier, tel qu’il est sur le téléphone */
@@ -208,7 +213,7 @@
     }).catch(function () { return null; }).then(function (b) {
       if (b && b.size === f.octets) return b;
       delete memoire.la[f.url];
-      return range ? ote([u]).then(function () { return null; }) : null;      /* rangé, mais abîmé : on le reprendra. D’un gros fichier, seulement les morceaux perdus */
+      return range ? siReseau(function () { return ote([u]); }) : null;      /* rangé, mais abîmé : on le reprendra. D’un gros fichier, seulement les morceaux perdus */
     });
   }
   /* l’empreinte de la table, si elle y est et si le téléphone sait la calculer (jamais sur une page sans cadenas) */
@@ -613,10 +618,12 @@
   function plein() { return memoire.plein || memoire.ferme || !avecCache(); }
   function jeter(o) {
     o = o || {};
-    return Promise.all([obtientTable(), tableGardee()]).then(function (x) {
-      return Promise.all(x.filter(Boolean).reduce(function (l, t) {
-        return l.concat(!o.chemin ? liste(t, o.carte, o.vehicules, true) : t.fichiers[o.chemin] ? [fichier(t, o.chemin)] : []);
-      }, []).map(jette));
+    return siReseau(function () {
+      return Promise.all([obtientTable(), tableGardee()]).then(function (x) {
+        return Promise.all(x.filter(Boolean).reduce(function (l, t) {
+          return l.concat(!o.chemin ? liste(t, o.carte, o.vehicules, true) : t.fichiers[o.chemin] ? [fichier(t, o.chemin)] : []);
+        }, []).map(jette));
+      });
     }).then(function () {}, function () {});
   }
   function effacer() {
@@ -639,9 +646,7 @@
     function lisible(chemin, p) {                              /* un fichier abîmé sur le téléphone est jeté : la prochaine fois, il sera repris */
       return p.then(null, function (e) {
         if (e && e.code) throw e;
-        var c = GG.sim.charge;
-        return (c && c._repond ? c._repond(adresse(TABLE)) : Promise.resolve(!horsLigne())).then(function (oui) { return oui ? jette(fichier(t, chemin)) : null; })      /* si rien ne répond, il ne reviendrait pas : on le garde, la mémoire a pu manquer un instant */
-          .then(function () { var x = erreur('abime', 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.'); x.chemin = chemin; throw x; });
+        return siReseau(function () { return jette(fichier(t, chemin)); }).then(function () { var x = erreur('abime', 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.'); x.chemin = chemin; throw x; });
       });
     }
     return {
