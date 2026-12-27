@@ -9,7 +9,8 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const RACINE = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
-let failures = 0, version = 1, demandes = 0, vieux = false, coupe = '', lente = 0, coupees = 0, decor = 0;
+let failures = 0, version = 1, demandes = 0, vieux = false, coupe = '', lente = 0, coupees = 0, decor = 0, avant = false, muet = false;
+const muettes = [];
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n);
   else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e) : '')); }
@@ -18,14 +19,20 @@ const serveur = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(RACINE, u === '/' ? 'index.html' : u);
   if (!f.startsWith(RACINE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   if (coupe === '*') { coupees++; q.socket.destroy(); return; }
+  if (muet && u !== '/index.html') { muettes.push(q.socket); return; }                       // connecté, mais rien ne vient jamais
   if (coupe && u === coupe) { r.writeHead(503); r.end(); return; }
   if (decor && q.headers['x-gg-charge'] && /\.(webp|bin)$/.test(u)) { const ms = decor; setTimeout(() => fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': 'application/octet-stream' }); r.end(d); }), ms); return; }
   if (lente && u === '/index.html') { const d = fs.readFileSync(f), ms = lente; setTimeout(() => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(d); }, ms); return; }
   let d = fs.readFileSync(f);
   /* « vieux » : la page d'avant le garde-fou (versions 62 et 63) */
   if (vieux && u === '/js/sim/charge.js') d = Buffer.from(String(d).replace('if (!GG.versionNeuve ||', 'if (true ||').replace(/^\s*coherent: true,.*$/m, '').replace(/ occupe: function .*? },/, ''));
+  /* « avant » : la version d'avant Crampons. Ses fichiers communs ne le connaissent pas, sa réserve n'a pas les siens */
+  if (u === '/index.html') d = Buffer.from(String(d).replace('</head>', '<meta name="servie" content="' + version + '"></head>'));
+  if (avant && u === '/css/style.css') d = Buffer.from(String(d).replace(/^.*--crampons.*$/m, ''));
+  if (avant && u === '/js/sim/charge.js') d = Buffer.from(String(d).replace("quad: ['outils'", "plusTard: ['outils'"));
+  if (avant && u === '/sw.js') d = Buffer.from(String(d).replace(/^ *'(css\/games\/quad\.css|js\/sim\/quad-charge\.js|js\/games\/quad\.js)',$/gm, ''));
   if (u === '/sw.js') { demandes++; d = Buffer.from(String(d).replace(/var CACHE = 'gggames-v\d+'/, "var CACHE = 'gggames-v9000" + version + "'")); }
-  r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' });
+  r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': avant ? 'no-cache' : 'max-age=600' });               // la page d'avant est gardée depuis bien plus de dix minutes
   r.end(d);
 });
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
@@ -165,7 +172,18 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   await p.click('#screen-mini [data-a="decoller"]');
   check('une page plus ancienne encore : même secours, une seule fois', garde === undefined && await revenue(id) && await p.evaluate(() => sessionStorage.getItem('gg-marie') === '1' && GG.sim.charge.coherent === true), { garde, id });
 
-  await browser.close(); serveur.close();
+  /* un téléphone d’avant Crampons, juste après la publication : la page neuve arrive, puis le réseau ne répond plus. Elle ne réclame rien que ses fichiers gardés n’aient pas : elle s’ouvre quand même */
+  { const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } }); let q = await c2.newPage();
+    const quand = async (f, s) => { for (const fin = Date.now() + s * 1000; Date.now() < fin; await attends(250)) { try { if (await q.evaluate(f)) return true; } catch (e) { /* la page se recharge */ } } return false; };
+    avant = true; version = 11; await q.goto(url); await quand(async () => !!navigator.serviceWorker.controller && (await caches.keys()).includes('gggames-v900011'), 60); await q.reload(); await q.waitForSelector('.game-tile');
+    const la = await q.evaluate(async () => [!!GG.byId.quad, !!await caches.match('js/games/quad.js'), !!await caches.match('js/games/voiture.js')]);
+    await q.close(); avant = false; version = 12; muet = true; q = await c2.newPage(); const t = Date.now(); q.goto(url).catch(() => 0);
+    const ouverte = await quand(() => !!document.querySelector('#screen-home.active .game-tile'), 20), neuve = await q.evaluate(() => (document.querySelector('meta[name="servie"]') || {}).content);
+    check('la page neuve servie avec les fichiers d’avant, réseau muet : l’appli s’ouvre quand même, sans Crampons', la.join() === 'false,false,true' && ouverte && neuve === '12' && await q.evaluate(() => !GG.byId.quad), [la, ouverte, neuve, Date.now() - t]);
+    muet = false; await q.close(); muettes.forEach(s => s.destroy()); q = await c2.newPage(); await q.goto(url); check('… le réseau revenu, la version neuve s’installe, et Crampons est là', await quand(() => !!GG.byId.quad && !!document.querySelector('#screen-home.active .game-tile[data-g="quad"]') && document.querySelectorAll('link[href*="games/quad.css"]').length === 1, 60));
+    await c2.close(); }
+
+  await browser.close(); serveur.closeAllConnections(); serveur.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTest de la mise à jour automatique OK.');
   process.exit(failures ? 1 : 0);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });

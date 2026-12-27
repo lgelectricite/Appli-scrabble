@@ -220,8 +220,8 @@ function installe(source) {
   await phase('essai'); await attends(900); await image('essai');
   await dessine(false); await droit();
   const pas = () => p.locator('.vj-essai-pas .ok').count();
-  /* un accroc de plusieurs secondes pendant que la main est penchée : le « tout droit » est repris là. Comme un joueur, on remet alors le téléphone droit et l’on recommence */
-  const suit = async (R, n) => { for (let k = 0; k < 3; k++) { if (k) await droit(); await main(R); if (await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 15000, polling: 100 }).then(() => 1, () => 0)) break; } return pas(); };
+  /* que la machine se fige plus de 2,5 s pendant que la main bouge, et le jeu, comme après une pause, reprend le « tout droit » là où elle est : comme un joueur, on se remet droit et l’on recommence */
+  const suit = async (R, n) => { for (let i = 0; i < 3; i++) { if (i) await droit(); await main(R); if (await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 10000, polling: 100 }).then(() => true, () => false)) break; } return pas(); };
   check('pencher à droite touche le premier cône', await suit(32, 1) === 1);
   check('à gauche, le deuxième', await suit(-34, 2) === 2);
   check('à droite, plus loin, le troisième', await suit(46, 3) === 3);

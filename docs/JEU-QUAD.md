@@ -890,7 +890,9 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **Quand le téléphone s’en mêle.** La place est gardée dix minutes sous `gg-quad-salon` : dans sessionStorage (page rechargée : on y revient seul), et dans localStorage (appli tuée : « Reprendre la sortie », à
   l’accueil et dans « À plusieurs » ; taper ou toucher son propre code revient au même, et l’hôte reste l’hôte). Elle s’écrit aussitôt à chaque signe qui compte ('partez', 'feu', 'tour', 'classement'…). L’écran de
   l’hôte reste allumé tant que quelqu’un roule. En course et en zone, partir sans quelqu’un se confirme ; le 'klaxon' de l’hôte sonne alors chez ceux qui sont au salon. Pour la coque : `quad.rappel()` →
-  [titre, code] | null, `quad.rappelle(oui)`, et `quad.enQuittant()` → la question à poser avant de fermer, ou ''.
+  [titre, code, date] | null (une partie plus récente d’un autre jeu passe devant ; une invitation, jamais dépassée, est datée de l’infini), `quad.rappelle(oui)`, et `quad.enQuittant()` → la question à poser avant de fermer, ou ''.
+- **La page n’attend jamais Crampons.** Juste après une publication, `index.html`, tout neuf, est servi avec les fichiers de la version d’avant, gardés sur le téléphone. `quad.css`, `quad-charge.js` et `quad.js` n’y
+  sont donc demandés que si `css/style.css` (`--crampons`) et `js/sim/charge.js` (`_SCRIPTS.quad`) le connaissent, ou pour une invitation : sinon, sur un réseau muet, la page resterait blanche.
 - **Le salon vient à part.** `js/games/quad.js`, chargé au démarrage de l’appli, n’en garde que la porte (`porte`, `vuePorte`, `installe`) ; `js/sim/quad-salon.js` et `css/games/quad-salon.css` arrivent en
   ouvrant « À plusieurs », ou sur une invitation. `installe` prête au salon les dessins, les gestes et les mots du menu, dans le même ordre des deux côtés : une fonction prêtée se renomme aux deux endroits
   (`tests/test_quad.js` compare les deux listes).

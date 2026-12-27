@@ -2187,11 +2187,12 @@
   }
 
   /* Crampons, à plusieurs : une invitation reçue pendant un autre jeu, ou une
-     sortie que le téléphone a fermée. Dix minutes au plus : elle passe devant. */
-  function renderRappelSortie(box) {
+     sortie que le téléphone a fermée. Dix minutes au plus : elle passe devant,
+     sauf si l'on a joué à autre chose « depuis ». */
+  function renderRappelSortie(box, depuis) {
     var quad = window.GG.byId.quad;
     var r = quad && quad.rappel ? quad.rappel() : null;
-    if (!r) return false;
+    if (!r || r[2] < depuis) return false;
     box.innerHTML = '<div class="reprise" data-jeu="quad" role="button" tabindex="0" id="btn-reprise">' +
       '<span class="rp-ic">' + catInfo('quad').icone + '</span>' +
       '<span class="rp-tx"><span class="rp-t">' + window.GG.esc(r[0]) + '</span>' +
@@ -2206,10 +2207,10 @@
   function renderReprise() {
     var box = $('home-reprise');
     if (!box) return;
-    if (renderRappelSortie(box)) return;
     var sv = lisSauvegarde();
+    var sg = sv ? null : siegeRecent();
+    if (renderRappelSortie(box, (sv || sg || { ts: 0 }).ts)) return;
     if (!sv) {
-      var sg = siegeRecent();
       if (sg) renderRepriseInvite(box, sg); else box.innerHTML = '';
       return;
     }

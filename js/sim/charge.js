@@ -300,7 +300,7 @@
         return lisMonde(r);
       });
       var delai = new Promise(function (oui, non) { setTimeout(function () { non(new Error('délai')); }, garde ? 2500 : 15000); });
-      return Promise.race([reseau, delai]).then(function (m) { memoire.monde = m; memoire.sourd = false; return m; }, function () {
+      return Promise.race([reseau, delai]).then(function (m) { memoire.sourd = false; return memoire.monde = memoire.monde || m; }, function () { // deux demandes se sont croisées : la même table pour tous
         memoire.sourd = true;
         if (garde) return garde;
         throw erreurReseau(0);
