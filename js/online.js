@@ -95,7 +95,7 @@
     this.lien = lien;
     this.id = id;          // 'h' chez l'invité ; 'g1', 'g2'… chez l'hôte
     this.vivant = true;
-    this.parle = false;    // a déjà dit quelque chose
+    this.parle = false;    // a dit bonjour, à cette page-ci
     this.onMessage = null;
     this.onOpen = null;
     this.onClose = null;
@@ -118,7 +118,7 @@
   };
 
   Pair.prototype._recevoir = function (d) {
-    this.parle = true;
+    if (d && d.t === 'hello') this.parle = true;   // un coup joué ne dit pas de qui il vient
     if (this.vivant && this.onMessage) this.onMessage(d);
   };
 
@@ -184,6 +184,7 @@
     this.ws = null;
     if (!ws) return;
     ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    if (ws.readyState === 0) this.abandon = Date.now();   // sa demande est partie : elle peut arriver au relais après la suivante
     try { ws.close(); } catch (e) {}
   };
 
@@ -385,7 +386,8 @@
     // propre première connexion, arrivée en retard, et on la reprend. Trois
     // fois en une minute : une autre page de cet appareil y est, on la lui
     // laisse (sinon les deux se la prennent sans fin, deux fois par seconde).
-    if (code === 4005) {
+    // Une demande abandonnée depuis peu (réseau haché) n'est pas une autre page.
+    if (code === 4005 && !(Date.now() - this.abandon < 10000)) {
       var t0 = Date.now();
       this.prises = (this.prises || []).filter(function (t) { return t0 - t < 60000; }).concat(t0);
       if (this.prises.length > 2) { this._fin('Cette partie continue sur un autre écran.'); return; }

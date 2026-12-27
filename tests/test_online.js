@@ -1,8 +1,8 @@
 /*
  * Le jeu en ligne vu du téléphone (js/online.js), avec le vrai relais sous Node, sans navigateur.
- *   un hôte dont le réseau est mort sans un mot, puis qui rouvre l’appli, retrouve ses invités tout de suite ;
+ *   un hôte dont le réseau est mort sans un mot, puis qui rouvre l’appli, retrouve ses invités tout de suite, même ceux qui jouent à cet instant ;
  *   deux pages du même téléphone à la même place ne se la prennent pas sans fin ;
- *   une seule reprise, elle, ne chasse personne.
+ *   une seule reprise, ou un réseau haché, ne chassent personne.
  *
  *   node tests/test_online.js
  *   GG_ONLINE=/chemin/online.js …    essayer une autre version du module
@@ -26,7 +26,7 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   globalThis.WebSocket = class extends WS {
     constructor(u) {
       if (!u.startsWith(relais.url + '/')) throw new Error('un essai ne parle qu’à son relais : ' + u);
-      super(u); ouvertes++;
+      super(u); ouvertes++; this.on('error', () => {});
     }
   };
   globalThis.localStorage = { getItem: k => (k === 'gg-relais' ? relais.url : null), setItem() {}, removeItem() {} };
@@ -70,6 +70,7 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   await pause(2300);
   check('personne n’a été prévenu : pour le relais, l’hôte est toujours là', !A.lien.hoteAbsent && !B.lien.hoteAbsent, [A.etats, B.etats]);
   const t0 = Date.now(); H = hote(code, cle);
+  await jusqua(() => H.lien.estOuvert(), 3000); await pause(250); A.pair.send({ t: 'coup', n: 1 });      // Manon joue avant qu’on lui ait demandé qui elle est
   check('l’hôte retrouve ses deux invités tout de suite', await jusqua(() => H.noms.includes('Manon') && H.noms.includes('Paul'), 5000), { noms: H.noms, ms: Date.now() - t0 });
   await pause(500);
   check('… une seule fois chacun', H.noms.length === 2 && A.bonjours === 2 && B.bonjours === 2, [H.noms, A.bonjours, B.bonjours]);
@@ -100,6 +101,17 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   const bis = new WebSocket(B.lien._url()); bis.on('error', () => {});      // sa propre première connexion, arrivée en retard
   await jusqua(() => bis.readyState === 1, 3000); await pause(1500);
   check('Paul reprend sa place', B.lien.estOuvert() && !B.fin && bis.readyState === 3, [B.lien.estOuvert(), B.fin, bis.readyState]);
+
+  console.log('--- Un réseau haché : des demandes abandonnées arrivent après la bonne ---');
+  let reprises = 0;
+  for (let k = 0; k < 4; k++) {
+    B.lien._ouvrir(); B.lien._ouvrir();                                    // réveil et réseau retrouvé, coup sur coup : la première demande est abandonnée…
+    await jusqua(() => B.lien.estOuvert(), 3000);
+    const tard = new WebSocket(B.lien._url());                             // … et arrive quand même, plus tard : elle prend la place, un instant
+    if (await jusqua(() => tard.readyState === 3 && B.lien.estOuvert(), 4000)) reprises++;
+    if (B.fin) break;
+  }
+  check('Paul garde sa place : on ne lui parle pas d’un autre écran', reprises === 4 && B.lien.estOuvert() && !B.fin, [reprises, B.lien.estOuvert(), B.fin]);
 
   console.log('--- L’hôte quitte à peine revenu ---');
   const avantFin = H.lien.appel; H.lien.ws.terminate();
