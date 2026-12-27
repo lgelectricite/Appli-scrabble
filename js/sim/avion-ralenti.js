@@ -383,9 +383,10 @@
         BX[k] = E[0] + E[3] * l; BY[k] = E[1] + E[4] * l; BZ[k] = E[2] + E[5] * l;
         x = E[6]; y = E[7]; z = E[8]; w = E[9]; fx = -2 * (x * z + y * w); fy = -2 * (y * z - x * w); fz = -(1 - 2 * (x * x + y * y)); ux = 2 * (x * y - z * w); uy = 1 - 2 * (x * x + z * z); uz = 2 * (y * z + x * w);
         vx = E[3]; vy = E[4]; vz = E[5]; l = sqrt(vx * vx + vy * vy + vz * vz); g = 0.6 * lisse(4, 18, l) / max(l, 1);
-        /* direction que suit la caméra : de haut en bas, moitié nez, moitié route ; de côté, le nez seul : elle reste dans l’axe, même si l’avion marche en crabe dans le vent */
-        w = fx * fx + fz * fz; w = w > 1e-6 ? (vx * fx + vz * fz) / w : 0;
-        DX[k] = fx * 0.4 + fx * w * g; DY[k] = fy * 0.4 + vy * g; DZ[k] = fz * 0.4 + fz * w * g; UX[k] = ux; UY[k] = uy; UZ[k] = uz; GL[k] = D[I0 * NC + 16];
+        /* direction que suit la caméra : de haut en bas, moitié nez, moitié route ; de côté, le nez seul : elle reste dans l’axe, même si l’avion marche en crabe dans le vent. Mais s’il n’avance
+           plus devant lui (l’épave qui glisse à reculons) ou s’il monte à la verticale, la route reprend sa part : le nez et elle s’annuleraient, et l’image se retournerait d’un coup */
+        w = fx * fx + fz * fz; m = vx * fx + vz * fz; l = lisse(0.05, 0.48, w) * lisse(0.2, 0.8, m / (sqrt(w * (vx * vx + vz * vz)) || 1)); w = w > 1e-6 ? l * m / w : 0; l = (1 - l) * g;
+        DX[k] = fx * 0.4 + fx * w * g + vx * l; DY[k] = fy * 0.4 + vy * g; DZ[k] = fz * 0.4 + fz * w * g + vz * l; UX[k] = ux; UY[k] = uy; UZ[k] = uz; GL[k] = D[I0 * NC + 16];
       }
       adoucir(BX, PX, 0.14); adoucir(BY, PY, 0.14); adoucir(BZ, PZ, 0.14);
       adoucir(DX, DX, 0.8); adoucir(DY, DY, 0.8); adoucir(DZ, DZ, 0.8); adoucir(GL, GL, 0.35);

@@ -31,10 +31,11 @@ const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL
         l.forEach(a => dit(...a)); if (mal) dit('la carte graphique répond', false, mal); if (faute) { ou = la; throw faute; } return;
       }
     };
+    const PRET = SUR === 'iphone' ? 150 : 15;      // la patience, en secondes : l’iPhone simulé met des minutes à tout charger, et photographiait un ciel vide
     console.log('    toiles ' + await debut()); console.log('    ' + sec() + ', ' + await W.ev(() => { const g = document.querySelector('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER); }));
 
     console.log('— La mer, vue de haut'); await partie(async () => {
-      await M('monde', 'normale', false, {}); await M('place', 3000, 205, -34); await M('pret'); mem('mer');
+      await M('monde', 'normale', false, {}); await M('place', 3000, 205, -34); await M('pret', PRET); mem('mer');
       for (const [y, pas] of [[3000, 12], [6000, 20], [10000, 30]]) {
         await M('place', y, 205, -34); await M('vit', 4, .2); const q = await M('motif', pas); await garde('mer-' + y); check('à ' + y + ' m, aucun carreau de vagues ne se répète', q.contraste > 4 && (y === 3000 ? q.c127 < .045 : q.e641 < .17), q);
       }
@@ -47,11 +48,12 @@ const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL
       };
       const ici = []; for (let i = 0; i < COTES.length; i++) { ici.push(await vue(i, true)); check(COTES[i][0] + ', aucun point ne clignote', ici[i].points === 0, ici[i]); }
       /* un témoin, à lire à côté : la version en ligne, sur la même puce */
-      if (!process.env.GG_URL) try { await M('version', EN_LIGNE); for (let i = 0; i < COTES.length; i++) console.log('    la version en ligne, ' + COTES[i][0] + ' : ' + JSON.stringify(await vue(i))); } catch (e) { console.log('    la version en ligne ne se laisse pas lire : ' + e.message.slice(0, 200)); } finally { await M('version', ''); }
+      const lit = async (a, o) => Promise.all(['monde', 'europe-sol'].map(async n => { const q = await fetch(a + 'js/sim/' + n + '.js', o); if (!q.ok) throw new Error(n + ' : ' + q.status); return q.text(); }));
+      if (!process.env.GG_URL) try { await M('version', await lit(EN_LIGNE, { cache: 'no-store' })); for (let i = 0; i < COTES.length; i++) console.log('    la version en ligne, ' + COTES[i][0] + ' : ' + JSON.stringify(await vue(i))); } catch (e) { console.log('    la version en ligne ne se laisse pas lire : ' + e.message.slice(0, 200)); } finally { await M('version', ['monde', 'europe-sol'].map(n => fs.readFileSync(path.join(__dirname, '../../js/sim/' + n + '.js'), 'utf8'))); }
     }); }
 
     for (const qualite of SUR === 'mac' ? ['normale', 'eco'] : ['normale']) {
-      console.log('— Les nuages jusqu’à l’horizon (' + qualite + ')'); await partie(async () => { await M('monde', qualite, true, { nuages: .5, visibilite: 60000 }); await M('place', 10500, 205, -9); await M('pret'); await M('vit', 50, .1);
+      console.log('— Les nuages jusqu’à l’horizon (' + qualite + ')'); await partie(async () => { await M('monde', qualite, true, { nuages: .5, visibilite: 60000 }); await M('place', 10500, 205, -9); await M('pret', PRET); await M('vit', 50, .1);
       const e = await M('etat'); await garde('nuages-' + qualite); mem('nuages');
       if (!e) console.log('    pas de nuages du lointain dans cette version'); else {
         check('ceux du lointain sont là', e.vu, e); const q = await M('pareils', [.6, .72, .84]);

@@ -1055,8 +1055,10 @@
     '#ifdef DEUXL',
     'uniform sampler2D uTeinteL;',
     '#define PAYS( uv ) LIRE( uLoin, uTeinteL, uv )',
+    '#define PAYSG( uv, gx, gy ) photo( textureGrad( uLoin, uv, gx, gy ).r, textureGrad( uTeinteL, uv, gx, gy ).rg )',
     '#else',
     '#define PAYS( uv ) texture2D( uLoin, uv ).rgb',
+    '#define PAYSG( uv, gx, gy ) textureGrad( uLoin, uv, gx, gy ).rgb',
     '#endif',
     '#ifdef LOIN',
     'uniform sampler2D uLoinN;',
@@ -1097,13 +1099,18 @@
     '      vec4 g0 = texture2D( mGrain, mat2( 0.616, -0.788, 0.788, 0.616 ) * xz / 8.3 );',
     '      mo += ( 1.0 - smoothstep( 60.0, 320.0, dist ) ) * ( veg * ( g0.r - 0.46 ) * 0.70 + ( 1.0 - veg ) * ( ( g0.g - 0.5 ) * 0.62 + ( g0.a - 0.5 ) * 0.36 ) * ( 1.0 - 0.45 * gris ) );',
     '    }',
-    /* à hauteur d'homme : cailloux, touffes, taches ; les sols blanchis par la photo d'été reprennent du corps */
+    /* à hauteur d'homme : cailloux, touffes, taches */
     '    if ( dist < 110.0 ) {',
     '      vec4 gp = texture2D( mGrain, mat2( 0.31, 0.95, -0.95, 0.31 ) * xz / 1.93 );',
     '      mo += ( 1.0 - smoothstep( 18.0, 110.0, dist ) ) * ( ( gp.g - 0.5 ) * 0.55 + ( gp.a - 0.5 ) * 0.40 ) * ( 1.0 - 0.35 * gris );',
     '    }',
-    '    a2 *= mix( vec3( 1.0 ), vec3( 0.62, 0.585, 0.52 ), smoothstep( 0.55, 1.45, so ) * ( 0.70 + 0.6 * g2.a ) );',
     '  }',
+    /* les sols blanchis par la photo d'été reprennent du corps ; de loin, ils gardent leur éclat. Peu à peu : arrêté net à 2 600 m, cela faisait un cercle plus sombre qui suivait l'avion */
+    '  float pale = smoothstep( 0.55, 1.45, so ) * ( 1.0 + 0.6 * pres * ( g2.a - 0.5 ) ) * ( 1.0 - smoothstep( 1500.0, 6000.0, dist ) );',
+    '#ifdef EUROPE',
+    '  pale *= 1.0 - gBord;',
+    '#endif',
+    '  a2 *= mix( vec3( 1.0 ), vec3( 0.62, 0.585, 0.52 ), pale );',
     /* verts méditerranéens : plus chauds que sur la photo d'avion, voilée de bleu */
     '#ifdef EUROPE',
     '  return a2 * mix( vec3( 1.0 ), vec3( 1.10, 1.08, 0.66 ), veg * ( 1.0 - gBord ) ) * max( 0.18, 1.0 + mo );',      // au bord de la zone, les verts du sol voisin
@@ -1212,8 +1219,9 @@
     '  float kb = 1.0 - smoothstep( 0.0, 1300.0, min( be.x, be.y ) );',
     '  kb = kb > 0.0 ? smoothstep( 0.40, 0.72, kb + ( g3.a - 0.5 ) * 0.9 * ( 1.0 - kb ) + 0.05 ) * ( 1.0 - eau ) : 0.0;',
     '  if ( kb > 0.0 ) {',
-    '    vec4 gl = texture2D( mGrain, xz / 5100.0 ), h2 = texture2D( mGrain, mat2( 0.829, 0.559, -0.559, 0.829 ) * xz / 397.0 );',
-    '    vec3 lo = PAYS( ( xz + ( vec2( g3.g + g3.a, gl.a + g3.r ) - 1.0 ) * 130.0 - uLoinR.xy ) * uLoinR.z );',
+    '    mat2 mh = mat2( 0.829, 0.559, -0.559, 0.829 ) / 397.0;',                              // netteté donnée, comme dans mer() : les voisins sont hors de la branche
+    '    vec4 gl = textureGrad( mGrain, xz / 5100.0, dxz.xy / 5100.0, dxz.zw / 5100.0 ), h2 = textureGrad( mGrain, mh * xz, mh * dxz.xy, mh * dxz.zw );',
+    '    vec3 lo = PAYSG( ( xz + ( vec2( g3.g + g3.a, gl.a + g3.r ) - 1.0 ) * 130.0 - uLoinR.xy ) * uLoinR.z, dxz.xy * uLoinR.z, dxz.zw * uLoinR.z );',
     '    alb = mix( alb, taches( lo, dist, gl.g, h2, g3 ), kb ); bati *= 1.0 - kb; ct.b *= 1.0 - kb;',
     '  }',
     '#endif',

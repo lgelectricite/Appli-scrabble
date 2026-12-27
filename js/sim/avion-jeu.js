@@ -1931,11 +1931,12 @@
       }
 
       /* ---- poursuite (et tour d’honneur : la même, qui tourne autour de l’avion) ---- */
-      /* de haut en bas, elle suit moitié le nez, moitié la trajectoire ; de côté, le nez seul : elle reste dans l’axe de l’avion, même s’il marche en crabe dans le vent */
+      /* de haut en bas, elle suit moitié le nez, moitié la trajectoire ; de côté, le nez seul : elle reste dans l’axe de l’avion, même s’il marche en crabe dans le vent. Le nez presque à la
+         verticale (au-delà de 43°), il n’a bientôt plus de côté : la trajectoire reprend alors sa part, sans quoi l’image donnerait un à-coup au passage */
       fc.copy(f);
       if (a.vsol > 15 && !a.casse) {
-        k = 0.45 / max(1, sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z)); w = f.x * f.x + f.z * f.z; w = w > 1e-6 ? (a.v.x * f.x + a.v.z * f.z) / w : 0;
-        fc.multiplyScalar(0.55); fc.x += f.x * w * k; fc.y += a.v.y * k; fc.z += f.z * w * k;
+        k = 0.45 / max(1, sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z)); w = f.x * f.x + f.z * f.z; t = lisse(0.05, 0.48, w); w = w > 1e-6 ? t * (a.v.x * f.x + a.v.z * f.z) / w : 0; t = (1 - t) * k;
+        fc.multiplyScalar(0.55); fc.x += f.x * w * k + a.v.x * t; fc.y += a.v.y * k; fc.z += f.z * w * k + a.v.z * t;
       }
       /* en voltige la caméra bascule avec l’avion ; le reste du temps elle garde l’horizon presque droit */
       if (abs(f.y) > 0.72) volt = min(1, volt + dt * 2.6); else if (abs(f.y) < 0.4 && u.y > 0.35) volt = max(0, volt - dt * 0.8);

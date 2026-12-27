@@ -1,12 +1,13 @@
 /*
  * La vue de croisière de « Ciel d’Azur » (docs/EUROPE.md, § 5.3 et 5.4), dans un vrai navigateur : le vrai monde et le vrai décor, sans la partie, au large de la Côte d’Azur.
  *   - la mer : de 3 000 à 10 000 m, aucun carreau de vagues ne se répète dans le reflet du soleil ; ni cercle ni changement dans les moutons là où une vague change d’échelle ;
+ *   - le sol : la photo d’été blanchit les toits et le calcaire ; on les fonce de près, mais sans qu’un cercle suive l’avion ;
  *   - au ras des côtes, la mer ne dépend pas de ce que la carte graphique dessinait juste avant : redessinée, l’image est la même au point près ;
  *   - les nuages : vus de haut, il y en a jusqu’à l’horizon. La carte graphique place seule ceux du lointain : on lui redemande ce qu’elle a calculé (transform feedback), et chacun doit
  *     être celui que le décor bâtit de près dans la même cellule — même place, même taille — pour que l’un prenne la suite de l’autre sans que rien ne bouge ;
  *   - rien ne paraît ni ne disparaît d’un coup, un déplacement de l’origine ne se voit pas, aucune erreur dans la console, en « éco » comme en « normale ».
  *
- *   GG_URL=http://localhost:8642/index.html node tests/browser/test_avion_croisiere.js [mer] [cotes] [nuages]
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_avion_croisiere.js [mer] [cotes] [sol] [nuages]
  *
  * Il faut l’Europe entière (data/europe). GG_CAPTURES=dossier garde les images.
  */
@@ -26,8 +27,8 @@ function outils() {
     donnees = await GG.sim.charge.jeu('avion', {}); base = await GG.sim.europe.charge.base();
     r = new THREE.WebGLRenderer({ canvas: c, antialias: false, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(l, h, false); cam = new THREE.PerspectiveCamera(56, l / h, 1, 330000);
   };
-  /* les nuanceurs d’une autre version de l’appli, prise à cette adresse : pour comparer sur la même machine */
-  T.version = async adresse => { for (const n of ['monde', 'europe-sol']) { const q = await fetch(adresse + 'js/sim/' + n + '.js', { cache: 'no-store' }); if (!q.ok) throw new Error(n + ' : ' + q.status); (0, eval)(await q.text()); } };
+  /* les nuanceurs d’une autre version de l’appli (js/sim/monde.js et js/sim/europe-sol.js, leur texte) : pour comparer sur la même machine */
+  T.version = textes => { textes.forEach(t => (0, eval)(t)); };
   T.taille = (l, h) => { L = l; H = h; r.setSize(l, h, false); cam.aspect = l / h; cam.updateProjectionMatrix(); };
   /* au large de la Côte d’Azur, ou là où l’on demande (longitude et latitude) ; seule : le monde des voitures et du quad, sans l’Europe autour */
   T.monde = async (qualite, decor, meteo, lieu, seule) => {
@@ -39,7 +40,7 @@ function outils() {
   T.place = async (y, cap, tangage, dx) => {
     cam.position.set(T.ici[0] + (dx || 0), y, T.ici[1]); cam.near = m.precision(y, false).proche; cam.far = m.precision(1000, false).loin; cam.updateProjectionMatrix(); cam.quaternion.setFromEuler(new THREE.Euler(tangage * RAD, -cap * RAD, 0, 'YXZ')); cam.updateMatrixWorld();
   };
-  T.pret = () => Promise.race([m.preparer(cam.position.x, cam.position.y, cam.position.z, cam), new Promise(ok => setTimeout(ok, 15000))]);
+  T.pret = s => Promise.race([m.preparer(cam.position.x, cam.position.y, cam.position.z, cam), new Promise(ok => setTimeout(ok, 1000 * (s || 15)))]);
   T.vit = async (n, dt) => { for (let i = 0; i < n; i++) { m.maj(dt === undefined ? .05 : dt, cam, cam.position); r.setViewport(0, 0, 32, 16); r.render(scene, cam); if (i % 8 === 7) await new Promise(ok => setTimeout(ok, 0)); } };
   /* la carte graphique répond-elle encore ? Une couleur unie, relue : rien à dire, ou ce qui ne va pas. Sur une machine débordée, elle peut lâcher la page en route */
   T.sante = () => { const gl = r.getContext(), un = new Uint8Array(4), e = gl.getError(); if (gl.isContextLost()) return 'perdue'; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST); gl.clearColor(.2, .4, .6, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.readPixels(L >> 1, H >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, un); r.resetState(); return [51, 102, 153].every((v, i) => Math.abs(un[i] - v) < 3) ? '' : 'sourde (' + un.join('.') + ', erreur ' + e + ')'; };
@@ -135,11 +136,28 @@ function outils() {
     }
     const cote = (s[1] + s[2]) / 2; return { points: ou.length * n, rapport: +(s[0] / cote).toFixed(3), marche: +((m[0] - (m[1] + m[2]) / 2) / cote).toFixed(3), grain: +(s[1] / s[2]).toFixed(3) };
   };
+  /* et sur la terre ? L’avion monte de cent cinquante mètres : le cercle de D mètres passe sur d’autres maisons. Carreau par carreau (60 m au sol), ce que l’image y a gagné de clarté : ceux que le cercle a
+     franchis comparés à leurs voisins, en part de leur clarté (0 : le même sol). Carreaux clairs seulement : la photo d’été blanchit les toits, le calcaire et les pistes */
+  T.cercleSol = async (D, y, cap, tangage) => {
+    const V = new THREE.Vector3(), vues = []; for (const h of [y, y + 150]) {
+      await T.place(h, cap, tangage); await T.pret(); await T.vit(2, .2); const px = T.peint(), l = {}; vues.push(l);
+      for (let j = 0; j < H; j++) for (let i = 0; i < L; i++) {
+        V.set((i + .5) / L * 2 - 1, (j + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const d = (10 - h) / V.y; if (V.y > -.1 || Math.abs(d - D) > 500) continue;
+        const c = Math.floor((cam.position.x + V.x * d) / 60) + ' ' + Math.floor((cam.position.z + V.z * d) / 60), q = l[c] = l[c] || [0, 0, 0], o = (j * L + i) * 4; q[0]++; q[1] += px[o] * .3 + px[o + 1] * .59 + px[o + 2] * .11; q[2] += d;
+      }
+    }
+    const s = [[0, 0], [0, 0]]; Object.keys(vues[0]).forEach(c => {
+      const a = vues[0][c], b = vues[1][c]; if (!b || a[0] < 25 || b[0] < 25 || a[1] / a[0] < 100) return; const da = a[2] / a[0] - D, db = b[2] / b[0] - D, k = da < -30 && db > 30 ? 0 : da * db > 0 && Math.min(Math.abs(da), Math.abs(db)) > 30 ? 1 : -1;
+      if (k >= 0) { s[k][0]++; s[k][1] += b[1] / b[0] / (a[1] / a[0]) - 1; }
+    });
+    return { franchis: s[0][0], voisins: s[1][0], saut: +(s[0][1] / s[0][0] - s[1][1] / s[1][0]).toFixed(4) };
+  };
 
   /* ------------------------------ les nuages */
   /* ce que la carte graphique a calculé pour chaque panneau du lointain. Le programme du moteur est refait avec ses propres textes et ses propres réglages, et l’on écoute ses sorties */
   let P = null;
   const ecoute = (me, change) => {
+    const deja = r.getContext().getError(); if (deja) throw new Error('WebGL ' + deja + ', dès avant l’écoute');
     const gl = r.getContext(), vieux = r.properties.get(me.material).currentProgram.program, sorties = ['vP', 'vM', 'vB'], l = me.geometry.attributes.iL.array, n = l.length / 4;
     if (!P || P.de !== vieux) {
       const p = gl.createProgram(); gl.getAttachedShaders(vieux).forEach(s => { const o = gl.createShader(gl.getShaderParameter(s, gl.SHADER_TYPE)); gl.shaderSource(o, gl.getShaderSource(s)); gl.compileShader(o); gl.attachShader(p, o); });
@@ -202,7 +220,8 @@ function outils() {
   };
 }
 /* des côtes vues de haut : nom, longitude et latitude, hauteur, cap, tangage, et sans l’Europe autour (le monde des voitures et du quad) */
-const COTES = [['des Alpes à l’Italie, à 9 000 m', [7.4, 43.45], 9000, 60, -14], ['les îles d’Hyères, à 3 000 m', [6.6, 43.15], 3000, 265, -9], ['la Côte d’Azur des voitures et du quad, à 1 500 m', [7.15, 43.6], 1500, 235, -7, true]];
+const COTES = [['des Alpes à l’Italie, à 9 000 m', [7.4, 43.45], 9000, 60, -14], ['les îles d’Hyères, à 3 000 m', [6.6, 43.15], 3000, 265, -9], ['la Côte d’Azur des voitures et du quad, à 1 500 m', [7.15, 43.6], 1500, 235, -7, true],
+  ['la plage de Nice, à 40 m', [7.262, 43.6915], 40, 330, -10, true], ['Porquerolles, à 60 m', [6.2, 43.006], 60, 180, -10]];
 /* tests/safari/avion_croisiere.js fait les mêmes mesures dans le vrai Safari */
 if (require.main !== module) { module.exports = { outils, COTES }; return; }
 
@@ -233,6 +252,11 @@ if (require.main !== module) { module.exports = { outils, COTES }; return; }
       for (const [nom, lieu, y, cap, tangage, seule] of COTES) {
         await C('monde', 'normale', false, {}, lieu, seule); await C('place', y, cap, tangage); await C('pret'); await C('vit', 4, .2); const q = await C('constante', 9); await garde('cotes-' + y); check(nom + ', aucun point ne clignote', q.points === 0, q);
       }
+    }
+
+    if (veut('sol')) {
+      console.log('— Le sol, vu de haut'); await C('monde', 'normale', false, {}, [7.205, 43.665], true); const q = await C('cercleSol', 2600, 2000, 20, -52); await garde('sol-2000');
+      check('à 2 000 m au-dessus de Nice, aucun cercle ne suit l’avion à 2 600 m', q.franchis > 40 && q.voisins > 100 && Math.abs(q.saut) < .015, q);
     }
 
     if (veut('nuages')) for (const qualite of ['normale', 'eco']) {
