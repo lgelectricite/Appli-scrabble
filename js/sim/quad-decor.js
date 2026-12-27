@@ -889,8 +889,10 @@
     '    if ( P.d < 3.4 ) ecart *= ecart > 0.0 ? 0.5 - 0.5 * smoothstep( - 0.6, 0.2, P.d ) + smoothstep( 1.4, 3.4, P.d ) : mix( 0.5, 1.0, smoothstep( - 0.6, 0.6, P.d ) );',
     '    float posee = 0.0; if ( dist < 90.0 && P.d > 0.15 && a != Q_GOUDRON && b != Q_GOUDRON ) {',
     '      float e = ecart * ( 1.0 - smoothstep( 50.0, 90.0, dist ) ) + ( br.z - 0.5 ) * 0.05, k = smoothstep( 0.065, 0.16, abs( e ) ) * 0.80; bool pa = uMatR[ a ].w > 0.5, pb = uMatR[ b ].w > 0.5;',
+    /* un buisson, dans la photo, n’est qu’une tache sombre au bord lisse : sur des cailloux, l’herbe y avait l’air d’un tapis découpé. Son bord s’effrange donc par touffes, et les cailloux percent entre les brins */
+    '      if ( pa && e < 0.0 ) { e = min( e + ( br.z - 0.5 ) * 0.20 + ( br.x - 0.5 ) * 0.08, 0.0 ); k = smoothstep( 0.045, 0.24, - e ) * 0.66; }',
     /* une tache sombre sur les galets ou le sable d’une grève les fonce, sans y creuser un trou de terre. En deçà d’un quart, la seconde matière ne se verrait pas ; au-delà de 0,7, elle couvre tout, et elle seule se lit : on ne paie les deux que sur leur contour */
-    '      if ( pa != e > 0.0 && k > 0.25 && a != Q_GALETS && a != Q_SABLE ) { if ( pb == pa && k > t ) { b = pa ? ( br.w > 0.5 ? Q_HERBE : Q_TERRE ) : Q_ROCHE; pb = ! pa; t = 0.0; } if ( pb != pa ) { posee = t = max( t, k ); large = - 0.10; if ( t > 0.7 ) { a = b; t = 0.0; } } }',
+    '      if ( pa != e > 0.0 && k > 0.25 && a != Q_GALETS && a != Q_SABLE ) { if ( pb == pa && k > t ) { b = pa ? ( br.w > 0.5 ? Q_HERBE : Q_TERRE ) : Q_ROCHE; pb = ! pa; t = 0.0; } if ( pb != pa ) { posee = t = max( t, k ); large = pa ? 0.0 : - 0.10; if ( t > 0.7 ) { a = b; t = 0.0; } } }',
     '    }',
     '#endif',
     /* rien de meuble ne tient à soixante degrés : dessous, c’est la roche qui se voit */
