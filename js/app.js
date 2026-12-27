@@ -3380,18 +3380,18 @@
   /* L'hôte relance (même jeu) ou change de jeu : seuls les joueurs encore
      connectés sont de la partie suivante, chacun reçoit le nouvel état. */
   var jeuVoulu = ''; // le dernier choisi pendant que le dictionnaire arrive
-  function hostRejoue(jeu, pret) { // pret : le dictionnaire est venu, ou ne viendra pas
+  function hostRejoue(jeu, bande) { // bande : le dictionnaire est venu, ou ne viendra pas ; ce sont les amis qui étaient là quand on l'a demandé
     var info = catInfo(jeu);
     if (!info) return;
-    if (pret !== true && !dict && AU_DICO.test(jeu)) { // rien ne bouge en l'attendant : l'écran de fin reste là, un ami perdu une seconde peut revenir
-      var finie = miniState || state;
+    if (!bande && !dict && AU_DICO.test(jeu)) { // rien ne bouge en l'attendant : l'écran de fin reste là
+      var finie = miniState || state, amis = connectedGuests();
       jeuVoulu = jeu;
-      dicoIci(true).then(function (la) { if (la && jeuVoulu === jeu && (miniState || state) === finie) hostRejoue(jeu, true); });
+      dicoIci(true).then(function (la) { if (la && jeuVoulu === jeu && (miniState || state) === finie) hostRejoue(jeu, amis); });
       return;
     }
     if (jeu === 'mots' && !dict) { toast('Impossible de charger le dictionnaire de Words.'); return; }
-    // les joueurs encore là, puis ceux qui attendaient (dans la limite du jeu)
-    var presents = hostPeers.filter(function (p) { return p.connected; });
+    // les joueurs encore là (celui que le réseau vient de perdre pendant l'attente garde sa place), puis ceux qui attendaient (dans la limite du jeu)
+    var presents = hostPeers.filter(function (p) { return p.connected || (bande && !p.parti && bande.indexOf(p) !== -1); });
     var place = Math.max(0, info.max - 1 - presents.length);
     var entrants = salleAttente.filter(function (p) { return p.connected; }).slice(0, place);
     presents = presents.concat(entrants);
@@ -3421,7 +3421,7 @@
     showOverlay('overlay-end', false);
     pendingGame = jeu;
     if (jeu === 'mots') { miniState = null; miniMod = null; } else { state = null; }
-    hostStartGame(true);
+    hostStartGame(true, true);
   }
 
   /* Réservé aux tests automatiques : affiche l'écran de fin de la partie
@@ -3979,7 +3979,7 @@
   }
 
   var AU_DICO = /^(mots|motus|pendu)$/; // ces jeux valident au dictionnaire. On l'attend avant de compter les joueurs : un ami arrivé entre-temps resterait à la porte
-  function hostStartGame(pret) { // pret === true : le dictionnaire est venu, ou ne viendra pas
+  function hostStartGame(pret, comptes) { // pret === true : le dictionnaire est venu, ou ne viendra pas ; comptes : les joueurs le sont déjà (hostRejoue)
     if (pret !== true && !dict && AU_DICO.test(pendingGame)) {
       dicoIci(true).then(function (la) { if (la) hostStartGame(true); });
       return;
@@ -3988,7 +3988,7 @@
       toast('Impossible de charger le dictionnaire : vérifiez la connexion, puis réessayez.');
       return;
     }
-    hostPeers = connectedGuests();
+    if (!comptes) hostPeers = connectedGuests();
     if (hostPeers.length < minGuests()) return;
     var names = [hostName];
     hostPeers.forEach(function (peer, i) {

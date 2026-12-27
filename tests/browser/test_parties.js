@@ -291,14 +291,16 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
 
     /* une partie finie, l'hôte change de jeu : pendant que son dictionnaire arrive, l'ami perd sa page une seconde */
     const h4 = await telephone(), lou4 = await telephone(); D = await retient(h4); const table4 = await heberge(h4, 'p4', 'Papa'); await rejoint(lou4, table4, 'Lou', h4, 2);
-    await h4.click('#btn-host-start'); await lou4.waitForSelector('#screen-mini.active'); await h4.evaluate(() => GG.__finDePartie()); await h4.waitForSelector('#overlay-end:not(.hidden)');
-    const change = async jeu => { await h4.click('#btn-end-switch'); await h4.click('#switch-jeux .game-tile[data-g="' + jeu + '"]'); }, fin = () => h4.locator('#overlay-end:not(.hidden)').count(), dit = () => h4.textContent('#end-revanches');
-    await change('pendu'); await pause(300); await lou4.goto('about:blank'); await h4.waitForFunction(() => /n’est plus là/.test(document.getElementById('end-revanches').textContent));
-    const n8 = await D.arrive(); check('changer de jeu, le dictionnaire en route, et l’ami absent quand il arrive : l’hôte garde son écran de fin, qui le dit', n8 > 0 && (await fin()) === 1 && /Lou n’est plus là/.test(await dit()), [n8, await fin(), await dit()]);
-    await lou4.goto(URL_APP); await lou4.click('#btn-reprise'); await h4.waitForFunction(() => !/n’est plus là/.test(document.getElementById('end-revanches').textContent)); await pause(300); await change('pendu');
-    const revenu = await attendGarde(h4, 'pendu'), eux = await h4.evaluate(() => JSON.parse(localStorage.getItem('gg-partie')).state.players.map(x => x.name).join(' ')); await pause(500);
-    const chezLou = await lou4.evaluate(() => document.body.getAttribute('data-jeu') + ' ' + document.querySelectorAll('.overlay:not(.hidden)').length);
-    check('… l’ami revenu, on relance : le Pendu commence avec lui', revenu && eux === 'Papa Lou' && chezLou === 'pendu 0', [revenu, eux, await ecran(lou4), chezLou]);
+    const fin = async () => { await h4.evaluate(() => GG.__finDePartie()); await h4.waitForSelector('#overlay-end:not(.hidden)'); }, dit = () => h4.textContent('#end-revanches'), ouvert = () => h4.locator('#overlay-end:not(.hidden)').count();
+    const part4 = async () => { await lou4.goto('about:blank'); await h4.waitForFunction(() => /n’est plus là/.test(document.getElementById('end-revanches').textContent)); }, revient = async () => { await lou4.goto(URL_APP); await lou4.click('#btn-reprise'); await lou4.waitForSelector('#screen-mini.active'); await pause(500); };
+    const joueurs = () => h4.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-partie') || 'null'); return g && g.jeu + ' : ' + g.state.players.map(x => x.name).join(' '); }), chezLou = () => lou4.evaluate(() => document.body.getAttribute('data-jeu') + ' ' + document.querySelectorAll('.overlay:not(.hidden)').length);
+    await h4.click('#btn-host-start'); await lou4.waitForSelector('#screen-mini.active'); await fin(); await h4.click('#btn-end-switch'); await h4.click('#switch-jeux .game-tile[data-g="pendu"]'); await pause(300);
+    const attend = await ouvert(); await part4(); const n8 = await D.arrive(), eux = await joueurs(); await revient();
+    check('changer de jeu, le dictionnaire en route, l’ami perdu une seconde : le Pendu commence, et sa place l’attendait', n8 > 0 && attend === 1 && !(await ouvert()) && eux === 'pendu : Papa Lou' && (await chezLou()) === 'pendu 0', [n8, attend, await ouvert(), eux, await chezLou()]);
+    await fin(); await part4(); await h4.click('#btn-end-new'); await pause(400); const mot4 = await h4.textContent('#toast');
+    check('la revanche, l’ami n’étant plus là : l’écran de fin reste, et le dit', (await ouvert()) === 1 && /au moins 2 joueurs/.test(mot4) && /Lou n’est plus là/.test(await dit()), [await ouvert(), mot4, await dit()]);
+    await revient(); const seul4 = await dit(); await h4.click('#btn-end-new'); await pause(700);
+    check('… il revient : elle commence', seul4 === '' && !(await ouvert()) && (await joueurs()) === 'pendu : Papa Lou' && (await chezLou()) === 'pendu 0', [seul4, await ouvert(), await joueurs(), await chezLou()]);
     for (const x of [h4, lou4]) await x.context().close();
   }
 

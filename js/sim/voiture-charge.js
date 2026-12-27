@@ -528,7 +528,7 @@
         return lot(idx, reste, o.force ? 3 : 1, { signal: o.signal, surOctets: function (recu) { dit(socle + recu); }, douce: true });
       }).then(tient).then(function () { return adopte(idx); }).then(tient).then(function () { return { faits: n, total: n }; });
     }).catch(function (e) { // de quoi rouler est souvent déjà là : on ne dit pas que la route manque
-      if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.');
+      if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: relancez le téléchargement quand le réseau sera revenu. Ce qui est déjà arrivé est gardé.');
       throw e && e.code ? e : manqueReseau(0);
     });
   }

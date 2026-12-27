@@ -710,7 +710,7 @@
         }, true).then(tient).then(function () { return { octets: recu, total: t, complet: true }; });
       });
     }).catch(function (e) { // des compléments : de quoi voler est souvent déjà là, on ne dit donc pas que le décor manque
-      if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: la suite viendra avec le réseau. Ce qui est déjà arrivé est gardé.');
+      if (horsLigne() && (!e || !e.code || e.code === 'hors-ligne')) throw erreur('hors-ligne', 'Vous êtes hors ligne\u00a0: relancez le téléchargement quand le réseau sera revenu. Ce qui est déjà arrivé est gardé.');
       throw e && e.code ? e : erreurReseau(0);
     });
   }
