@@ -125,7 +125,7 @@
       'Passer les gués sans s’arrêter', 'Passer toutes les portes', 'Un gué se passe d’une traite, gaz réguliers. S’il faut s’arrêter pour regarder, c’est au sec, avant d’entrer.'),
     mission('franchir', 'bourbier', 'Les bourbiers du lac', 'esteron', 'tarasque', 14, 'pluie', 'Lac du Broc', 2085, 1797, 2,
       'La pluie a noyé la piste du lac\u00a0: trois bourbiers, chacun plus long que le précédent. Visez droit, gardez vos gaz, et ne vous arrêtez pas au milieu.',
-      'Sans le treuil', 'Sans s’arrêter au milieu', 'C’est l’élan qui passe la vase\u00a0: entrez lancé, gaz constants jusqu’à l’autre bord. Tout bloquer aide un peu. Planté\u00a0? Le treuil va au bloc, devant vous.'),
+      'Sans le treuil', 'Sans s’arrêter au milieu', 'C’est l’élan qui passe la vase\u00a0: entrez lancé, gaz constants jusqu’à l’autre bord. Tout bloquer aide un peu. Planté\u00a0? Tous les gaz, puis le treuil.'),
 
     mission('randonnee', 'tour-plateau', 'La traversée du plateau', 'barnabe', 'sanglier', 9, 'beau', 'Saint-Barnabé', 1547, 1200, 10,
       'Du hameau aux bergeries de Pousseires, par le bord du plateau. Des prés, des pins, des dalles à prendre au pas, un arbre tombé, et trois points de vue jusqu’à la mer.',

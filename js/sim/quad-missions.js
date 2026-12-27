@@ -145,6 +145,7 @@
   }
   var VASE = [
     { t: 'Trop lent\u00a0: reculez, et reprenez de l’élan', d: 0.3, si: function (M, v, j, S) { var d = vase(M, v, S); return d > 1 && d < 6 && v.vitesse > 0.5 && v.vitesse < 4; } },
+    { t: 'Passez en 4RM\u00a0: l’avant tirera aussi', d: 0.8, si: function (M, v, j, S) { return j.mode === '2rm' && v.transmission.mode === '2rm' && vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } },
     { t: 'Gardez tous les gaz\u00a0: les crampons travaillent', d: 0.8, si: function (M, v, j, S) { return M.n.vase < 6 && vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } },
     { t: 'Planté\u00a0: touchez Treuil, le câble ira au bloc devant vous', d: 0.2, si: function (M, v, j, S) { var y = vase(M, v, S) < 0.1 && planteEnCote(M, v, j); M.n.vase = y ? (M.n.vase || 0) + M.dt : 0; return M.n.vase > 6; } }
   ];
@@ -166,14 +167,14 @@
     buts: [{ t: 'Passer toutes les portes', max: ['manquees', 0] }, { t: 'Ne rien heurter', max: ['chocs', 0] }]
   });
 
-  /* arrêté au milieu d’une côte de 16° sur l’herbe mouillée : les roues arrière seules n’y repartent jamais, les quatre toujours */
+  /* arrêté au milieu d’une côte de 16° sur l’herbe mouillée : les quatre roues repartent toujours ; les deux de l’arrière patinent sur place en « Assisté », et sans cette aide, gaz tenus, se traînent jusqu’en haut en une dizaine de secondes */
   def('quatre-roues', {
     carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', seul: true, allure: 5,
     ligne: ['1698,1861.6 1702,1861.4 1706,1861 1712,1860.5 1720,1860.2 1728,1860 1736,1859.5 1744,1858 1752,1860 1760,1866'],
     etapes: [
       { t: 'Montez, puis arrêtez-vous entre les fanions jaunes', pts: [{ s: 19.5, g: 'arret', r: 3.5, d: 0.5 }], conseils: [{ t: MOINS.t, d: 1.5, si: function (M, v, j) { return j.gaz > 0.4 && patine(v) > 0.4 && v.vitesse < 1.2; } }, { t: 'Reculez jusqu’en bas, et reprenez avec de l’élan', d: 2, si: planteEnCote }] },
       { t: 'Et maintenant, repartez', attend: function (M, v, j) { return j.mode !== '2rm' || essaye(M, v, j, 1.4) || M.avance > 33; } },
-      { t: 'Ça patine\u00a0: touchez 2RM, l’avant tirera aussi', sinon: { t: 'Passé à l’élan\u00a0! Touchez 2RM\u00a0: l’avant tirera aussi', si: function (M) { return M.avance > 33; } }, attend: function (M, v, j) { return j.mode !== '2rm'; } },
+      { t: 'Ça patine\u00a0: touchez 2RM, l’avant tirera aussi', sinon: { t: 'Passé à l’élan\u00a0! Touchez 2RM\u00a0: l’avant tirera aussi', si: function (M) { return M.avance > 33; } }, attend: function (M, v, j) { return j.mode !== '2rm'; }, conseils: [{ t: 'Elle monte en patinant\u00a0: touchez 2RM, l’avant tirera', d: 0.2, si: function (M) { return M.avance > 33; } }] },
       { t: 'Gardez les gaz\u00a0: les quatre roues tirent', pts: [{ p: [1746, 1858.3], l: 5 }], conseils: [PLUS('Plus de gaz\u00a0: les quatre roues accrochent'), MOINS] },
       { t: 'Voilà le plateau\u00a0: roulez jusqu’à la dernière porte', pts: [{ s: -2, l: 5 }] }
     ],
@@ -216,8 +217,8 @@
   });
 
   /*
-   * On commence planté au milieu de la vase, et rien n’en sort sans câble : ni la marche arrière, ni le balancement, ni les gaz. Sauf en « Réaliste », bloqué, le pouce tout en haut : elle s’en arrache en huit
-   * à dix secondes. On le dit, et la leçon continue : le câble n’a plus rien à montrer, et l’on ne renvoie pas dans la vase celui qui en est sorti.
+   * On commence planté au milieu de la vase, et rien n’en sort sans câble : ni la marche arrière, ni le balancement, ni les gaz. Sauf en « Réaliste », en 4RM ou bloqué, le pouce tout en haut : elle s’en
+   * arrache, en dix secondes ou en trente. On le dit, et la leçon continue : le câble n’a plus rien à montrer, et l’on ne renvoie pas dans la vase celui qui en est sorti.
    */
   def('treuil', {
     carte: 'esteron', vehicule: 'sanglier', genre: 'ecole', ciel: 'humide', allure: 6, depart: [1882.8, 1171.1, 146],
@@ -228,7 +229,7 @@
     etapes: [
       { t: 'Vous voilà planté. Essayez d’en sortir aux gaz', attend: function (M, v, j) { return !!v.treuil || essaye(M, v, j, 2.2); } },
       { t: 'Touchez Treuil\u00a0: le câble va à l’arbre devant vous', attend: function (M, v) { M.n.force = !v.treuil && M.avance > 25 ? 1 : 0; return !!v.treuil || !!M.n.force; } },
-      { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', sinon: { t: 'Elle s’arrache sans le treuil\u00a0: gardez les gaz', si: function (M) { return M.n.force; } }, pts: [{ p: [1885, 1174.3], l: 4.4 }] },
+      { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', sinon: { t: 'Elle s’arrache sans le treuil\u00a0: passez la porte', si: function (M) { return M.n.force; } }, pts: [{ p: [1885, 1174.3], l: 4.4 }] },
       { t: 'Au sec. Un toucher bref, et le câble se décroche', sinon: { t: 'Sorti en force\u00a0! Plus profond, il faudra le treuil', si: function (M) { return M.n.force; } }, attend: function (M, v, j, S, t) { return !v.treuil && !(M.n.force && t < 3); } },
       { t: 'La piste vous attend, jusqu’à la rivière', pts: [{ g: 'semis', pas: 38 }, { s: -2, l: 4 }] }
     ],
