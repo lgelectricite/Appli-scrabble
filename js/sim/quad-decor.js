@@ -2245,7 +2245,7 @@
         if (sue[s] === F.qui[s]) {                             // creusé par une roue : lui, et ceux où tombe son ombre, quand leur tour viendra
           if (!aFaire[s]) aFaire[s] = 2;
           d = b << 3 | ((a + sx) & 7); if (!aFaire[d]) aFaire[d] = 2; d = ((b + sz) & 7) << 3 | a; if (!aFaire[d]) aFaire[d] = 2;
-        } else for (j = -1; j < 2; j++) for (i = -1; i < 2; i++) aFaire[((b + j) & 7) << 3 | ((a + i) & 7)] = 1;      // neuf : ses voisins aussi, les lisières débordent
+        } else { sue[s] = -1; for (j = -1; j < 2; j++) for (i = -1; i < 2; i++) aFaire[((b + j) & 7) << 3 | ((a + i) & 7)] = 1; }      // neuf : ses voisins aussi, les lisières débordent
       }
       /* lumière des blocs neufs : dix par image ; de ceux que les roues creusent : trois, toutes les quatre images */
       tour = (tour + 1) & 63;
@@ -2257,11 +2257,14 @@
         aFaire[s] = 0; sue[s] = F.qui[s]; blocA.array[q * 2] = s & 7; blocA.array[q * 2 + 1] = s >> 3; q++;
       }
       if (q) { coin.set(F.i0, F.j0); blocA.needsUpdate = true; geoFin.instanceCount = q; passe(matFin, rtFin, 0, null, geoFin); }
-      /* le plus proche bloc qui manque borne le rayon où la fenêtre fait foi */
+      /*
+       * Le plus proche bloc qui manque borne le rayon où la fenêtre fait foi. Un bloc que les roues retouchent ne manque pas : la carte graphique en montre encore l’état d’il y a une image ou deux. Il a compté un temps
+       * comme manquant ; dans la boue, où l’on creuse sans cesse, tout le sol fin s’en allait et revenait quatre fois par seconde sous la machine, sur un vrai iPhone (son horloge, à la milliseconde, coupe les envois trop tôt).
+       */
       dm = 25;
       for (j = 0; j < 8; j++) for (i = 0; i < 8; i++) {
         a = i0 + i; b = j0 + j; s = (b & 7) << 3 | (a & 7);
-        if (F.tient(a, b) && !F.sale[s] && sue[s] === F.qui[s]) continue;
+        if (F.tient(a, b) && sue[s] === F.qui[s]) continue;
         dx = a * 8 - bx; dx = dx > 0 ? dx : dx < -8 ? -8 - dx : 0; dz = b * 8 - bz; dz = dz > 0 ? dz : dz < -8 ? -8 - dz : 0; d = Math.sqrt(dx * dx + dz * dz) - 0.3;
         if (d < dm) dm = d;
       }

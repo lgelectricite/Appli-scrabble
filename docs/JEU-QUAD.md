@@ -547,7 +547,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 ```
 quadFenetre.creer({THREE, renderer, sol}) → W        la fenêtre fine sur la carte graphique, partagée par le sol et la nature
 W.tH (R32F 512², hauteur)  W.tN (RGBA8, comme F.N)  W.tT (RG8 : nature, tassement)     tores : texel (i & 511, j & 511) = point (i, j) compté depuis (x0, z0), pas 12,5 cm
-W.uniformes {uFenH, uFenN, uFenT, uFenO (x0, z0, pas, 512), uFenC (coin i, j, validité)}   W.maj(ms) → blocs envoyés (1 ms au plus ; ms ≥ 50 : tout, d’un coup)   W.octets   W.detruire()
+W.uniformes {uFenH, uFenN, uFenT, uFenO (x0, z0, pas, 512), uFenC (rectangle tenu : i, j du premier point, du dernier)}   W.maj(ms) → blocs envoyés (1 ms, deux ou trois blocs au moins ; ms ≥ 50 : tout, d’un coup)   W.sur[s] (le bloc montré)   W.octets   W.detruire()
 
 quadNature.creer({THREE, renderer, scene, monde, sol, paquets, habiller, qualite, fenetre:W, x, z, progres}) → Promise<n>        x, z : départ (facultatif)
 n.maj(dt, camera, sujet)   n.pousser(x, z, r, force)  (à chaque image, une fois par roue : l’herbe et les buissons s’y couchent)   n.groupe   n.detruire()
@@ -566,6 +566,10 @@ lui fait face (`regarder`). Trois niveaux de détail, puis des portraits (quatre
 0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et dans un cône qui va de l’œil au véhicule, les feuillages et les branches s’ouvrent, piqués de points ; les troncs restent, et l’herbe autour des
 roues.
 Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
+**L’horloge de Safari n’avance que d’une milliseconde entière.** Un budget d’une milliseconde y est donc parfois « écoulé » dès le premier geste : tout travail étalé sur les images garde un minimum compté en blocs, pas
+en temps. Filmé sur un iPhone le 27 décembre 2026 : dans la boue, où les roues salissent un à quatre blocs par image, un bloc en attente faisait perdre tout le sol fin, quatre fois par seconde. Un bloc que l’on
+retouche reste bon à montrer en attendant ; seul un bloc jamais arrivé borne le sol fin (`uFenR` pour le terrain et les plantes, `uFenC` pour l’eau et la poussière). Essais : `tests/test_quad_sol.js` (carte graphique
+feinte, horloge à la milliseconde) et `tests/browser/test_quad_partie.js sortie` (dans la vraie mare).
 Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort selon le massif, l’altitude et la taille (`PAYS`, en tête de quad-nature.js : une carte de plus y voudrait sa table).
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.
 Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur), son ombre sur l’herbe, les plantes et les roches se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor
