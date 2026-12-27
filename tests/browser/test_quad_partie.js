@@ -328,7 +328,8 @@ function consignes() {
       const b = new THREE.Box3(); P.charge.groupe.children.forEach(e => { e.geometry.computeBoundingBox(); b.union(e.geometry.boundingBox); }); o.large = b.max.x - b.min.x; o.haut = q.y + b.max.y;
       o.roue = Array.from(T.uniformes.uqOs.value.slice(12 * i, 12 * i + 12)).every(x => x === 0); o.caisse = T.uniformes.uqOs.value[0] !== 0;
       const tient = (g, f, n) => { let k = 0, u = 0; GG.sim.test.commander((dt, j) => { j.gaz = g; j.freins = f; j.direction = 0; return j; }); for (; k < n; k++) { P.avance(1 / 60, 1e9); if (k > n / 2 && v.feux) u++; } return u; };
-      o.roule = tient(0.7, 0, 180); o.kmh = v.vitesse * 3.6; o.freine = tient(0, 0.8, 40); GG.sim.test.commander(null); GG.sim.test.finir(null); await B.dort(500); o.remise = mec.par[i] !== T.X.length / 12 - 1; return o;
+      /* une seconde et demie de gaz : au-delà, cette machine-là atteint l’allure que la piste permet, et l’aide freine d’elle-même (le feu s’allume alors, et c’est juste) */
+      o.roule = tient(0.7, 0, 90); o.kmh = v.vitesse * 3.6; o.freine = tient(0, 0.8, 40); GG.sim.test.commander(null); GG.sim.test.finir(null); await B.dort(500); o.remise = mec.par[i] !== T.X.length / 12 - 1; return o;
     });
     check('la roue de secours n’y est plus, le reste de la machine si', r.roue && r.caisse, r);
     check('le bac est posé au fond, entre les flancs et sous les tubes de la cage', r.bac < 0.02 && r.large <= 0.72 && r.haut < 1.33, r);

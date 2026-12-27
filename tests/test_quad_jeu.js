@@ -139,8 +139,39 @@ function pente() {
   check('en pause au milieu des autres, elle tient dans la pente, jusqu’à 45 %, nez en bas comme en l’air', !mal.length, mal.length ? mal.slice(0, 5).join(' ; ') : 'au pire ' + (100 * Math.max(...dits)).toFixed(0) + ' cm en vingt secondes');
 }
 
+/*
+ * La netteté de l’image, sur des téléphones de toutes sortes (docs/JEU-QUAD.md, § 7). Le mien : tour, le pas de son écran (16,7 ms ; 33,3 en économie d’énergie, ou quand il a chaud) ;
+ * carte et tete, ce que coûtent une image à la carte graphique, selon la netteté, et au processeur ; saute, sa chance de manquer un tour, qui change toutes les quelques secondes.
+ */
+function nettete() {
+  const E = de('js/sim/ecran.js'), N = J._nettete, B = 1000 / 60, alea = g => () => { g = g + 0x6D2B79F5 | 0; let t = Math.imul(g ^ g >>> 15, 1 | g); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const joue = (tel, min, sec, graine) => {
+    const h = alea(graine), r = new E._Regulateur(min, 2), o = { chg: 0, flou: 0, bas: 0, lent: 0, peine: 0, ips: 0 }; let t = 0, pret = 0, n = 0, sort = 0, chance = 0; r.image = N.regle(() => { if (!o.peine) o.peine = t / 1000; });
+    while (t < sec * 1000) {
+      if (t > sort) { sort = t + 1500 + 5000 * h(); chance = (tel.saute || 0) * h(); } const T = typeof tel.tour === 'function' ? tel.tour(t) : tel.tour; pret = Math.max(pret, t - T) + Math.max(tel.tete || 4, tel.carte ? tel.carte(r.v) : 3);
+      const suit = Math.max(t + T, Math.ceil(pret / T - 1e-6) * T) + (h() < chance ? B * Math.ceil(1.5 * h()) : 0), dt = suit - t; t = suit; n++; if (r.image(dt)) o.chg++; if (r.v < 1.4) o.flou += dt / 1000; if (r.v < min + 1e-6) o.bas += dt / 1000; if (!o.lent && r.lent >= 8) o.lent = t / 1000; if (t > sec * 750) o.ips += 4 / sec;
+    }
+    o.v = r.v; return o;
+  }, plusieurs = (tel, min, sec) => [1, 2, 3, 4, 5, 6, 7, 8].map(g => joue(tel, min, sec, g * 7919)), pire = (l, k) => Math.max.apply(null, l.map(o => o[k])), dit = l => 'netteté ' + Math.min.apply(null, l.map(o => o.v)).toFixed(2) + ' au moins à la fin, floue ' + pire(l, 'flou').toFixed(0) + ' s au pire, ' + pire(l, 'chg') + ' changements';
+  console.log('la netteté de l’image');
+  let l = plusieurs({ tour: 2 * B }, 1, 1200); check('téléphone bridé à 30 images par seconde (économie d’énergie, ou il a chaud), vingt minutes : l’image reste nette, et ne respire pas', pire(l, 'flou') < 5 && pire(l, 'chg') <= 14 && !pire(l, 'lent') && !pire(l, 'peine'), dit(l));
+  l = plusieurs({ tour: 2 * B, saute: 0.6 }, 1, 600); check('… et il manque des images, jusqu’à six sur dix : jamais coincée au plus flou', pire(l, 'bas') < 20 && pire(l, 'flou') < 45 && l.every(o => o.v > 1.6), dit(l));
+  l = plusieurs({ tour: B, tete: 45 }, 1, 600); check('processeur à la peine (45 ms) : l’herbe et le lointain s’allègent en moins d’une minute, sans flouter, et le téléphone ne passe pas pour trop lent', l.every(o => o.peine > 0 && o.peine < 60) && pire(l, 'flou') < 5 && !pire(l, 'lent'), 'dit à ' + pire(l, 'peine').toFixed(0) + ' s, ' + dit(l));
+  l = plusieurs({ tour: B, carte: v => 4 * v * v }, 1, 120); check('puce rapide : toute la netteté, 60 images par seconde', l.every(o => o.v === 2 && o.ips > 58), dit(l));
+  l = plusieurs({ tour: B, carte: v => 16 * v * v }, 0.75, 600); check('puce graphique modeste : la netteté descend jusqu’à la fluidité, et s’y tient', l.every(o => 16 * o.v * o.v < 20 && o.ips > 52) && pire(l, 'chg') < 16, dit(l) + ', ' + l[0].ips.toFixed(0) + ' images par seconde');
+  l = plusieurs({ tour: B, carte: v => 60 * v * v }, 1, 600); check('puce trop lente : au plus léger, et la partie suivante s’ouvrira un cran en dessous', l.every(o => o.v < 1.02 && o.lent > 0 && o.lent < 90), 'dit à ' + pire(l, 'lent').toFixed(0) + ' s, ' + dit(l));
+  l = plusieurs({ tour: 2 * B, carte: v => 9.5 * v * v }, 1, 600); check('bridé, et l’image la plus nette un peu trop lourde : juste ce qu’il faut de moins', l.every(o => o.v > 1.5 && o.ips > 27), dit(l));
+  l = plusieurs({ tour: t => t < 18e4 ? 2 * B : B, carte: v => 5 * v * v }, 1, 900); check('la bride levée au bout de trois minutes : de nouveau 60 images par seconde', l.every(o => o.ips > 55), l.map(o => o.ips.toFixed(0)).join(', ') + ' images par seconde');
+  /* il se pose sur la partie qui s’ouvre, et rend à l’écran commun, pour l’avion et la voiture, ce qui est à lui */
+  const c = E._Regulateur.prototype, avant = c.image, a = new E._Regulateur(1, 2); let rends = N.pose(() => { }); a.image(16); const pris = a.image !== avant && c.image === avant && new E._Regulateur(1, 2).image === avant; rends(); rends = N.pose(() => { }); rends();
+  check('le réglage est celui de cette partie seule : les autres jeux 3D gardent le leur', pris && c.image === avant);
+  const garde = globalThis.localStorage, boite = { 'gg-sim-mesure-2': JSON.stringify({ gpu: 'Apple GPU', max: 'normale', quand: Date.now(), memoire: 'normale', coupe: Date.now() }) }, lu = () => JSON.parse(boite['gg-sim-mesure-2']);
+  globalThis.localStorage = { getItem: k => k in boite ? boite[k] : null, setItem: (k, v) => { boite[k] = String(v); }, removeItem: k => { delete boite[k]; } }; N.pardonne(); const une = lu(); E._apprend('Apple GPU', 'max', 'eco'); N.pardonne(); const deux = lu(); globalThis.localStorage = garde;
+  check('un iPhone passé pour trop lent à cause de sa bride est pardonné, une fois ; une image coupée faute de mémoire compte toujours', !une.max && une.memoire === 'normale' && deux.max === 'eco' && deux.memoire === 'normale', JSON.stringify([une.max, une.memoire, deux.max, deux.memoire]));
+}
+
 (async () => {
-  sons(); roues(); mains(); pente();
+  sons(); roues(); mains(); pente(); nettete();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));

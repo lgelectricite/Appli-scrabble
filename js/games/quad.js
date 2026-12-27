@@ -102,7 +102,7 @@
     mission('ecole', 'quatre-roues', 'À quatre roues', 'barnabe', 'sanglier', 10, 'humide', 'Clos Ibaud', 1698, 1862, 2,
       'La côte d’herbe de Clos Ibaud est encore trempée. Arrêtez-vous au milieu, puis essayez de repartir\u00a0: deux roues motrices patinent. Engagez les quatre, et tout change.',
       'Repartir du premier coup', 'Patiner moins de quinze secondes', 'Touchez 2RM\u00a0: la machine passe en 4RM. Les roues avant se mettent à tirer pendant que l’arrière pousse.'),
-    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Les Crotes', 1548, 1427, 3,
+    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Les Crotes', 1548, 1427, 2,
       'L’adrech, c’est le versant au soleil\u00a0; l’ubac, celui d’en face. On descend l’un, on remonte l’autre. En longue, la machine file. En courte, le moteur la retient, puis la hisse, sans frein et sans élan.',
       'Descendre sans toucher au frein', 'Rester sous 11\u00a0km/h dans la descente', 'Passez en L à l’arrêt, puis lâchez tout\u00a0: le moteur freine tout seul. Pour remonter, un filet de gaz suffit.'),
     mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'tarasque', 15, 'beau', 'Collet de Pary', 421, 1284, 2,
@@ -110,7 +110,7 @@
       'Rester sous 12\u00a0km/h dans les bosses', 'Repartir sans reculer', 'BLOC oblige les deux roues d’un même essieu à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
     mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1883, 1171, 2,
       'Planté dans la vase jusqu’au châssis. Plus on patine, plus on s’enterre. Tirez le câble jusqu’à un arbre et laissez le treuil travailler.',
-      'Sortir sans gaz à fond', 'En moins d’une minute', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
+      'Sortir sans gaz à fond', 'En moins de 40\u00a0secondes', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
 
     mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 747, 1592, 3,
       'Un champ de calcaire fendu par l’eau, tout en lames plus hautes que le châssis. Posez les roues sur leur tranche, jamais entre deux\u00a0: même ainsi, le ventre frotte un peu.',
@@ -131,12 +131,12 @@
     mission('randonnee', 'tour-plateau', 'La traversée du plateau', 'barnabe', 'sanglier', 9, 'beau', 'Saint-Barnabé', 1547, 1200, 10,
       'Du hameau aux bergeries de Pousseires, par le bord du plateau. Des prés, des pins, des dalles à prendre au pas, un arbre tombé, et trois points de vue jusqu’à la mer.',
       'S’arrêter aux trois points de vue', 'Arriver sans un choc', 'Sur la piste, deux roues motrices suffisent et la direction est plus légère. Repassez en 4RM dès que ça se creuse.'),
-    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.2, 'beau', 'La Californie', 1750, 1456, 6,
+    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.2, 'beau', 'La Californie', 1750, 1456, 5,
       'La piste suit la crête rouge jusqu’au balcon, face à la baie. Le soleil est bas\u00a0: à vous d’arriver avant qu’il se couche.',
       'Avant le coucher du soleil, dans 3\u00a0min\u00a030', 'Ne pas quitter la piste', 'Freinez avant le virage, jamais dedans, et regardez la sortie.'),
     mission('randonnee', 'remontee', 'La remontée de l’Estéron', 'esteron', 'tarasque', 10, 'voile', 'Les gravières', 2470, 1885, 8,
       'Des gravières au Moulin Noù, la rivière sert de chemin. Quatre gués, des bancs de galets, un îlot, et un lit qui se resserre.',
-      'Passer les gués sans s’arrêter', 'En moins de 5\u00a0min\u00a030', 'Sur les galets, une allure régulière fait flotter les pneus d’une pierre à l’autre.'),
+      'Passer les gués sans s’arrêter', 'En moins de 5\u00a0min\u00a020', 'Sur les galets, une allure régulière fait flotter les pneus d’une pierre à l’autre.'),
     mission('randonnee', 'nuit-monges', 'Nuit au col des Monges', 'esterel', 'sanglier', 22, 'beau', 'Col des Monges', 1381, 2461, 5,
       'Rien que vos phares, la piste claire et les pins noirs, jusqu’au col et à la crête. Des pierres sont tombées cet après-midi\u00a0: roulez à la vitesse de ce que vous voyez.',
       'Ne pas sortir de la piste', 'Ne toucher aucun rocher', 'Les ombres longues sont des pierres ou des creux\u00a0: ralentissez avant, pas dessus.'),
@@ -149,7 +149,7 @@
       'En moins de 3\u00a0min\u00a020', ZERO, 'Le buggy est lourd\u00a0: freinez en ligne droite, tournez, puis remettez les gaz.', { chrono: true, permis: QUATRE }),
     mission('chronos', 'speciale-esteron', 'La spéciale des gravières', 'esteron', 'tarasque', 11, 'voile', 'Les gravières', 2264, 1646, 5,
       'Du sable, des galets, un bras d’eau à passer sans lever le pied. Ici, la bonne ligne vaut mieux que la vitesse.',
-      'En moins de 2\u00a0min\u00a040', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: ['sanglier', 'sauterelle', 'tarasque'] }),      /* pas le Grillon : vingt-sept chutes en vingt-sept parties simulées */
+      'En moins de 2\u00a0min\u00a030', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: ['sanglier', 'sauterelle', 'tarasque'] }),      /* pas le Grillon : vingt-sept chutes en vingt-sept parties simulées */
     mission('chronos', 'rivaux', 'Trois devant vous', 'esterel', 'sauterelle', 16, 'beau', 'Maure Vieil', 505, 766, 8,
       'Malo, Inès et Bastien sont partis devant vous. Rattrapez-les un par un avant la fin de la boucle\u00a0: la piste est étroite, mais ce sont des gens polis.',
       'Finir premier', 'Ne toucher personne', 'Restez une seconde dans leurs roues\u00a0: suivi de près, un pilote se range à droite et lève le pied. C’est là que l’on passe.'),
@@ -165,7 +165,7 @@
       'Arriver avec plus de 180\u00a0litres', 'En moins de 5\u00a0min\u00a010', 'L’eau continue quand vous freinez\u00a0: tout en douceur, surtout au démarrage et en descente.'),
     mission('secours', 'colis', 'Le colis de Nougueiret', 'barnabe', 'sauterelle', 15, 'beau', 'Nougueiret', 2433, 1154, 6,
       'Un paquet fragile, de Nougueiret au hameau, et huit bosses en travers de la piste. La Sauterelle est la plus rapide, pas la plus douce\u00a0: à vous de les arrondir.',
-      'Colis intact', 'En moins de 3\u00a0min\u00a050', 'Votre pilote se lève tout seul\u00a0: ses jambes amortissent. Levez le pied avant la bosse, laissez-la passer, puis remettez les gaz.'),
+      'Colis intact', 'En moins de 3\u00a0min\u00a040', 'Votre pilote se lève tout seul\u00a0: ses jambes amortissent. Levez le pied avant la bosse, laissez-la passer, puis remettez les gaz.'),
 
     mission('trial', 'trial-1', 'Les premières portes', 'barnabe', 'sanglier', 10, 'beau', 'Les Crotes', 1443, 1470, 3,
       'Six portes, deux rondins, tout l’espace qu’il faut. Un piquet touché, un recul, un arrêt\u00a0: cinq secondes. Une porte manquée\u00a0: dix.',
@@ -179,7 +179,7 @@
     mission('trial', 'trial-4', 'Le couloir rouge', 'esterel', 'tarasque', 17.5, 'beau', 'Col des Monges', 1530, 2180, 3,
       'Un couloir de roches à peine plus large que le buggy, qui monte, tourne et penche. Les ailes sont prévenues.',
       CINQ, ZERO, 'Surveillez la roue arrière du côté serré\u00a0: c’est elle qui coupe au plus court. Si elle passe, tout passe.', { chrono: true, permis: GROS }),
-    mission('trial', 'trial-5', 'Le chaos de Colle Martine', 'barnabe', 'tarasque', 18, 'beau', 'Colle Martine', 2043, 682, 5,
+    mission('trial', 'trial-5', 'Le chaos de Colle Martine', 'barnabe', 'tarasque', 18, 'beau', 'Colle Martine', 2043, 682, 4,
       'Des blocs à hauteur de genou, sur une pente qui ne pardonne pas l’élan. La dernière zone, et la plus belle.',
       CINQ, ZERO, 'Tout bloqué, en courte, une pierre après l’autre. Ça coince\u00a0? Reculez d’un mètre et changez de ligne.', { chrono: true, permis: GROS })
   ];
@@ -397,7 +397,7 @@
       'Plus le doigt est haut sur la pédale, plus vous appuyez. À l’arrêt, relâchez puis tenez le frein\u00a0: la machine recule.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: le guidon passe sous votre pouce gauche.</p>' +
       '<h4>L’école du 4×4</h4><ul>' +
-      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle. Un toucher change de cran, un appui long ramène en deux.</li>' +
+      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle. Un toucher change de cran, un appui long ramène en deux. En conduite assistée, la machine y passe d’elle-même si vous l’oubliez.</li>' +
       '<li><strong>La gamme courte (L)</strong> démultiplie\u00a0: plus de force, moins de vitesse. Pour les marches, les pierriers, et les descentes où le moteur retient la machine.</li>' +
       '<li><strong>Bloquer (BLOC)</strong> fait tourner ensemble les roues d’un même essieu. Une roue en l’air tourne dans le vide\u00a0? Bloquez, l’autre pousse. Débloquez ensuite\u00a0: la direction est lourde.</li>' +
       '<li><strong>Se pencher</strong>, toujours vers le haut de la pente. Le pilote le fait seul\u00a0; en réaliste, l’avant-arrière du téléphone peut le commander.</li>' +
@@ -1314,12 +1314,12 @@
       '<div class="qd-regle"><b>Direction</b>' + segments('commande', [['incliner', 'En inclinant'], ['doigt', 'Au doigt']], oui ? 'incliner' : 'doigt') + '<p>' + (!capteur() ? 'Cet appareil n’a pas de capteur d’inclinaison\u00a0: on dirige au doigt, au clavier ou à la manette.' : oui && D.refus ? '<span class="qd-non">Votre téléphone a refusé l’accès à ses capteurs\u00a0: pour l’instant, on dirige au doigt.</span> Pour changer d’avis, fermez complètement ' + (root.navigator && root.navigator.standalone === false ? 'Safari, rouvrez la page' : 'GGgames, rouvrez-le') + ', puis touchez «\u00a0Autoriser\u00a0» au départ.' : oui ? 'Le téléphone est votre guidon\u00a0: penchez-le d’un côté ou de l’autre.' : 'Un guidon naît sous votre pouce, du côté opposé aux pédales.') + '</p></div>' +
       '<div class="qd-regle"><b>Sensibilité</b>' + curseur('sensibilite', 0.5, 1.6, 0.05, r.sensibilite, 'Douce', 'Vive') + '</div>' + blocAide() +
       '<div class="qd-regle"><b>Pédales</b>' + segments('gaucher', [['oui', 'À gauche'], ['non', 'À droite']], r.gaucher ? 'oui' : 'non') + '</div>' +
-      '<div class="qd-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + '<p>Elle compte pour la Sauterelle et ses cinq rapports. En conduite assistée, elle reste automatique. Le passage en 4RM, en courte ou en BLOC reste toujours à vous.</p></div>' +
+      '<div class="qd-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + '<p>Elle compte pour la Sauterelle et ses cinq rapports. En conduite assistée, elle reste automatique, et la machine passe d’elle-même en 4RM ou en BLOC quand le sol le demande. La courte reste à vous.</p></div>' +
       (oui ? '<div class="qd-regle"><b>Se pencher</b>' + segments('posture', [['auto', 'Tout seul'], ['incliner', 'Avec le téléphone']], r.posture) + '<p>' + (r.posture === 'incliner' ? 'Basculez le téléphone vers l’avant ou vers vous\u00a0: le pilote fait de même. En conduite réaliste seulement.' : 'Le pilote se porte de lui-même vers le haut de la pente.') + '</p></div>' : '') + '</div><div>' +
       '<h3>Image et son</h3><div class="qd-regle"><b>Vue au départ</b>' + segments('vue', [['poursuite', 'Poursuite'], ['franchir', 'Près des roues'], ['pilote', 'Pilote']], r.vue) + '<p>' + vues[r.vue] + '</p></div>' +
       '<div class="qd-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>' + (r.qualite === 'auto' ? 'Choisie selon le téléphone, puis ajustée pour rester fluide.' : r.qualite === 'eco' ? 'Moins d’herbe et de reflets, plus d’autonomie.' : r.qualite === 'normale' ? 'Le bon équilibre sur un téléphone récent.' : 'Pour les téléphones les plus rapides.') + '</p></div>' +
       '<div class="qd-finesse">' + fin('regle') + '</div><div class="qd-regle"><b>Moteur et bruits</b>' + curseur('son', 0, 1, 0.1, r.son, 'Coupé', 'Fort') + '</div>' + bascule('musique', 'Musique', 'Dans les menus du jeu et à l’arrivée.', r.musique) + (root.navigator && typeof root.navigator.vibrate === 'function' ? bascule('vibre', 'Vibrations', 'Les chocs et les pierres, dans la main.', r.vibre) : '') +
-      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la netteté du moment.', r.compteur) +
+      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la netteté du moment. En économie d’énergie, ou s’il a chaud, un téléphone s’arrête souvent à 30.', r.compteur) +
       '</div></div><h3>Hors ligne</h3><div class="qd-stock">' + blocStock() + '</div><details class="qd-plus"><summary>Sources et crédits</summary><div><p>Relief laser LiDAR HD et RGE ALTI, photographies BD ORTHO, pistes, rivières et bâtiments BD TOPO\u00a0: <b>IGN</b> (Géoplateforme), Licence Ouverte Etalab 2.0, décembre 2026, puis assemblés, réduits et retouchés.</p>' +
       '<p>Horizon et mer\u00a0: le décor de Ciel d’Azur, avec ses propres sources (IGN, Copernicus, EOX).</p><p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT. Matières photographiées sous licence CC0.</p><p>Machines, missions, dessins et sons sont des créations originales\u00a0: aucun constructeur n’est représenté.</p>' +
       '<p><b>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</b></p></div></details></div>';

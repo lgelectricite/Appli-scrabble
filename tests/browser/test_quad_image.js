@@ -177,9 +177,11 @@ async function terrain(b, carte, vieille) {
   /*
    * Les arbres lointains que quad-decor.js laisse de côté (elaguer) sont bien ceux que le nuanceur efface : tout autour, et sans les plantes proches qui les cachent, la même image avec eux ; une autre s’il en manquait la moitié.
    * Un carré vide compte s’il a été rangé d’ici ; sinon c’est que l’horizon le cache, depuis un autre endroit, et ses arbres n’ont pas à paraître.
+   * La machine est reposée au bord de la carte, frein serré : où elle s’arrête après avoir roulé dépend de son moteur, et d’un creux on ne verrait aucun arbre.
    */
-  const loin = await p.evaluate(() => {
-    const P = GG.sim.test.jeu(), R = P.e.renderer, gl = R.getContext(), L = gl.drawingBufferWidth, H = gl.drawingBufferHeight, cam = P.K.cam, Y = new THREE.Vector3(0, 1, 0); let s = P.moi.m.groupe; while (s.parent) s = s.parent;
+  const loin = await p.evaluate(async ([x, z, cap]) => {
+    const T = GG.sim.test; T.geler(false); await T.aller(x, z, cap); T.geler(true); T.commander(() => ({ direction: 0, gaz: 0, freins: 1 })); for (let i = 0; i < 6; i++) { T.avancer(0.1, true); window.__image(0.1); }
+    const P = T.jeu(), R = P.e.renderer, gl = R.getContext(), L = gl.drawingBufferWidth, H = gl.drawingBufferHeight, cam = P.K.cam, Y = new THREE.Vector3(0, 1, 0); let s = P.moi.m.groupe; while (s.parent) s = s.parent;
     const pres = s.getObjectByName('nature'), ici = f => Math.abs(f.x + P.S.x0 - cam.position.x) + Math.abs(f.y - cam.position.y) + Math.abs(f.z + P.S.z0 - cam.position.z) < 25, somme = t => t.reduce((x, y) => x + y, 0);
     const l = s.getObjectByName('decor').children.filter(q => q.name === 'arbres' && q.userData.rang && (q.visible || !q.geometry.instanceCount && ici(q.userData.rang)));
     const n = l.map(q => q.geometry.instanceCount), tous = l.map(q => q.userData.rang.n), o = { dessines: somme(n), semes: somme(tous), ecart: 0, moitie: 0 };
@@ -193,7 +195,7 @@ async function terrain(b, carte, vieille) {
       if (!o.moitie) o.moitie = ecart(voir(n.map(x => x >> 1))); o.ecart += ecart(voir(tous));
     }
     pres.visible = true; return o;
-  });
+  }, L.l[L.l.length - 1].slice(1));
   check('  ses arbres lointains : ' + loin.dessines + ' dessinés sur ' + loin.semes + ' semés, la même image (' + loin.ecart + ' points d’écart ; ' + loin.moitie + ' s’il en manquait la moitié)', loin.ecart === 0 && loin.moitie > 0 && loin.dessines < loin.semes, loin);
   if (PARTOUT) {
     const o = await partout(p, +PARTOUT[1] || 1, +PARTOUT[2] || 1);

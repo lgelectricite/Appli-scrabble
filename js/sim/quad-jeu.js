@@ -95,7 +95,7 @@
 
     /* en haut à gauche : où aller, depuis combien de temps */
     '.qj-cap { position: absolute; left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + var(--u) * 10px); display: flex; align-items: center; gap: 9px; min-width: 128px; max-width: 262px; padding: calc(var(--u) * 7px) 13px calc(var(--u) * 7px) 8px; transition: opacity .25s; }',
-    '.qj-cap.vide { opacity: 0; } .qj-fleche { flex: none; width: 38px; height: 38px; } .qj-fleche svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); } .qj-cap.sanscible .qj-fleche { display: none; } .qj-cap.sanscible { padding-left: 13px; }',
+    '.qj-cap.vide { opacity: 0; } .qj-fleche { flex: none; width: 38px; height: 38px; } .qj-fleche svg { width: 100%; height: 100%; will-change: transform; } .qj-cap.sanscible .qj-fleche { display: none; } .qj-cap.sanscible { padding-left: 13px; }',
     '.qj-cap-t { min-width: 0; } .qj-cap-1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; font: 600 20px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-cap-1 i { font-style: normal; font-size: 17px; color: #ffe2a6; } .qj-cap-1 i:empty { display: none; } .qj-cap-1 i.mieux, .qj-cap-1 i.moins { padding: 1px 7px; border-radius: 8px; color: #06140a; background: #7ee08a; } .qj-cap-1 i.moins { color: #251500; background: var(--ambre); } .qj-hud.court .qj-cap { max-width: 238px; }',
     '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2.fin { -webkit-line-clamp: 3; } .qj-cap-2:empty { display: none; } .qj-cap-2.clin { animation: qjClin .9s ease-out; } @keyframes qjClin { 0%, 45% { color: #251500; background: var(--ambre); box-shadow: 0 0 0 4px var(--ambre); border-radius: 3px; } }',
 
@@ -124,14 +124,14 @@
     '.qj-hud.serre:not(.oeil) .qj-bloc { gap: calc(var(--u) * 5px); padding: 0 calc(var(--u) * 7px); } .qj-hud.serre:not(.oeil) .qj-incl { width: calc(var(--u) * 47px); } .qj-hud.serre .qj-vit { min-width: calc(var(--u) * 42px); } .qj-hud.serre .qj-vit b { font-size: calc(var(--u) * 28px); } .qj-hud.etroit:not(.oeil) .qj-incl.tan { display: none; }',
 
     /* le point d’ancrage proposé au treuil */
-    '.qj-ancre { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .2s; } .qj-ancre.on { opacity: 1; } .qj-ancre svg { position: absolute; left: -17px; top: -44px; width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }',
+    '.qj-ancre { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .2s; } .qj-ancre.on { opacity: 1; } .qj-ancre svg { position: absolute; left: -17px; top: -44px; width: 34px; height: 44px; overflow: visible; } .qj-ancre.on { will-change: transform; }',
 
     /* au doigt : la direction ne va que de côté, le socle du pouce est une barre (la règle de la voiture, dans avion.css) */
     '.qj .sim-manche::before { height: calc(var(--u) * 70px); top: calc(var(--u) * -35px); border-radius: 40px; }',
     /* les pédales dosent : le doigt monte, la réserve monte */
     '.qj .sim-pedale { overflow: hidden; background: rgba(9, 13, 18, .52); } .qj .sim-pedale.actif { background: rgba(9, 13, 18, .60); transform: none; } .qj .sim-pedale span { position: relative; z-index: 1; text-shadow: 0 0 5px #000, 0 0 3px #000; }',
     '.qj-dose { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%; transform: scaleY(0); background: linear-gradient(0deg, rgba(124, 211, 122, .42), rgba(124, 211, 122, .82)); } .frein .qj-dose { background: linear-gradient(0deg, rgba(255, 110, 90, .42), rgba(255, 110, 90, .82)); } .frein.recule .qj-dose { background: linear-gradient(0deg, rgba(255, 181, 46, .42), rgba(255, 181, 46, .85)); }',
-    '.qj-trait { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; margin-bottom: -1.5px; background: #fff; box-shadow: 0 0 5px rgba(0, 0, 0, .7); opacity: 0; } .actif .qj-trait { opacity: 1; } .qj .sim-pedale::before { content: \'\'; position: absolute; left: 26%; right: 26%; top: 12%; bottom: 26%; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 2px, transparent 2px 11px); }',
+    '.qj-trait { position: absolute; left: 0; right: 0; bottom: -4px; height: 100%; background: linear-gradient(0deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .5) 2.5px, #fff 2.5px, #fff 5.5px, rgba(0, 0, 0, .5) 5.5px, rgba(0, 0, 0, 0) 8px); opacity: 0; } .actif .qj-trait { opacity: 1; } .qj .sim-pedale::before { content: \'\'; position: absolute; left: 26%; right: 26%; top: 12%; bottom: 26%; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 2px, transparent 2px 11px); }',
 
     /* les boutons propres au jeu */
     '#sim-plein .qj .sim-rond { background: rgba(9, 13, 18, .56); } #sim-plein .qj .sim-rond.appui { background: rgba(120, 190, 225, .6); } #sim-plein .qj .sim-rond.on { background: rgba(22, 92, 132, .74); border-color: var(--bleu, #8fdcff); }',
@@ -211,7 +211,7 @@
     var F = GG.sim.quadPhysique.VEHICULES[o.vehicule], R = o.reglages, genre = F.genre === 'buggy' ? 'buggy' : 'quad', B = BASCULE[o.vehicule] || [36, 44], quatre = F.motrices === '4', rigide = F.pontAr === 'rigide', H = {}, cache = {}, tT = 1, k;
     var r = cree('qj-hud' + (/^(grillon|sauterelle)$/.test(o.vehicule) ? ' chiffres' : ''), e.el, null), E = {};
     r.innerHTML =
-      '<div class="qj-cap qj-verre vide"><div class="qj-fleche"><svg viewBox="-20 -20 40 40"><path d="M0-17 13 14 0 7-13 14Z" fill="#ffc23d" stroke="#1a1206" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div class="qj-cap-t"><div class="qj-cap-1"><b></b><i></i></div><div class="qj-cap-2"></div></div></div>' +
+      '<div class="qj-cap qj-verre vide"><div class="qj-fleche"><svg viewBox="-20 -20 40 40"><path d="M0-17 13 14 0 7-13 14Z" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="5.6" stroke-linejoin="round"/><path d="M0-17 13 14 0 7-13 14Z" fill="#ffc23d" stroke="#1a1206" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div class="qj-cap-t"><div class="qj-cap-1"><b></b><i></i></div><div class="qj-cap-2"></div></div></div>' +
       '<div class="qj-mot" role="status" aria-live="polite"></div>' +
       '<div class="qj-bloc qj-verre" aria-hidden="true"><div class="qj-vit"><b>0</b><small>km/h</small></div><div class="qj-boite"><b>H</b><small>2RM</small></div>' +
       '<div class="qj-plan"><svg viewBox="0 0 50 62" width="100%" height="100%"><defs><pattern id="qjHach" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#ffb52e"/><rect width="2" height="5" fill="#3a2500"/></pattern></defs>' +
@@ -219,7 +219,7 @@
       '<g class="w0"><rect class="r" x="2" y="5" width="10" height="20" rx="3"/></g><g class="w1"><rect class="r" x="38" y="5" width="10" height="20" rx="3"/></g><rect class="r w2" x="2" y="37" width="10" height="20" rx="3"/><rect class="r w3" x="38" y="37" width="10" height="20" rx="3"/></svg></div>' +
       '<div class="qj-incl rou"><svg viewBox="-33 -32 66 62"><path class="arc" d="' + arc(29, -58, 58, 0, 6) + '"/><path class="danger" d="' + arc(29, 0.8 * B[0], 58, 0, 6) + arc(29, -58, -0.8 * B[0], 0, 6) + '"/><g class="t"><path class="mark" d="M0-27.5-4.6-19H4.6z"/><g transform="translate(0 6) scale(.74)">' + DOS[genre] + '</g></g></svg><b>0°</b></div>' +
       '<div class="qj-incl tan"><svg viewBox="-33 -32 66 62"><path class="arc" d="' + arc(29, -50, 50, 0, 0, true) + '"/><path class="danger" d="' + arc(29, 0.8 * B[1], 50, 0, 0, true) + arc(29, -50, -0.8 * B[1], 0, 0, true) + '"/><g class="t"><path class="mark" d="M27.5 0 19-4.6V4.6z"/><g transform="translate(-3 0) scale(.78)">' + PROFIL[genre] + '</g></g></svg><b>0°</b></div><div class="qj-incl tend"><svg viewBox="-33 -32 66 62"><path class="b" d="' + arc(29, -58, 12, 0, 6) + '"/><path class="o" d="' + arc(29, 12, 36, 0, 6) + '"/><path class="d" d="' + arc(29, 36, 58, 0, 6) + '"/><g class="t"><path class="mark" d="M0-23-2.6 6H2.6z"/></g><circle class="corps" cx="0" cy="6" r="4.4"/></svg><b>câble</b></div></div>' +
-      '<div class="qj-ancre"><svg viewBox="0 0 34 44"><path d="M17 43 6 27A14 14 0 1 1 28 27Z" fill="#8fdcff" stroke="#0a1016" stroke-width="2"/><path d="M17 9v7m0 0a5 5 0 1 1-5 5" fill="none" stroke="#0a1016" stroke-width="3" stroke-linecap="round"/></svg></div>';
+      '<div class="qj-ancre"><svg viewBox="0 0 34 44"><path d="M17 43 6 27A14 14 0 1 1 28 27Z" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="6" stroke-linejoin="round"/><path d="M17 43 6 27A14 14 0 1 1 28 27Z" fill="#8fdcff" stroke="#0a1016" stroke-width="2"/><path d="M17 9v7m0 0a5 5 0 1 1-5 5" fill="none" stroke="#0a1016" stroke-width="3" stroke-linecap="round"/></svg></div>';
     function q(s) { return r.querySelector(s); }
     E.cap = q('.qj-cap'); E.fleche = q('.qj-fleche svg'); E.dist = q('.qj-cap-1 b'); E.chrono = q('.qj-cap-1 i'); E.etape = q('.qj-cap-2'); E.mot = q('.qj-mot'); E.bloc = q('.qj-bloc'); E.vit = q('.qj-vit b'); E.boite = q('.qj-boite'); E.rap = q('.qj-boite b'); E.mode = q('.qj-boite small');
     E.w = [q('.w0 .r'), q('.w1 .r'), q('.w2'), q('.w3')]; E.g0 = q('.w0'); E.g1 = q('.w1'); E.ax = q('.ax'); E.av = q('.av'); E.ar = q('.ar'); E.dav = q('.dav'); E.dar = q('.dar'); E.rou = q('.qj-incl.rou'); E.tan = q('.qj-incl.tan'); E.rouT = q('.rou .t'); E.tanT = q('.tan .t'); E.rouB = q('.rou b'); E.tanB = q('.tan b'); E.tendT = q('.tend .t'); E.tend = q('.qj-incl.tend'); E.ancre = q('.qj-ancre');
@@ -407,7 +407,7 @@
       else if (q.suite) { q.v = max(0, q.v - 9 * dt); if (brut < 0.02) q.suite = false; }               /* la pédale de commandes.js redescend toute seule : on l’attend */
       else q.v = brut;
       var a = rond(q.v * 50);
-      if (a !== q.vu) { q.vu = a; q.dose.style.transform = 'scaleY(' + (a / 50) + ')'; q.trait.style.bottom = (a * 2) + '%'; }
+      if (a !== q.vu) { q.vu = a; q.dose.style.transform = 'scaleY(' + (a / 50) + ')'; q.trait.style.transform = 'translateY(' + (-a * 2) + '%)'; }
       return q.v;
     }
 
@@ -1355,6 +1355,67 @@
   MOD.defis = function (carte) { return defisDe(carte).length; };                                  /* combien de franchissements à trouver : le menu les annonce */
   MOD._defis = defisDe; MOD._mares = mares; MOD._balade = creerBalade;                                     /* pour tests/test_quad_jeu.js, qui roule chaque ligne */
   MOD._cameras = function (o) { THREE = root.THREE; return creerCameras(o); };                        /* de même : il tombe et recule, dans l’œil du pilote */
+  /*
+   * La netteté, image après image. L’écran commun (js/sim/ecran.js) sait la régler, mais il vise toujours 60 images par seconde. Or un iPhone en économie d’énergie, ou qui a chaud,
+   * n’en donne que 30, quoi que l’on dessine : celui-là baissait, baissait, et n’avait plus jamais de raison de remonter. L’image restait au plus flou, et le téléphone passait
+   * une semaine pour trop lent. Ici, on juge une baisse sur ce qu’elle rapporte depuis son point de départ :
+   *   q.but     60, ou 30 quand baisser ne change rien : le téléphone est bridé, ou le processeur peine. La netteté du départ est rendue, et l’on ne vise plus que 30 images bien
+   *             régulières ; de temps en temps (q.sonde), ou dès que des images plus vives reviennent, on regarde s’il ne sait pas de nouveau aller plus vite
+   *   q.d       d’où l’on descend {v, m} : la netteté, et le temps d’une image à cette netteté-là
+   *   q.essai   en bas, on remonte un instant voir si cela coûte : sinon, on y reste
+   *   q.vain    des images trop longues, et la netteté n’y est pour rien : surPeine() allège l’herbe et le lointain
+   * r.lent (« ce téléphone est trop lent » : une semaine un cran plus bas) ne se dit donc plus que si les points comptent vraiment. dt : des millisecondes ; rend vrai si r.v a changé.
+   */
+  function nettete(surPeine) {
+    return function (dt) {
+      var r = this, q = r.q, v = r.v, m, g, d, k, seuil, avant;
+      if (!q) q = r.q = { t: 0, n: 0, somme: 0, vives: 0, passe: 0, but: 60, depart: v, d: null, sonde: 0, gel: 0, attend60: 3e4, attend30: 3e4, vif: 0, aise: 0, haut: -1e9, leve: 0, plafond: 45e3, finPlafond: 0, essai: null, tEssai: 0, dEssai: 6e3, vain: 0, m: 0 };
+      if (!(dt > 0) || dt > 400) return false;                                                            /* un accroc ne compte pas */
+      q.t += dt; if (q.passe > 0) { q.passe--; return false; }                                            /* changer de netteté coûte une image ou deux : elles non plus */
+      q.n++; q.somme += dt; if (dt < 25) q.vives++;
+      if (q.n < 40 && q.somme < 900) return false;
+      m = q.m = q.somme / q.n; g = q.vives / q.n; q.n = q.somme = q.vives = 0;
+      if (r.plafond < r.max && q.t > q.finPlafond) r.plafond = r.max;
+      if (q.but < 60 && (g > q.vif + 0.3 || q.t > q.sonde)) { if (g > q.vif + 0.3) q.attend60 = 3e4; q.but = 60; q.d = q.essai = null; }
+      seuil = q.but < 60 ? 36.5 : 19.6; avant = q.leve; q.leve = 0;
+      if (q.essai) {
+        if (m > max(34.3, q.essai.m * 1.04)) { r.v = q.essai.v; q.d.v = sqrt(q.d.v * r.v); if (q.d.v < r.v * 1.05) q.d = null; q.dEssai *= 1.5; } else { q.d = null; vain(); }
+        q.tEssai = q.t + q.dEssai; q.essai = null;
+      } else if (m > seuil) {
+        q.aise = 0; r.lent = v > r.min + 1e-6 ? 0 : m > 36 ? r.lent + 1 : r.lent;
+        if (q.but < 60 && q.t < q.gel && q.t - q.haut > 7000) return false;
+        d = q.d || (q.d = { v: v, m: m }); k = 1 - v * v / d.v / d.v;                                     /* k : la part des points que l’on ne dessine plus */
+        if (q.t - q.haut < 7000) plafonne(v * 0.93);                                                      /* on venait de remonter, et c’est trop */
+        if (k > 0.3 && 1 - m / d.m < 0.3 * k) { r.v = d.v; q.d = null; vain(); }
+        else if (v > r.min + 1e-6) r.v = max(r.min, v * (m > (q.but < 60 ? 45 : 30) ? 0.8 : 0.9));
+        else if (q.but > 30) trente(); else compare();
+      } else if (avant && m > avant + 1.2) { plafonne(v / 1.08); r.v = r.plafond; q.aise = 0; }             /* cela passe encore, mais ce cran de plus coûte des images */
+      else {
+        r.lent = 0; if (q.but > 30) q.d = null; else compare();
+        if (q.but > 30 && m > 17.7 || q.d) q.aise = 0; else q.aise++;
+        if (q.aise > 4 && v < (q.but < 60 ? min(r.plafond, q.depart) : r.plafond)) { r.v = min(r.plafond, v * 1.08); q.aise = 2; q.haut = q.t; q.leve = m; }
+      }
+      function plafonne(x) { r.plafond = max(r.min, x); q.finPlafond = q.t + q.plafond; q.plafond = min(48e4, 2 * q.plafond); }
+      function compare() { if (q.d && q.d.v > v && q.t > q.tEssai) { q.essai = { v: v, m: m }; r.v = q.d.v; } }
+      function trente() { q.but = 30; q.vif = g; q.tEssai = q.t + 3000; q.sonde = q.t + q.attend60; q.attend60 = min(24e4, 4 * q.attend60); }
+      function vain() { if (q.but > 30) { trente(); return; } q.gel = q.t + q.attend30; q.attend30 = min(48e4, 4 * q.attend30); if (m > 38 && ++q.vain > 1) { q.vain = 0; surPeine(); } }
+      if (abs(r.v - v) < 0.004) return false;
+      q.passe = 2; return true;
+    };
+  }
+  /* seul le régulateur de cette partie-ci change de méthode : il la prend à sa première image, et l’écran commun retrouve aussitôt la sienne pour les autres jeux */
+  function regleNettete(surPeine) {
+    var c = GG.sim.ecran._Regulateur && GG.sim.ecran._Regulateur.prototype, f = c && c.image; if (!c) return function () { };
+    c.image = function (dt) { c.image = f; this.image = nettete(surPeine); return this.image(dt); };
+    return function () { c.image = f; };
+  }
+  /* ce que cette erreur avait appris au téléphone (« trop lent », pour une semaine) s’oublie, une seule fois ; une image coupée, elle, compte toujours */
+  function pardonne() {
+    var CLE = 'gg-sim-mesure-2', FAIT = 'gg-quad-nettete', l, m;
+    try { l = root.localStorage; if (l.getItem(FAIT)) return; l.setItem(FAIT, '1'); m = JSON.parse(l.getItem(CLE) || 'null'); if (m && m.max) { m.max = null; l.setItem(CLE, JSON.stringify(m)); } } catch (x) { /* stockage fermé : rien à oublier */ }
+  }
+  MOD._nettete = { regle: nettete, pose: regleNettete, pardonne: pardonne };                              /* pour tests/test_quad_jeu.js : des téléphones de toutes sortes */
+
   /* le chargement en cours, s’il y en a un : quitté avant la fin, il rend ce qu’il tenait avant que le suivant ne commence, derrière le rideau de celui-ci */
   var encours = null;
 
@@ -1469,10 +1530,11 @@
     }
     function avancement(p, t) { if (!vivant || !e.ouvert() || coupee()) return; bar.v = max(bar.v, bar.a + (bar.b - bar.a) * borne(nb(p, 0), 0, 1)); if (t) bar.t = t; e.chargement(bar.v, bar.t); }
 
+    pardonne(); var rendNettete = regleNettete(alleger); rend(rendNettete);
     try {
       e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(true); }, surPause: surPause, surLent: alleger,
         surReprendre: relancer, peutReprendre: aReprendre, motReprise: P.libre ? 'Reprendre la sortie' : 'Reprendre à la dernière porte', motGarde: P.libre ? 'Votre sortie est gardée' : 'Votre mission est gardée' });
-    } catch (x) { return Promise.reject(x); }
+    } catch (x) { rendNettete(); return Promise.reject(x); }
     e._annuleJeu = true; P.e = e; ecoute(e.canvas, 'webglcontextlost', function () { coupure = true; if (X) X.cache(); });
     var fermeEcran = e.fermer, glEcran = e.renderer.getContext(), creeTexture = glEcran.createTexture, texturesFaites = [];
     glEcran.createTexture = function () { var t = creeTexture.call(glEcran); texturesFaites.push(t); return t; };

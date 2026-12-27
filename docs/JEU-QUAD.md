@@ -750,6 +750,12 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   ligne roulée pour de bon (`cap` ; un seul sens si le drapeau est à 1) ; traversé de part en part, il est coché pour toujours (`franchis`, § 8.1). La mare de chaque terrain est
   creusée par le jeu (`bourbiers` de `creer`, § 4) : elle rend toujours la machine, gaz ouverts, même en deux roues et au pas (demandé par le propriétaire) ; seule la fosse de la mission du treuil retient. L’ordre de la table ne change plus : on n’en ajoute qu’à la fin.
 - La caméra laisse toujours les roues au-dessus du bloc des chiffres (`K.bas`, mesuré par `H.placer`), quelle que soit la pente.
+- **La netteté** se règle ici, pas dans l’écran commun (`quadJeu._nettete` : `regle`, `pose`, `pardonne`). Le propriétaire a joué le 27 décembre sur un iPhone bridé à 30 images par seconde (sa vidéo : 29 à 30, quoi que
+  l’on dessine ; iOS le fait en économie d’énergie, ou quand le téléphone chauffe). L’écran commun, qui vise 60, baissait la netteté pour rien, restait coincé au plus flou, et classait le téléphone « trop lent » pour
+  sept jours. Ici, une baisse se juge sur ce qu’elle rapporte depuis son point de départ. Rien : la netteté est rendue, et l’on vise 30 images bien régulières ; de temps en temps, ou dès que des images plus vives
+  reviennent, on regarde s’il sait de nouveau aller plus vite. Des images trop longues sans que la netteté y soit pour rien : c’est l’herbe et le lointain qui s’allègent (`alleger`). « Trop lent » ne se dit que si les points
+  comptent. Le régulateur de la partie prend cette méthode à sa première image ; l’avion et la voiture gardent la leur. Essais : dix téléphones imaginaires dans `tests/test_quad_jeu.js`.
+- Ce qui bouge à chaque image dans l’affichage ne bouge que par `transform`, sans ombre calculée (`filter`) : la flèche, l’ancre, le trait des pédales.
 - Un conseil (§ 5.4) fait battre son bouton. Rien où accrocher le câble, ou dix secondes à pousser pour rien : c’est « Repartir » qui bat.
 - Tout message passe par `H.toast(texte, genre)`, genres `geste, etat, refus, aide, or, long, mal, compte` ; `H.obei(quoi)`, `H.tait(quoi)` retirent un texte qui n’est plus vrai.
 - À plusieurs, tout est dans `creerEnsemble` (§ 13 du fichier), que la partie voit comme `jeu().ens` et n’appelle qu’à travers lui : voir la fin du § 8.3.
@@ -768,6 +774,10 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   spéciales à part ; il se gagne dans les règles : toutes les portes, et la deuxième étoile. Battu, le premier objectif le dit et `res.moniteur` est vrai.
 - **Le sol, la conduite, les roches ou une mission ont changé** : `node tests/outils/pilote-quad.js recaler -p2` (quelques minutes) revérifie lignes, portes et reprises, fait rouler le pilote, récrit
   les temps (`TEMPS`, `ORS`) et ce qui en découle au menu (départ, minutes, objectifs 2 et 3), et dit ce qui reste à regarder. `jouer`, `verifier`, `voie` : voir son en-tête.
+- **27 décembre, machines plus fortes** (demandé par le propriétaire, § 5) : tous les temps ont été refaits ; `trial-4` et `trial-5` se jouent en 4RM, BLOC seulement là où une roue se lève (bloqué d’un bout à l’autre, on ne
+  tournait plus assez court) ; `lapiaz`, `escalier` et `trial-3` restent en BLOC. « Nuit au col des Monges » : ses deux pierres rapprochées sont à 9 m l’une de l’autre, pour que l’on ne passe toujours pas, gaz collés.
+  Deux essais au navigateur ont changé de geste, pas d’exigence : on accélère moins longtemps avant de regarder le feu stop (au bout de deux secondes, l’aide freine d’elle-même, et le feu a raison de s’allumer),
+  et les arbres lointains se comptent toujours du même endroit.
 - Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
   `M = creer(id | {libre}, S, {vehicule, aide})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
   `aide` : celle du joueur, que ses rivaux prennent aussi ('assiste' sans rien dire). `couleur` : la sienne ; un rival qui l’aurait, ou presque, court en vert vif.

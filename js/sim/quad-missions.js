@@ -105,14 +105,14 @@
   var DEFS = {}, TEMPS = {}, ORS = {};
   /* TEMPS : ce que met le conducteur simulé (s) ; ORS : les temps d’or, ce que met le même quand il s’applique (« vif »), plus huit pour cent, et toujours moins que TEMPS, spéciales à part. Écrits par : node tests/outils/pilote-quad.js recaler */
   TEMPS = {
-    'premiers-tours': 58.8, 'quatre-roues': 23.8, 'gamme-courte': 56, 'ponts-croises': 51.1, treuil: 45.4, lapiaz: 75.7, escalier: 109.3,
-    'pierrier-rouge': 118.4, gue: 129, bourbier: 33.1, 'tour-plateau': 325.9, balcon: 159.5, remontee: 247.7, 'nuit-monges': 128.9,
-    'speciale-barnabe': 171.7, 'speciale-esterel': 171.7, 'speciale-esteron': 134.7, rivaux: 243.6, depannage: 158, berger: 71.4, citerne: 232.1, colis: 173,
-    'trial-1': 71.8, 'trial-2': 62.3, 'trial-3': 71.6, 'trial-4': 59, 'trial-5': 126.2
+    'premiers-tours': 56.9, 'quatre-roues': 21, 'gamme-courte': 52.6, 'ponts-croises': 45.1, treuil: 24.5, lapiaz: 72, escalier: 101.8,
+    'pierrier-rouge': 114.5, gue: 124.5, bourbier: 30.1, 'tour-plateau': 319.9, balcon: 157, remontee: 241.8, 'nuit-monges': 126.3,
+    'speciale-barnabe': 168.6, 'speciale-esterel': 169.4, 'speciale-esteron': 130.4, rivaux: 237.4, depannage: 157.3, berger: 70, citerne: 230.8,
+    colis: 168.8, 'trial-1': 70, 'trial-2': 58.9, 'trial-3': 67.1, 'trial-4': 56.4, 'trial-5': 121.1
   };
   ORS = {
-    treuil: 44.9, balcon: 150.9, remontee: 155.2, 'speciale-barnabe': 183.3, 'speciale-esterel': 185.5, 'speciale-esteron': 123.5, depannage: 150.7,
-    citerne: 230.1, colis: 169.2, 'trial-1': 57.5, 'trial-2': 49.7, 'trial-3': 57.3, 'trial-4': 47.2, 'trial-5': 100.7
+    treuil: 23.1, balcon: 149.1, remontee: 151.1, 'speciale-barnabe': 180.8, 'speciale-esterel': 183, 'speciale-esteron': 123.1, depannage: 150.3,
+    citerne: 229.1, colis: 165.4, 'trial-1': 55, 'trial-2': 47.3, 'trial-3': 55.8, 'trial-4': 44.7, 'trial-5': 97
   };
   /* FIN DES TEMPS */
   function def(id, d) { d.id = id; DEFS[id] = d; }
@@ -375,7 +375,7 @@
     objets: [
       { forme: 'bloc', s: 158, e: 0.9, cap: 20, a: 1.1, b: 0.75, c: 1.3, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 238, e: -0.9, cap: 75, a: 1.2, b: 0.65, c: 1.1, nature: 1, dy: -0.1 },
       { forme: 'bloc', s: 334, e: 0.9, cap: 130, a: 1.0, b: 0.7, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'plaque', s: 426, e: -0.9, cap: 40, a: 1.3, b: 0.6, c: 1.2, nature: 1, dy: -0.08 },
-      { forme: 'bloc', s: 604, e: 0.9, cap: 60, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 614.5, e: -0.9, cap: 110, a: 1.2, b: 0.6, c: 1.1, nature: 1, dy: -0.1 },
+      { forme: 'bloc', s: 604, e: 0.9, cap: 60, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 613, e: -0.9, cap: 110, a: 1.2, b: 0.6, c: 1.1, nature: 1, dy: -0.1 },
       { forme: 'chaos', s: 666, e: -0.9, cap: 10, a: 1.2, b: 0.7, c: 1.2, nature: 1, dy: -0.1 }
     ],
     conduite: [
@@ -554,7 +554,7 @@
   });
 
   def('trial-4', {
-    carte: 'esterel', vehicule: 'tarasque', genre: 'trial', manque: true, faute: 5, allure: 1.8, couloir: 5, gamme: 'L', mode: 'bloque',
+    carte: 'esterel', vehicule: 'tarasque', genre: 'trial', manque: true, faute: 5, allure: 1.8, couloir: 5, gamme: 'L', mode: '4rm',
     ligne: [[1530, 2180], '1533,2176 1537,2173.5 1541,2172 1545,2173.5 1549,2176 1552,2179 1556,2180 1560,2179.5 1564,2177.5 1568,2175.5 1572,2173.5 1576,2171.5 1580,2169 1579,2165 1575,2163 1571,2159.5 1568,2156.5 1565,2153 1561,2154.5 1558,2157.5 1557.5,2160.5'],
     objets: [
       { forme: 'bloc', s: 10, e: -2.5, cap: 6, a: 2.1, b: 1.25, c: 2.7, nature: 1, dy: -0.15 }, { forme: 'chaos', s: 11, e: 2.2, cap: -12, a: 1.4, b: 0.95, c: 2.0, nature: 1, dy: -0.12 },
@@ -564,14 +564,14 @@
       { forme: 'plaque', s: 66.5, e: 0, cap: 0, a: 2.6, b: 0.34, c: 1.3, nature: 1, dy: -0.04 },
       { forme: 'plaque', s: 85, e: 0.75, cap: 90, a: 1.5, b: 0.42, c: 1.0, nature: 1, dy: -0.04 }, { forme: 'plaque', s: 86.9, e: -0.7, cap: 270, a: 1.5, b: 0.42, c: 1.0, nature: 1, dy: -0.04 }
     ],
-    conduite: [{ s: 0, m: 'bloque', t: 'L' }],
+    conduite: [{ s: 0, m: '4rm', t: 'L' }],
     notes: [{ s: 46, t: 'Entre deux blocs\u00a0: visez avec la roue avant' }],
     etapes: [{ t: 'Six portes sur le rocher rouge\u00a0: montez en face', pts: [{ s: 11, l: 2.9 }, { p: [1549.6, 2176.7], l: 3 }, { s: 33, e: -0.1, l: 3.1 }, { s: 52.5, l: 2.9 }, { s: 70, l: 3 }, { s: -1.5, l: 3 }] }],
     buts: [{ t: 'Cinq fautes au plus', max: ['fautes', 5] }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
 
   def('trial-5', {
-    carte: 'barnabe', vehicule: 'tarasque', genre: 'trial', manque: true, faute: 5, allure: 1.9, couloir: 5, gamme: 'L', mode: 'bloque',
+    carte: 'barnabe', vehicule: 'tarasque', genre: 'trial', manque: true, faute: 5, allure: 1.9, couloir: 5, gamme: 'L', mode: '4rm',
     ligne: [[2043, 682], '2051,678 2059,674 2067,670 2074,663.5 2073.5,655.5 2067.5,649.5 2063,643 2055,648 2048.5,646 2048.5,638 2049,630 2057,630 2065,632.5 2073,630 2081,633.5 2084.5,641.5 2090,649.5 2091.5,657.5 2090.5,665.5 2085,672.5 2079,678.5 2072,684 2064,686 2056,690'],
     objets: [
       { forme: 'usee', s: 25.5, e: 1.0, cap: 90, a: 1.7, b: 0.44, c: 1.2, nature: 0, dy: -0.06 }, { forme: 'usee', s: 27.8, e: -1.0, cap: 270, a: 1.7, b: 0.44, c: 1.2, nature: 0, dy: -0.06 },
@@ -582,7 +582,7 @@
       { s: 20, t: 'Deux blocs décalés\u00a0: ça va pencher d’un coup' }, { s: 94, t: 'Deux marches à descendre\u00a0: au pas, sur le moteur' },
       { s: 136, t: 'La pente vous pousse dehors\u00a0: braquez un peu vers le haut' }, { s: 187, t: 'Le dernier bloc penche fort\u00a0: au ralenti' }
     ],
-    conduite: [{ s: 0, m: 'bloque', t: 'L' }],
+    conduite: [{ s: 0, m: '4rm', t: 'L' }, { s: 22, m: 'bloque' }, { s: 34, m: '4rm' }],
     etapes: [
       { t: 'Entrez dans le chaos, au pas', pts: [{ p: [2059, 674], l: 3.3 }, { p: [2074, 663.5], l: 3.3 }, { p: [2067.5, 649.5], l: 3.3 }, { p: [2055, 648], l: 3.3 }] },
       { t: 'Quatre portes de faites. Le plus raide arrive', pts: [{ p: [2048.5, 637.5], l: 3.3 }, { p: [2065, 632.5], l: 3.3 }, { p: [2084.5, 641.5], l: 3.3 }, { p: [2090.5, 665.5], l: 3.3 }, { p: [2079, 678.5], l: 3.3 }, { s: -2, l: 3.3 }] }
