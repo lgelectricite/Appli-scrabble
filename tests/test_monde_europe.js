@@ -37,7 +37,7 @@ function check(n, c, e) {
   if (c) console.log('  OK  ' + n + (e !== undefined ? '  [' + e + ']' : ''));
   else { echecs++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + e : '')); }
 }
-const GELE = { physique: '06df61152be647235ddcb6e2', calculs: '19fe8d328e0aae1c6bd8210d', nuanceurs: '584612be113f985d3837c4d3' };
+const GELE = { physique: '06df61152be647235ddcb6e2', calculs: '19fe8d328e0aae1c6bd8210d', nuanceurs: '4ddc40caff55dbe49ba993cc' };
 
 /* ================================================================== le banc */
 const CARTES = ['relief', 'rivage', 'loin', 'vegetation', 'routes', 'batiments'];

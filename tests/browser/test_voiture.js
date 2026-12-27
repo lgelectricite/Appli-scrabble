@@ -250,7 +250,12 @@ function installe(source) {
   /* l’image se redresse à la première vraie image qui suit le geste, pas dans le temps avancé par le test : on l’attend, si lente que soit la machine */
   await p.waitForFunction(() => GG.sim.test.jeu().cmd.inclinaison.lire(0).roulis > 0.2 && Math.abs(GG.sim.test.etat().horizon) > 3, null, { polling: 50, timeout: 60000 }).catch(() => { /* le contrôle le dira */ }); s = await avance(1.2);
   check('le téléphone penché à droite : elle va à droite (' + (s.d - d0).toFixed(2) + ' m), et l’image reste droite', s.d - d0 > 0.35 && Math.abs(s.horizon) > 3, { avant: d0, apres: s.d, horizon: s.horizon });
-  await doigts('touchEnd', []); await main(0); await attends(300); await dessine(true); await image('route');
+  await doigts('touchEnd', []); await main(0); await attends(300);
+  /* regarder autour : un vrai glissement ; un pouce posé sur l’image, qui roule un peu puis revient à sa place, a remis la vue droit devant */
+  { const l = []; await doigts('touchStart', [{ x: 330, y: 130 }]);
+    for (const x of [7, -6, 40, 70, 30, 5, -8]) { await doigts('touchMove', [{ x: 330 + x, y: 130 }]); await attends(40); l.push(await p.evaluate(() => { const K = GG.sim.test.jeu().K; return [+K.regard.x.toFixed(4), K.tient]; })); } await doigts('touchEnd', []);
+    check('un doigt qui glisse sur l’image fait regarder autour ; un pouce posé, qui revient à sa place, laisse la vue droit devant', l[1][0] === 0 && !l[1][1] && l[3][0] < -0.3 && l[3][1] && Math.abs(l[6][0]) < 1e-3 && !l[6][1], l); }
+  await dessine(true); await image('route');
   let l = await lisible(); check('textes ≥ 14 px, entiers ; touches ≥ 48 px', l.length === 0, l);
 
   /* ---------- la pause ---------- */

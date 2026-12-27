@@ -98,12 +98,14 @@ async function place([textes, penche, gaucher]) {
 }
 
 /* dans la page, boucle arrêtée, ILS reçu : l’échelle de pente (sans taille à elle : celle de ses traits) se lit-elle à côté du bandeau de panne, du conseil et des boutons ? Et quand la tour dit la plus longue phrase des missions (« Contre la montre »), passe-t-elle sur l’une des deux échelles ? */
-async function pente([penche, gaucher, assiste, panne]) {
-  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, mal = [], vus = [], radio = [];
+async function pente([penche, gaucher, assiste, panne, vent, serre]) {      /* vent de gauche : la piste est à douze degrés à droite du nez, son nom et le vecteur vitesse là où se lit l’échelle ; serre : l’autre côté est pris, elle reste chez elle */
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, mal = [], vus = [], radio = [], a = P.a, avant = { v: { x: a.v.x, y: a.v.y, z: a.v.z }, cible: P.cible, cran: P.cran, train: a.train, aerofreins: a.aerofreins };
   const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
   const cadre = e => { const B = [...e.children].map(q => q.getBoundingClientRect()).filter(q => q.width); return { l: Math.min(...B.map(q => q.left)), t: Math.min(...B.map(q => q.top)), r: Math.max(...B.map(q => q.right)), b: Math.max(...B.map(q => q.bottom)) }; };
   P.assister(assiste); j.R.realiste = !assiste; j.R.inclinaison = penche; j.R.gaucher = gaucher; j.cmd.regler({ inclinaison: penche, gaucher }); tab.regler({ gaucher }); H.place();
   GG.sim.test.camera('poursuite'); P.a.auSol = false; P.alarme = null; tab.ouvrir(null); H.neuf(); H.el.classList.remove('titree');
+  if (vent) { P.cran = P.nCrans; a.train = 1; a.aerofreins = 1;      /* et toutes ses pastilles, comme en finale */
+    const w = j.K.cam.matrixWorld.elements, c = Math.atan2(-w[8], w[10]) + vent * Math.PI / 180, s = Math.max(70, a.vsol); a.v.x = Math.sin(c) * s; a.v.y = -3; a.v.z = -Math.cos(c) * s; P.cible = Object.assign({}, avant.cible, { on: true, type: 'piste', txt: 'Piste 04L', dist: 3200, x: a.x + Math.sin(c) * 3200, y: a.y - 140, z: a.z - Math.cos(c) * 3200 }); }
   for (const conseil of [false, true]) {
     for (let i = 0; i < 16; i++) { P.conseil = conseil ? { id: 'glisse', txt: 'Un peu bas\u00a0: remettez un peu de gaz' } : null; Object.assign(P.ils, { actif: true, montre: true, glisse: true, loc: 0.6, pente: -0.7, nom: '04L', freq: '110,70', dme: 12300 }); j.bord.maj(0.1); H.image(0.1); H.textes(); }
     await new Promise(f => setTimeout(f, 0));
@@ -111,7 +113,12 @@ async function pente([penche, gaucher, assiste, panne]) {
     const g = { l: Math.min(...B.map(q => q.left)), t: Math.min(...B.map(q => q.top)), r: Math.max(...B.map(q => q.right)), b: Math.max(...B.map(q => q.bottom)) }, mot = document.querySelector('.sk-mot'), dit = mot.classList.contains('on');
     if (getComputedStyle(e).visibility === 'hidden' || !B.length || dit !== panne) { mal.push(nom + ' : ' + (dit !== panne ? 'le bandeau de panne ' + (panne ? 'manque' : 'est là') : 'pas d’échelle')); continue; }
     vus.push(nom);
-    document.querySelectorAll('#sim-plein .sk-mot.on, #sim-plein .av-conseil, #sim-plein .sim-rond, #sim-plein .av-etape, #sim-plein .av-cap, #sim-plein .av-barre, #sim-plein .sim-gaz-rail, #sim-plein .sk-tirette').forEach(q => {
+    if (vent) {
+      const z = document.createRange(); z.selectNodeContents(document.querySelector('.av-cible span')); const t = z.getBoundingClientRect(), v = document.querySelector('.av-vecteur').getBoundingClientRect(), milieu = (g.l + g.r) / 2 - innerWidth / 2;
+      if (getComputedStyle(document.querySelector('.av-cible')).visibility === 'hidden' || t.width < 60) mal.push(nom + ' : la piste n’a pas son nom');
+      [['le nom de la piste', t], ['le vecteur vitesse', v]].forEach(([q, r]) => { const w = Math.min(g.r, r.right) - Math.max(g.l, r.left); if (w > 0 && !serre) mal.push(nom + ' : l’échelle, à ' + Math.round(milieu) + ' points du milieu, est sur ' + q + ', ' + Math.round(w)); });
+    }
+    document.querySelectorAll('#sim-plein .sk-mot.on, #sim-plein .av-conseil, #sim-plein .av-puces span, #sim-plein .sim-rond, #sim-plein .av-etape, #sim-plein .av-cap, #sim-plein .av-barre, #sim-plein .sim-gaz-rail, #sim-plein .sk-tirette').forEach(q => {
       const r = q.getBoundingClientRect(), w = Math.min(g.r, r.right) - Math.max(g.l, r.left), h = Math.min(g.b, r.bottom) - Math.max(g.t, r.top);
       if (r.width < 4 || w <= 2 || h <= 2 || getComputedStyle(q).visibility === 'hidden' || +getComputedStyle(q).opacity < 0.35) return;
       mal.push(nom + ' : ' + (q.dataset.id ? 'bouton ' + q.dataset.id : q.className) + ' la couvre, ' + Math.round(w) + ' × ' + Math.round(h));
@@ -121,6 +128,7 @@ async function pente([penche, gaucher, assiste, panne]) {
     await new Promise(f => setTimeout(f, 0)); const m = document.querySelector('.av-radio'), r = m.getBoundingClientRect(); if (!m.classList.contains('on') || r.width < 99) radio.push(nom + ' : la tour se tait');
     ['.av-gs', '.av-loc'].forEach(s => { const g = cadre(document.querySelector(s)), w = Math.min(g.r, r.right) - Math.max(g.l, r.left), h = Math.min(g.b, r.bottom) - Math.max(g.t, r.top); if (w > 1 && h > 1) radio.push(nom + ' : ' + s + ', ' + Math.round(w) + ' × ' + Math.round(h)); });
   }
+  if (vent) { Object.assign(a.v, avant.v); P.cible = avant.cible; P.cran = avant.cran; a.train = avant.train; a.aerofreins = avant.aerofreins; for (let i = 0; i < 12; i++) H.image(0.1); }
   fige.remove(); return { mal, n: vus.length, radio };
 }
 
@@ -384,6 +392,10 @@ async function reperes([penche, gaucher, assiste]) {
       q = { mal: [], n: 0, radio: [] };
       for (const assiste of [true, false]) for (const penche of [true, false]) for (const gaucher of [false, true]) { const r = await p.evaluate(pente, [penche, gaucher, assiste, panne]); q.n += r.n; q.mal.push(...r.mal); q.radio.push(...r.radio); }
       check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : rien ne couvre l’échelle de pente, ni le bandeau de panne, ni le conseil, ni un bouton', !q.mal.length && q.n === 16, [q.n, q.mal.slice(0, 8)]);
+      /* vent de gauche : la piste arrive à droite, l’échelle lui laisse la place. Le gaucher en panne n’a pas d’autre côté libre ; ni les petits écrans avec le bandeau de panne, ni un écran de moins de 330 points de haut avec le palonnier, où l’échelle monte à hauteur du compas */
+      { const d = { mal: [], n: 0, radio: [] }; for (const assiste of [true, false]) for (const penche of [true, false]) for (const gaucher of panne ? [false] : [false, true]) { const r = await p.evaluate(pente, [penche, gaucher, assiste, panne, 12, panne && l < 812 || h < 330 && !assiste && !penche]); d.n += r.n; d.mal.push(...r.mal); d.radio.push(...r.radio); }
+        check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ', vent de gauche : l’échelle passe de l’autre côté de la piste, sans rien qui la couvre', !d.mal.length && d.n === (panne ? 8 : 16), [d.n, d.mal.slice(0, 8)]);
+        if (l >= 812) check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ', vent de gauche : la tour ne passe toujours sur aucune des deux échelles', !d.radio.length, d.radio.slice(0, 8)); }
       if (l >= 812) check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : la plus longue phrase de la tour ne passe sur aucune des deux échelles', !q.radio.length, q.radio.slice(0, 8));
       else if (process.env.GG_BAVARD) console.log('      ' + l + ' × ' + h + (panne ? ', moteur en feu' : '') + ', la tour : ' + (q.radio.join(' ; ') || 'rien'));      /* 667 et 568 px : trop étroits */
       if (!panne) {

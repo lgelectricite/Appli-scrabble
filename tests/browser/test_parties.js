@@ -363,6 +363,15 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     check('l’hôte s’absente plus de quatre minutes, puis rouvre sa partie : la place de l’invité l’attendait', /Revenir dans la partie/.test(reste) && reste.indexOf(code) > 0 && revenu, [reste, revenu]);
     await h.context().close(); await q.context().close();
 
+    /* le téléphone de l'hôte s'endort plus longtemps que le relais ne l'attend : la partie était commencée, elle reste proposée avant celle d'ici, et reprend quand il revient */
+    const lent = await demarrer(0, { grace: 8000 }), h3 = await telephone(0, 0, lent), q3 = await telephone(0, 0, lent); await p4(q3); await attendGarde(q3, 'p4'); await q3.reload(); await q3.waitForSelector('#btn-reprise');
+    const c3 = await heberge(h3, 'morpion', 'Papa'); await rejoint(q3, c3, 'Lou', h3, 2); await h3.click('#btn-host-start'); await h3.waitForSelector('#screen-mini.active'); await q3.waitForSelector('#screen-mini.active'); await attendGarde(h3, 'morpion');
+    await q3.reload(); await q3.waitForSelector('#btn-reprise'); await h3.reload({ waitUntil: 'commit' }); await q3.click('#btn-reprise'); await q3.waitForFunction(() => /a quitté la partie/.test(document.getElementById('online-error').textContent));
+    await q3.click('#screen-online [data-back]'); await q3.waitForSelector('#screen-home.active'); const dort = await carte(q3); await h3.waitForSelector('#btn-reprise'); await h3.click('#btn-reprise'); await h3.waitForSelector('#screen-mini.active');
+    await q3.click('#btn-reprise'); const repris = await q3.waitForSelector('#screen-mini.active').then(() => true, () => false);
+    check('l’hôte s’endort en pleine partie : elle reste proposée à l’invité, avant celle d’ici, et reprend quand il revient', /Revenir dans la partie/.test(dort) && dort.indexOf(c3) > 0 && /Une autre partie attend/.test(dort) && repris, [dort, repris]);
+    await h3.context().close(); await q3.context().close(); await lent.arreter();
+
     /* un salon que l'hôte a balayé sans le quitter : rien n'était commencé, son code ne mène plus nulle part */
     const h2 = await telephone(0, 0, court), q2 = await telephone(0, 0, court); await p4(q2); await attendGarde(q2, 'p4'); await q2.reload(); await q2.waitForSelector('#btn-reprise');
     const salon = await heberge(h2, 'morpion', 'Papa'); await rejoint(q2, salon, 'Lou', h2, 2); await h2.context().close();

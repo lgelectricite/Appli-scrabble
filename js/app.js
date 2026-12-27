@@ -4036,11 +4036,11 @@
   function guestHandleMessage(msg) {
     // l'hôte nous réserve une place : on garde le jeton pour la retrouver
     if (msg.t === 'siege') {
+      var dejaMien = siegePour(onlineCode || '');
       guestSiege = { code: onlineCode || '', jeton: String(msg.jeton || ''), nom: String(msg.nom || '') };
+      if (dejaMien && dejaMien.joue && dejaMien.jeton === guestSiege.jeton) guestSiege.joue = 1;
       if (msg.nom) guestNom = String(msg.nom);
-      if (netKind === 'online' && onlineCode) {
-        ecris('gg-siege', { code: onlineCode, jeton: guestSiege.jeton, nom: guestSiege.nom, ts: Date.now() });
-      }
+      gardeSiege();
       return;
     }
     // l'hôte arrête la partie, ou refuse ce téléphone
@@ -4105,6 +4105,7 @@
         updateWallet();
       }
       guestRevanche = false;
+      if (guestSiege && guestSiege.jeton && !guestSiege.joue) { guestSiege.joue = 1; gardeSiege(); }
       currentGame = jeuSuivant;
       waitingHost = false;
       setNetBanner(false);
@@ -4579,6 +4580,12 @@
     return c;
   }
 
+  /* La place de l'invité, gardée sur ce téléphone. joue : la partie y a
+     commencé, ce n'est plus un simple salon. */
+  function gardeSiege() {
+    if (netKind !== 'online' || !onlineCode) return;
+    ecris('gg-siege', { code: onlineCode, jeton: guestSiege.jeton, nom: guestSiege.nom, ts: Date.now(), joue: guestSiege.joue });
+  }
   /* Le jeton de siège connu pour ce code (en mémoire, ou gardé 24 h). */
   function siegePour(code) {
     if (guestSiege && guestSiege.code === code && guestSiege.jeton) return guestSiege;
@@ -4718,9 +4725,10 @@
       onErreur: function (txt, definitif, pourquoi) {
         if (!definitif) { toast(txt); return; }
         if (gameStarted()) { setNetBanner(true, txt); return; }
-        // le relais ne connaît plus ce code : l'hôte est parti. La place ne passe plus devant les parties d'ici ; mais elle reste à nous, s'il rouvre la sienne
-        var sg = pourquoi === 'inconnu' && siegePour(code);
-        if (sg) ecris('gg-siege', { code: code, jeton: sg.jeton, nom: sg.nom, ts: sg.ts || Date.now(), parti: 1 });
+        // le relais ne connaît plus ce code : l'hôte est parti. La place ne passe plus devant les parties d'ici ; mais elle reste à nous, s'il rouvre la sienne.
+        // Une partie commencée dont l'hôte s'est endormi (« parti ») garde son rang : il la rouvre en reprenant son téléphone
+        var sg = (pourquoi === 'inconnu' || pourquoi === 'parti') && siegePour(code);
+        if (sg && !(pourquoi === 'parti' && sg.joue)) ecris('gg-siege', { code: code, jeton: sg.jeton, nom: sg.nom, ts: sg.ts || Date.now(), parti: 1 });
         showError('online-error', txt);
         $('online-step-lobby').classList.add('hidden');
         $('online-step-code').classList.remove('hidden');

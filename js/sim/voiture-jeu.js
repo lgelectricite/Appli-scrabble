@@ -730,13 +730,13 @@
   function creerCamera(P, a, T, e, R) {
     var cam = new THREE.PerspectiveCamera(62, e.l / e.h || 1.8, 0.3, 330000), v = P.v, r = P.route;
     cam.rotation.order = 'YXZ';
-    var K = { cam: cam, nom: 'conducteur', dedans: false, regard: { x: 0, y: 0 }, tient: false, arriere: false, recul: false, intro: 0, tIntro: 0, photo: null, fin: 0, neuf: true, horizon: 0, calme: !!R.calme };
+    var K = { cam: cam, nom: 'conducteur', dedans: false, regard: { x: 0, y: 0 }, tient: false, pose: 0, arriere: false, recul: false, intro: 0, tIntro: 0, photo: null, fin: 0, neuf: true, horizon: 0, calme: !!R.calme };
     var V1 = new THREE.Vector3(), Q1 = new THREE.Quaternion(), E1 = new THREE.Euler(0, 0, 0, 'YXZ');
     var cap = v.cap, y = v.y, prochain = 0, tang = 0, roul = 0, lace = 0, tx = 0, tz = 0, ty = 0, alat = 0, along = 0, fov = 62, tRegard = 0, S = {}, L = [], secousse = 0, serre = 1, abri = 0, vieux = 0, cote = 0, filme = false;
     function k(dt, tau) { return 1 - exp(-dt / tau); }
     K.cadre = function () { cam.aspect = e.l / e.h || 1.8; cam.updateProjectionMatrix(); };
     /* « Au volant » sans habitacle (son fichier n’est jamais arrivé) montrerait une caisse vide : on passe sur le capot */
-    K.choisir = function (nom) { if (VUES.indexOf(nom) < 0) nom = 'conducteur'; if (nom === 'conducteur' && !a.poste) nom = 'capot'; K.nom = nom; K.neuf = true; K.regard.x = K.regard.y = 0; K.arriere = false; };
+    K.choisir = function (nom) { if (VUES.indexOf(nom) < 0) nom = 'conducteur'; if (nom === 'conducteur' && !a.poste) nom = 'capot'; K.nom = nom; K.neuf = true; K.regard.x = K.regard.y = 0; K.arriere = false; if (K.rend) K.rend(); };
     K.suivante = function () { K.choisir(VUES[(VUES.indexOf(K.nom) + 1) % VUES.length]); return K.nom; };
     K.tourner = function (dx, dy) {
       if (K.photo) { K.photo.cap = (K.photo.cap + dx * DEG * 0.5 + 360) % 360; K.photo.tangage = borne(K.photo.tangage + dy * DEG * 0.5, -40, 40); return; }
@@ -816,6 +816,7 @@
     K.maj = function (dt, roulis) {
       var C, but, i;
       secousse *= exp(-dt * 5);
+      if (K.tient && !K.photo && (K.pose += dt) > 3 && abs(K.regard.x) < 0.2 && abs(K.regard.y) < 0.2) { tRegard = 0; K.tient = false; if (K.rend) K.rend(); }      /* un doigt immobile, à moins de 11° : il tient le téléphone, il ne regarde pas */
       if (!K.tient && !K.photo) { tRegard -= dt; if (tRegard < 0 && (K.nom === 'conducteur' || K.nom === 'capot' || abs(v.vitesse) > 2)) { i = k(dt, 0.25); K.regard.x -= K.regard.x * i; K.regard.y -= K.regard.y * i; } }
       var nom = K.nom, dansAuto = nom === 'conducteur' && !K.arriere && !K.recul;
       if (!(K.fin > 0)) filme = false;
@@ -1546,14 +1547,27 @@
       if (!c) H.fantome = fant.lu.ecart(fant.t, q); else if (q !== fant.portes) { fant.portes = q; H.fantome = fant.lu.quand(q) - fant.t; }
     }
 
-    /* ---------- regarder autour ; deux touches : derrière */
+    /* ---------- regarder autour ; deux touches : derrière.
+       Un pouce posé là pour tenir le téléphone bouge toujours un peu : ses douze premiers points ne tournent pas la vue, et revenu à sa place il l’a remise droit devant. Posé un peu plus loin et
+       immobile, il ne regarde pas non plus (K.maj). Il n’empêche pas l’autre doigt de regarder. Le viseur de l’appareil photo, lui, suit tout. Comme dans l’avion (regardLibre) */
     function regards() {
-      var idp = null, x = 0, y = 0, x0 = 0, y0 = 0, t0 = 0, tap = 0;
-      function lache(ev) { if (ev.pointerId === idp) { idp = null; K.tient = false; } }
-      ecoute(e.canvas, 'pointerdown', function (ev) { if (K.intro > 0 && etat.depart) { K.intro = min(K.intro, 0.02); return; } if (idp !== null || e.enPause) return; idp = ev.pointerId; var q = e.point(ev); x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; K.tient = true; try { e.canvas.setPointerCapture(idp); } catch (z) { /* souris simulée */ } });
-      ecoute(e.canvas, 'pointermove', function (ev) { if (ev.pointerId !== idp) return; var q = e.point(ev); K.tourner(-(q.x - x) * 0.0062, (q.y - y) * 0.0045); x = q.x; y = q.y; });
+      var D = {}, vise = null, tap = 0;      /* les doigts posés sur l’image ; celui qui tourne la vue */
+      function franc(d) { return K.photo ? d : d > 12 ? d - 12 : d < -12 ? d + 12 : 0; }
+      function ancre(d) { d.x = d.mx = d.X; d.y = d.my = d.Y; d.gx = d.gy = 0; }
+      function lache(ev) { var d = D[ev.pointerId]; delete D[ev.pointerId]; if (d && d === vise) { vise = null; K.tient = false; } }
+      K.rend = function () { if (vise) ancre(vise); vise = null; K.tient = false; };
+      ecoute(e.canvas, 'pointerdown', function (ev) { if (K.intro > 0 && etat.depart) { K.intro = min(K.intro, 0.02); return; } if (e.enPause) return; if (ev.isPrimary) { D = {}; K.rend(); } var q = e.point(ev), d = D[ev.pointerId] = { X: q.x, Y: q.y, t: ev.timeStamp, loin: false }; ancre(d); try { e.canvas.setPointerCapture(ev.pointerId); } catch (z) { /* souris simulée */ } });
+      ecoute(e.canvas, 'pointermove', function (ev) {
+        var d = D[ev.pointerId], q, x, y; if (!d) return;
+        q = e.point(ev); d.X = q.x; d.Y = q.y;
+        if (vise && vise !== d) { if (abs(d.X - d.x) > 12 || abs(d.Y - d.y) > 12) { d.loin = true; ancre(d); } return; }
+        if (abs(d.X - d.mx) > 6 || abs(d.Y - d.my) > 6) { d.mx = d.X; d.my = d.Y; K.pose = 0; }
+        x = franc(d.X - d.x); y = franc(d.Y - d.y); if (x === d.gx && y === d.gy) return;
+        d.loin = d.loin || abs(d.X - d.x) > 9 || abs(d.Y - d.y) > 9; K.tourner(-(x - d.gx) * 0.0062, (y - d.gy) * 0.0045); d.gx = x; d.gy = y; K.tient = !!(x || y); vise = K.tient ? d : null;
+      });
       ecoute(e.canvas, 'pointerup', function (ev) {
-        if (ev.pointerId === idp && abs(x - x0) < 9 && abs(y - y0) < 9 && ev.timeStamp - t0 < 350) { if (ev.timeStamp - tap < 380) { K.arriere = !K.arriere; K.neuf = true; tap = 0; } else { tap = ev.timeStamp; if (K.arriere) { K.arriere = false; K.neuf = true; tap = 0; } } }
+        var d = D[ev.pointerId];
+        if (d && !d.loin && ev.timeStamp - d.t < 350) { if (ev.timeStamp - tap < 380) { K.arriere = !K.arriere; K.neuf = true; tap = 0; } else { tap = ev.timeStamp; if (K.arriere) { K.arriere = false; K.neuf = true; tap = 0; } } }
         lache(ev);
       });
       ecoute(e.canvas, 'pointercancel', lache);

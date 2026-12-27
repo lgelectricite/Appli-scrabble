@@ -302,6 +302,20 @@ async function menu(browser) {
   for (let i = 1; i <= 8; i++) { await doigts('touchMove', [{ x: 330 + (i % 2 ? 7 : -6), y: 150 + (i % 3) * 3 }]); await attends(25); }
   const pouce = await p.evaluate(() => { const K = GG.sim.test.jeu().K; return [K.regard.x, K.regard.y, K.tient]; }); await doigts('touchEnd', []);
   check('un pouce posé sur l’image ne met pas la caméra de travers', pouce[0] === 0 && pouce[1] === 0 && pouce[2] === false, pouce);
+  /* il roule un peu plus loin, puis revient à sa place sans se lever : la caméra aussi */
+  await doigts('touchStart', [{ x: 330, y: 150 }]); const roule = [];
+  for (const d of [8, 16, 24, 16, 5, -9, -17, -6, 3]) { await doigts('touchMove', [{ x: 330 + d, y: 150 + d }]); await attends(25); roule.push(await p.evaluate(() => { const K = GG.sim.test.jeu().K; return [+K.regard.x.toFixed(4), +K.regard.y.toFixed(4), K.tient]; })); }
+  await doigts('touchEnd', []);
+  check('… et s’il roule puis revient, la caméra est revenue dans l’axe, le doigt encore posé', roule[2][0] < -0.05 && roule[2][2] && Math.abs(roule[8][0]) < 1e-3 && Math.abs(roule[8][1]) < 1e-3 && !roule[8][2], roule);
+  /* il s’installe trente points plus loin et n’en bouge plus : après trois secondes de vol la caméra revient, et l’on repart d’où il est. Un vrai regard, lui, tient aussi longtemps que le doigt */
+  const regard = () => p.evaluate(() => { const K = GG.sim.test.jeu().K; return [+K.regard.x.toFixed(4), K.tient]; }), tient = async x => { await doigts('touchStart', [{ x: 330, y: 150 }]); for (let i = 1; i <= 3; i++) { await doigts('touchMove', [{ x: 330 + x * i / 3, y: 150 }]); await attends(25); } const l = [await regard()]; await p.evaluate(() => { const K = GG.sim.test.jeu().K; for (let i = 0; i < 360; i++) K.maj(1 / 60); }); l.push(await regard()); return l; };
+  const loin = await tient(30); await doigts('touchMove', [{ x: 366, y: 150 }]); await attends(40); loin.push(await regard()); await doigts('touchEnd', []);
+  check('… installé un peu plus loin, immobile : elle revient aussi, et ne repart pas au premier tremblement', loin[0][0] < -0.08 && loin[0][1] && Math.abs(loin[1][0]) < 0.002 && !loin[1][1] && Math.abs(loin[2][0]) < 0.002, loin);
+  const vrai = await tient(120); await doigts('touchEnd', []); check('un vrai regard autour de soi tient tant que le doigt est là', vrai[0][0] < -0.6 && vrai[1][0] === vrai[0][0] && vrai[1][1], vrai);
+  /* un pouce tient le téléphone, posé sur l’image : l’autre doigt regarde autour quand même */
+  await p.evaluate(() => { const K = GG.sim.test.jeu().K; K.regard.x = K.regard.y = 0; }); await doigts('touchStart', [{ x: 200, y: 150 }]); await attends(40); await doigts('touchStart', [{ x: 200, y: 150 }, { x: 330, y: 150 }]);
+  for (const x of [40, 80]) { await doigts('touchMove', [{ x: 201, y: 150 }, { x: 330 + x, y: 150 }]); await attends(30); } const deux = await regard(); await doigts('touchEnd', []); await p.evaluate(() => { const K = GG.sim.test.jeu().K; K.regard.x = K.regard.y = 0; });
+  check('un pouce posé n’empêche pas l’autre doigt de regarder autour', deux[0] < -0.3 && deux[1], deux);
   const avant = await p.evaluate(() => GG.sim.test.jeu().K.regard.x);
   await doigts('touchStart', [{ x: 330, y: 150 }]);
   for (let i = 1; i <= 5; i++) { await doigts('touchMove', [{ x: 330 + i * 14, y: 150 }]); await attends(25); }

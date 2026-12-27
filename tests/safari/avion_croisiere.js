@@ -28,7 +28,9 @@ const dit = (n, c, e) => { if (!c) echecs++; console.log((c ? '  OK  ' : '  FAIL
         let faute = null; dits = []; try { await f(); } catch (e) { faute = e; }
         const l = dits, la = ou, mal = await M('sante').catch(e => 'muette (' + e.message.slice(0, 120) + ')'); dits = null;
         if (mal && i < 3) { console.log('    ' + sec() + ', la carte graphique est ' + mal + ' ; on en était à ' + la + (faute ? ', ' + faute.message.slice(0, 160) : '') + '. On recommence à neuf (charge ' + P.sh('sysctl -n vm.loadavg') + ')'); await P.attends(20000); await debut(); continue; }
-        l.forEach(a => dit(...a)); if (mal) dit('la carte graphique répond', false, mal); if (faute) { ou = la; throw faute; } return;
+        l.forEach(a => dit(...a)); if (mal) dit('la carte graphique répond', false, mal);
+        if (faute || l.some(a => !a[1])) console.log('    ce que la carte graphique refuse : ' + JSON.stringify([await M('fautes').catch(e => e.message.slice(0, 300)), await W.ev(() => (window.__erreurs || []).slice(-6)).catch(() => 'muette')]).slice(0, 5000));
+        if (faute) { ou = la; throw faute; } return;
       }
     };
     const PRET = SUR === 'iphone' ? 150 : 15;      // la patience, en secondes : l’iPhone simulé met des minutes à tout charger, et photographiait un ciel vide

@@ -294,7 +294,13 @@ La vue de derrière reste dans l’axe de l’avion (demande du joueur, 27 déce
 biais dès qu’il y a du vent de travers (de la moitié de la dérive : 4° à 10°) ; de haut en bas, moitié le nez, moitié la trajectoire. Et comme elle suit avec
 souplesse, `creerCamera` retient la vitesse à laquelle le cap tourne (`lacet`) pour ne pas rester en retard dans un virage. La « Poursuite » du film suit la même
 règle. Une exception, aux deux endroits : quand le nez approche de la verticale (boucle, renversement) ou que l’épave glisse à reculons, il n’a plus de côté qui
-vaille ; la route reprend alors sa part, peu à peu, sinon l’image sursaute ou se retourne. Un doigt ne la tourne qu’après un vrai glissement (12 points) : un pouce posé pour tenir le téléphone la laissait de travers. Essais : test_avion_camera.js.
+vaille ; la part de la route s’efface (dans le film, elle reprend sa place), sans à-coup, sinon l’image sursaute ou se retourne. Un doigt ne la tourne qu’au-delà de
+12 points de l’endroit où il s’est posé, et revenu là il l’a remise dans l’axe (`regardLibre` ; les voitures font de même) : un pouce posé pour tenir le téléphone la
+laissait de travers. Immobile trois secondes à moins de 11° de l’axe, il tient le téléphone et ne regarde rien : la vue revient. Chaque doigt est jugé pour lui-même, et un
+pouce posé n’empêche pas l’autre de regarder ni de toucher une manette du poste. Essais : test_avion_camera.js, test_avion.js.
+
+Par vent de travers, donc, la piste n’est plus au milieu de l’image. Par vent de gauche elle arrive à droite, là où se lit l’échelle de pente de l’ILS : l’échelle passe alors de
+l’autre côté, contre ce qui y est affiché, et en revient quand la place est libre (`rangeEchelle`). Essai : test_avion_messages.js, « vent de gauche ».
 
 Une image de plus d’un cinquantième de seconde se coupe en petits pas (`pas`, avion-jeu.js) : le pilote automatique ne corrige qu’une fois par pas, et avec des images
 d’un dixième il posait le Zénith deux fois plus dur. À soixante images par seconde, un seul pas ; en temps accéléré, des vingtièmes.

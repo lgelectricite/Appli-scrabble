@@ -1855,14 +1855,14 @@
 
   function creerCamera(P, m, v, ecran) {
     var C = v.camera, POSTE = C.pilote, LOIN = m.precision(0, false).loin, cam = new THREE.PerspectiveCamera(50, ecran.l / ecran.h, 1, LOIN);
-    var K = { cam: cam, loin: LOIN, nom: 'poursuite', regard: { x: 0, y: 0 }, tient: false, intro: 0, orbite: false, plonge: 0, releve: 0, relever: false, couvre: 0, monte: 0, tremble: 0, proche: 1, neuf: true };
+    var K = { cam: cam, loin: LOIN, nom: 'poursuite', regard: { x: 0, y: 0 }, tient: false, pose: 0, intro: 0, orbite: false, plonge: 0, releve: 0, relever: false, couvre: 0, monte: 0, tremble: 0, proche: 1, neuf: true };
     var qa = new THREE.Quaternion(), pa = new THREE.Vector3(), f = new THREE.Vector3(), u = new THREE.Vector3(), r = new THREE.Vector3(), fc = new THREE.Vector3(), uc = new THREE.Vector3(), rc = new THREE.Vector3(), p = new THREE.Vector3(), but = new THREE.Vector3();
     var M4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), qc = new THREE.Quaternion(), qr = new THREE.Quaternion(), HAUT = new THREE.Vector3(0, 1, 0), DROITE = new THREE.Vector3(1, 0, 0), AXE = new THREE.Vector3(0, 0, 1);
     var volt = 0, rec = 1, fov = 50, temps = 0, gL = 1, gj = 0, hL = 0, tete = new THREE.Vector3(), vire = 0, lent = 0, tour = { x: 0, y: 0, z: 0, on: false, t: 0 }, tenu = 0, taille = P.F.longueur, capC = 0, lacet = 0;
 
     K.choisir = function (nom) {
       if (VUES.indexOf(nom) === -1) return;
-      K.nom = nom; K.neuf = true; tour.on = false; K.regard.x = K.regard.y = 0;
+      K.nom = nom; K.neuf = true; tour.on = false; K.regard.x = K.regard.y = 0; if (K.rend) K.rend();
       v.vue(nom === 'pilote' ? 'pilote' : 'dehors');
     };
     K.poste = function (p) { POSTE = p; if (K.nom === 'pilote') K.neuf = true; };     /* l’œil du poste réaliste, une fois chargé */
@@ -1885,7 +1885,7 @@
       tr = P.phase === 'accident' ? 0 : min(1, gj * 1.5 + 0.55 * lisse(0.15, 0.8, a.decrochage) + 0.4 * lisse(0.92, 1.05, a.vi / nb(a.vmax, S.vne)) + (a.auSol ? borne(a.vsol / 45, 0, 1) * (meuble(a, m) ? 0.7 : 0.16) : 0.035));
       K.tremble += (tr - K.tremble) * min(1, dt * 8);
       /* le regard revient seul devant, un instant après qu’on a levé le doigt */
-      tenu += dt;
+      tenu += dt; if (K.tient && (K.pose += dt) > 3 && abs(K.regard.x) < 0.2 && abs(K.regard.y) < 0.2) { tenu = 9; K.tient = false; if (K.rend) K.rend(); }      /* un doigt immobile, à moins de 11° de l’axe : il tient le téléphone, il ne regarde pas */
       if (K.orbite) K.regard.x += dt * 0.16;
       else if (!K.tient && tenu > (K.nom === 'pilote' ? 1.1 : 2.2)) { k = Math.exp(-dt * 3.2); K.regard.x = Math.atan2(sin(K.regard.x), cos(K.regard.x)) * k; K.regard.y *= k; }
 
@@ -1931,12 +1931,12 @@
       }
 
       /* ---- poursuite (et tour d’honneur : la même, qui tourne autour de l’avion) ---- */
-      /* de haut en bas, elle suit moitié le nez, moitié la trajectoire ; de côté, le nez seul : elle reste dans l’axe de l’avion, même s’il marche en crabe dans le vent. Le nez presque à la
-         verticale (au-delà de 43°), il n’a bientôt plus de côté : la trajectoire reprend alors sa part, sans quoi l’image donnerait un à-coup au passage */
+      /* de haut en bas, elle suit moitié le nez, moitié la trajectoire ; de côté, le nez seul : elle reste dans l’axe de l’avion, même s’il marche en crabe dans le vent. (2 - w) vaut 1 / w à
+         plat, et s’efface sans à-coup quand le nez passe par la verticale, où il n’a plus de côté */
       fc.copy(f);
       if (a.vsol > 15 && !a.casse) {
-        k = 0.45 / max(1, sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z)); w = f.x * f.x + f.z * f.z; t = lisse(0.05, 0.48, w); w = w > 1e-6 ? t * (a.v.x * f.x + a.v.z * f.z) / w : 0; t = (1 - t) * k;
-        fc.multiplyScalar(0.55); fc.x += f.x * w * k + a.v.x * t; fc.y += a.v.y * k; fc.z += f.z * w * k + a.v.z * t;
+        k = 0.45 / max(1, sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z)); w = f.x * f.x + f.z * f.z; w = (2 - w) * (a.v.x * f.x + a.v.z * f.z);
+        fc.multiplyScalar(0.55); fc.x += f.x * w * k; fc.y += a.v.y * k; fc.z += f.z * w * k;
       }
       /* en voltige la caméra bascule avec l’avion ; le reste du temps elle garde l’horizon presque droit */
       if (abs(f.y) > 0.72) volt = min(1, volt + dt * 2.6); else if (abs(f.y) < 0.4 && u.y > 0.35) volt = max(0, volt - dt * 0.8);
@@ -2139,8 +2139,28 @@
       function sur(x, y, a, h) { return abs(u - x) < a + l + r && t + 18 > y - h - r && t < y + h + r; }
       return sur(x, y, 24, 12) || croix && (sur(x, y - FY * 46, 42, 2) || sur(x + FX * 58, y, 1, 42));
     }
+    /* L’échelle de pente se lit à droite du milieu. Par vent de gauche, la piste y est aussi : la caméra regarde où va le nez, qui n’est pas dans l’axe de la piste. L’échelle passe alors de l’autre côté,
+       contre ce qui est affiché à cette hauteur (étape, pastilles, bandeau de panne), et en revient quand la place est libre. nom, rond : où sont, en largeur, le nom de la piste et le vecteur vitesse
+       (NaN : ils n’y sont pas) ; croix : avec ses deux barres */
+    var gsX = 124, tGs = 0;
+    function autreCote() {
+      var g = E.etape.parentNode, M = ecran.marges, z = R.gaucher ? null : H.annonce, y = E.gsE.offsetTop, x = L2 - (racine.classList.contains('mini') ? 84 : 124), l = E.puces.children, i;
+      function contre(d, h, b) { if (h < y + 62 && b > y - 62) x = max(x, d + 15); }
+      function piece(q) { if (q.offsetWidth) contre(g.offsetLeft + q.offsetLeft + q.offsetWidth, g.offsetTop + q.offsetTop, g.offsetTop + q.offsetTop + q.offsetHeight); }
+      piece(E.etape); for (i = 0; i < l.length; i++) piece(l[i]);
+      if (z) contre(M.g + z.x + z.l, M.h + z.y, M.h + z.y + (z.h || 59));
+      return E.haut.offsetTop + E.cap.offsetHeight > y - 62 && x > L2 - E.cap.offsetWidth / 2 - 13 ? 0 : x - L2;      /* 0 : pas de place, le ruban de cap est là */
+    }
+    function rangeEchelle(dt, nom, rond, croix) {
+      var la = cache.gsx || 0, x = 0;
+      function pris(x, r) { return abs(L2 + x - nom) < demi() + 15 + r || abs(L2 + x - rond) < (croix ? 58 : 24) + 15 + r; }
+      if ((tGs -= dt) > 0) return;
+      tGs = 0.4; if (!la) gsX = E.gsE.offsetLeft - L2;
+      if (gsX > 0 && !H.couvre && pris(gsX, la ? 24 : 0) && !(cache.parle && ecran.el.classList.contains('bas'))) { x = autreCote(); if (!x || pris(x, la ? -4 : 0)) x = 0; }      /* écran bas : la phrase de la tour prend ce côté-là */
+      x = x ? Math.round(L2 + x) : 0; if (x !== la) { cache.gsx = x; E.gsE.style.left = x ? x + 'px' : ''; }
+    }
     H.image = function (dt) {
-      var a = P.a, g = P.cible, dedans = K.nom === 'pilote', vol = P.phase === 'vol' && !K.orbite, q, x, y, s, k;
+      var a = P.a, g = P.cible, dedans = K.nom === 'pilote', vol = P.phase === 'vol' && !K.orbite, nom = NaN, q, x, y, s, k;
       prepare();
       /* cap */
       var c = capVu(a.auSol && a.vsol < 8 ? a.cap : a.route, a); if (c > 270) c -= 360; if (H.capL === undefined) H.capL = c; var dc = ecart(c - H.capL); H.capL += dc * min(1, dt * 10 + (dt ? 0 : 1)); if (H.capL > 270) H.capL -= 360; else if (H.capL < -90) H.capL += 360;
@@ -2175,6 +2195,7 @@
           q = cache.tcd === 1; k = dedans ? taille < 60 ? 2 : 1 : sous - taille > (q ? 46 : 52) && V.py - taille > ecran.marges.h + (q ? 72 : 80) && !masque(1) ? 1 : 0; if (masque(k)) k = k === 2 ? masque(4) ? 3 : 4 : k || masque(1) ? 3 : 1;          /* 3 : pas de place, il se tait */
           if (vv && k === 1 && barre(1, vx, vy, croix)) k = !masque(2) && !barre(2, vx, vy, croix) ? 2 : !masque(4) && !barre(4, vx, vy, croix) ? 4 : 3;
           if (abs(taille - (cache.tc || 0)) > 0.4 || cache.tcd !== k || abs(sous - (cache.tdy || 0)) > 0.6) { cache.tc = taille; cache.tdy = sous; cache.tcd = q = k; E.cibleT.style.opacity = q === 3 ? '0' : ''; for (k = 0; k < 4; k++) E.coins[k].style.transform = 'translate3d(' + (COINS[k][0] * taille).toFixed(1) + 'px,' + (COINS[k][1] * taille).toFixed(1) + 'px,0) rotate(' + k * 90 + 'deg)'; if (q !== 3) E.cibleT.style.transform = q === 4 ? 'translate3d(-100%,-10px,0) translateX(' + (-taille - 8).toFixed(1) + 'px)' : q === 2 ? 'translate3d(' + (taille + 8).toFixed(1) + 'px,-10px,0)' : 'translate3d(-50%,' + (q ? -taille - 24 : sous).toFixed(1) + 'px,0)'; }    // au poste, à côté : dessous, il y a les boutons, et dessus le conseil
+          k = cache.tcd; nom = V.px + (k === 2 ? taille + 8 + demi() : k === 4 ? -taille - 8 - demi() : 0);
           classe('nu', E.cible, 'nu', g.type === 'piste' && P.assiste && !a.panne && g.dist < P.F.approche);
           E.cible.style.opacity = (g.type === 'anneau' ? lisse(1.0, 0.7, taille / (H2 * 0.62)) : 1).toFixed(2);
         } else {
@@ -2211,7 +2232,7 @@
       classe('luB', E.lunette, 'bon', P.visee.bon);
       /* ILS : deux échelles, l’aiguille au centre quand on y est */
       var I = P.ils, il = vol && !dedans && K.nom !== 'tour' && I.actif && !a.auSol && (P.etape ? P.etape.d.ils || (P.etapes[P.i + 1] && P.etapes[P.i + 1].d.ils) || (P.F.crans && P.etape.type === 'atterrir') : I.montre);
-      voir('ils', E.ils, il); voir('gs', E.gsE, il && I.glisse !== false); classe('ilsC', racine, 'ils', il);
+      voir('ils', E.ils, il); voir('gs', E.gsE, il && I.glisse !== false); classe('ilsC', racine, 'ils', il); if (il) rangeEchelle(dt, nom, vv ? vx : NaN, croix);
       if (il) { IL += (I.loc - IL) * min(1, dt * 5); IP += (I.pente - IP) * min(1, dt * 5); place(E.loc, IL * 74, 0, ' rotate(45deg)'); place(E.gs, 0, -IP * 56, ' rotate(45deg)'); }
     };
     function pow2(v) { return v * v; }
@@ -2400,7 +2421,7 @@
     };
     /* ---------- radio, annonces, points ---------- */
     /* la radio prend la place du compas le temps de parler : le ciel devant l’avion reste libre */
-    function parle(oui) { cache.parle = oui; E.radio.classList.toggle('on', oui); racine.classList.toggle('parle', oui); }
+    function parle(oui) { cache.parle = oui; tGs = 0; E.radio.classList.toggle('on', oui); racine.classList.toggle('parle', oui); }
     function radioSuivante() { var t = fileR.shift(), nom = fileR.shift(); E.radioT.textContent = t; E.radioN.textContent = nom; E.radio.classList.remove('on'); void E.radio.offsetWidth; parle(true); tR = borne(2.4 + t.length * 0.062, 3.6, 10); }
     H.radio = function (t, vite, nom) { if (!t) return; t = dire(t); if (vite) fileR.length = 0; fileR.push(t, nom || ''); if (tR <= 0 || vite) radioSuivante(); };
     /*
@@ -3506,14 +3527,25 @@
     }
 
     /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ----------
-       Un vrai glissement : un pouce posé sur l’image pour tenir le téléphone bouge toujours un peu, et la caméra restait de travers tant qu’il était là. */
+       Un vrai glissement : un pouce posé sur l’image pour tenir le téléphone bouge toujours un peu, et la caméra restait de travers tant qu’il était là. Ses douze premiers points, de part et d’autre
+       de l’endroit où il s’est posé, ne comptent pas ; revenu là, il l’a remise dans l’axe, même sans se lever. Posé un peu plus loin et immobile, il ne regarde pas non plus : K.maj la remet, et
+       l’on repart d’où il est. Chaque doigt se juge à part : le pouce qui tient le téléphone n’empêche pas l’autre de regarder, ni de toucher un levier du poste. */
     function regardLibre() {
-      var id = null, x = 0, y = 0, glisse = false;
-      function lache(ev) { if (ev.pointerId === id) { id = null; K.tient = false; } }
-      var x0 = 0, y0 = 0, t0 = 0;
-      ecoute(e.canvas, 'pointerdown', function (ev) { if (FI && FI.actif) { FI.montrer(e.enPause); if (e.enPause) e.pause(false); return; } if (id !== null || e.enPause) return; id = ev.pointerId; var q = e.point(ev); x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; glisse = false; K.intro = min(K.intro, 0.3); try { e.canvas.setPointerCapture(id); } catch (z) { /* sans capture */ } });
-      ecoute(e.canvas, 'pointermove', function (ev) { if (ev.pointerId !== id) return; var q = e.point(ev); if (!glisse) { if (abs(q.x - x0) < 12 && abs(q.y - y0) < 12) return; glisse = K.tient = true; } else K.tourner(-(q.x - x) * 0.0062, (q.y - y) * 0.0045); x = q.x; y = q.y; });
-      ecoute(e.canvas, 'pointerup', function (ev) { if (ev.pointerId === id && abs(x - x0) < 9 && abs(y - y0) < 9 && ev.timeStamp - t0 < 450) BO.toucher(x, y); lache(ev); }); ecoute(e.canvas, 'pointercancel', lache); ecoute(e.canvas, 'lostpointercapture', lache);
+      var D = {}, vise = null;      /* les doigts posés sur l’image ; celui qui tourne la vue. Le premier doigt sur l’écran (isPrimary) efface ceux dont le départ n’a pas été dit */
+      function franc(d) { return d > 12 ? d - 12 : d < -12 ? d + 12 : 0; }
+      function ancre(d) { d.x = d.mx = d.X; d.y = d.my = d.Y; d.gx = d.gy = 0; }
+      function lache(ev) { var d = D[ev.pointerId]; delete D[ev.pointerId]; if (d && d === vise) { vise = null; K.tient = false; } }
+      K.rend = function () { if (vise) ancre(vise); vise = null; K.tient = false; };
+      ecoute(e.canvas, 'pointerdown', function (ev) { if (FI && FI.actif) { FI.montrer(e.enPause); if (e.enPause) e.pause(false); return; } if (e.enPause) return; if (ev.isPrimary) { D = {}; K.rend(); } var q = e.point(ev), d = D[ev.pointerId] = { X: q.x, Y: q.y, t: ev.timeStamp, loin: false }; ancre(d); K.intro = min(K.intro, 0.3); try { e.canvas.setPointerCapture(ev.pointerId); } catch (z) { /* sans capture */ } });
+      ecoute(e.canvas, 'pointermove', function (ev) {
+        var d = D[ev.pointerId], q, x, y; if (!d) return;
+        q = e.point(ev); d.X = q.x; d.Y = q.y;
+        if (vise && vise !== d) { if (abs(d.X - d.x) > 12 || abs(d.Y - d.y) > 12) { d.loin = true; ancre(d); } return; }      /* un autre doigt regarde déjà : celui-ci peut encore toucher un levier */
+        if (abs(d.X - d.mx) > 6 || abs(d.Y - d.my) > 6) { d.mx = d.X; d.my = d.Y; K.pose = 0; }
+        x = franc(d.X - d.x); y = franc(d.Y - d.y); if (x === d.gx && y === d.gy) return;
+        d.loin = true; K.tourner(-(x - d.gx) * 0.0062, (y - d.gy) * 0.0045); d.gx = x; d.gy = y; K.tient = !!(x || y); vise = K.tient ? d : null;
+      });
+      ecoute(e.canvas, 'pointerup', function (ev) { var d = D[ev.pointerId]; if (d && !d.loin && ev.timeStamp - d.t < 450) BO.toucher(d.x, d.y); lache(ev); }); ecoute(e.canvas, 'pointercancel', lache); ecoute(e.canvas, 'lostpointercapture', lache);
     }
 
     /* ---------- ce qui arrive : sons, radio, annonces ---------- */

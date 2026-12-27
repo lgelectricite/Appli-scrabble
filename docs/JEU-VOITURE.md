@@ -427,7 +427,7 @@ Référence : une fin d’après-midi de septembre sur la Moyenne Corniche. Cont
 
 Affichage : verre sombre translucide, une seule couleur d’accent (`--jeu-a:#ff8a3d`, `--jeu-b:#c2361b`), vitesse en gros, prochaine manœuvre, rien au centre. Textes ≥ 14 px, touches ≥ 48 px. Petite carte tracée depuis les axes, désactivable.
 **Livré (J8)** : bandeau de route en haut à gauche (flèche, distance, rue ou détail, consigne), jauges de la mission dessous, mot du personnage à sa droite (4 à 9 s, le temps de le lire), vitesse, rapport et limite à gauche des pédales, petite carte seulement en vue extérieure (au poste, l’écran de bord la porte déjà). Un nom de rue trop long s’abrège comme sur les plaques (« Av. du Mal de Lattre… ») puis passe à la ligne ; rien n’est coupé. Nuit d’averse : exposition relevée de moitié.
-Caméras : **conducteur** (par défaut), capot, poursuite proche, poursuite large ; glisser au centre = regarder autour ; double toucher = regarder derrière. Champ 62° (vertical, en paysage), +7° au plus avec la vitesse. Option « Caméra calme » : horizon amorti, aucune secousse.
+Caméras : **conducteur** (par défaut), capot, poursuite proche, poursuite large ; glisser au centre = regarder autour (au-delà de 12 points : un pouce posé laisse la vue droit devant) ; double toucher = regarder derrière. Champ 62° (vertical, en paysage), +7° au plus avec la vitesse. Option « Caméra calme » : horizon amorti, aucune secousse.
 
 ### 3.5 Budget par image (qualité `normale`, 60 images/s visées, 30 au pire)
 

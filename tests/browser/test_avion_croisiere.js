@@ -44,6 +44,13 @@ function outils() {
   T.vit = async (n, dt) => { for (let i = 0; i < n; i++) { m.maj(dt === undefined ? .05 : dt, cam, cam.position); r.setViewport(0, 0, 32, 16); r.render(scene, cam); if (i % 8 === 7) await new Promise(ok => setTimeout(ok, 0)); } };
   /* la carte graphique répond-elle encore ? Une couleur unie, relue : rien à dire, ou ce qui ne va pas. Sur une machine débordée, elle peut lâcher la page en route */
   T.sante = () => { const gl = r.getContext(), un = new Uint8Array(4), e = gl.getError(); if (gl.isContextLost()) return 'perdue'; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST); gl.clearColor(.2, .4, .6, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.readPixels(L >> 1, H >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, un); r.resetState(); return [51, 102, 153].every((v, i) => Math.abs(un[i] - v) < 3) ? '' : 'sourde (' + un.join('.') + ', erreur ' + e + ')'; };
+  /* quand une mesure échoue, ce que la carte graphique refuse : les programmes qui n’ont pas pris, et l’appel qui laisse une erreur (tous, un par un, le temps d’une image) */
+  T.fautes = () => {
+    const gl = r.getContext(), l = r.info.programs.filter(p => !gl.getProgramParameter(p.program, gl.LINK_STATUS)).map(p => p.name + ' : ' + (gl.getProgramInfoLog(p.program) || 'sans un mot').slice(0, 300)), o = { programmes: r.info.programs.length, rates: l, appels: [], total: 0 }, mis = [];
+    for (let i = 0; i < 20 && gl.getError(); i++) o.avant = (o.avant || 0) + 1;
+    for (const n in gl) { const f = gl[n]; if (typeof f !== 'function' || n === 'getError') continue; mis.push(n); gl[n] = function () { const q = f.apply(gl, arguments), e = gl.getError(); if (e) { o.total++; const p = gl.getParameter.call(gl, gl.CURRENT_PROGRAM), c = r.info.programs.find(x => x.program === p); if (o.appels.length < 8) o.appels.push(n + '(' + [].slice.call(arguments).map(x => typeof x === 'number' || typeof x === 'boolean' ? x : x === null ? 'null' : Object.prototype.toString.call(x).slice(8, -1)).join(', ') + ') : ' + e + ', ' + (c ? c.name + ' ' + (c.cacheKey || '').length : '?')); } return q; }; }
+    try { r.setViewport(0, 0, L, H); r.render(scene, cam); } finally { mis.forEach(n => delete gl[n]); } r.resetState(); return o;
+  };
   T.peint = () => { r.setViewport(0, 0, L, H); r.render(scene, cam); const gl = r.getContext(), px = new Uint8Array(L * H * 4); gl.readPixels(0, 0, L, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
   /* par une toile « de lecture » : la seule qui se relise partout, Mac virtuels de GitHub compris */
   T.png = genre => { const px = T.peint(), c = document.createElement('canvas'); c.width = L; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }), d = x.createImageData(L, H); for (let y = 0; y < H; y++) d.data.set(px.subarray((H - 1 - y) * L * 4, (H - y) * L * 4), y * L * 4); for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255; x.putImageData(d, 0, 0); return c.toDataURL(genre || 'image/png', .9).split(',')[1]; };
@@ -219,9 +226,9 @@ function outils() {
     return s.map((v, i) => +(100 * v / Math.max(1, n[i])).toFixed(1));
   };
 }
-/* des côtes vues de haut : nom, longitude et latitude, hauteur, cap, tangage, et sans l’Europe autour (le monde des voitures et du quad) */
+/* des côtes vues de haut, et l’herbe d’un aérodrome à hauteur de voiture : nom, longitude et latitude, hauteur, cap, tangage, et sans l’Europe autour (le monde des voitures et du quad) */
 const COTES = [['des Alpes à l’Italie, à 9 000 m', [7.4, 43.45], 9000, 60, -14], ['les îles d’Hyères, à 3 000 m', [6.6, 43.15], 3000, 265, -9], ['la Côte d’Azur des voitures et du quad, à 1 500 m', [7.15, 43.6], 1500, 235, -7, true],
-  ['la plage de Nice, à 40 m', [7.262, 43.6915], 40, 330, -10, true], ['Porquerolles, à 60 m', [6.2, 43.006], 60, 180, -10]];
+  ['la plage de Nice, à 40 m', [7.262, 43.6915], 40, 330, -10, true], ['Porquerolles, à 60 m', [6.2, 43.006], 60, 180, -10], ['l’aéroport de Nice, au ras de l’herbe', [7.2105, 43.6605], 6, 45, -14, true]];
 /* tests/safari/avion_croisiere.js fait les mêmes mesures dans le vrai Safari */
 if (require.main !== module) { module.exports = { outils, COTES }; return; }
 
