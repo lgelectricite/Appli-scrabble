@@ -41,6 +41,14 @@ exports.telephone = function (nom) {
   return a;
 };
 
+/* un iPhone simulé qui s’allume lance cent petits programmes d’un coup (widgets, actualités…) : la machine s’essouffle, et Safari perd l’image en plein chargement.
+   On attend que sa charge retombe, huit minutes au plus (ouvrir({ calme: true })) */
+exports.calme = async function () {
+  const t = Date.now(); let c;
+  do { await attends(10000); c = parseFloat(sh('sysctl -n vm.loadavg').replace(/^[{\s]+/, '').replace(',', '.')) || 0; } while (c >= 8 && Date.now() - t < 480000);
+  console.log('    la machine s’est calmée en ' + Math.round((Date.now() - t) / 1000) + ' s, charge ' + c);
+};
+
 /* un appui fait par la page : un sélecteur, ou un point de la fenêtre */
 const TOUCHE = quoi => {
   const e = typeof quoi === 'string' ? document.querySelector(quoi) : document.elementFromPoint(quoi[0], quoi[1]); if (!e) throw new Error('rien à toucher : ' + quoi);
@@ -99,7 +107,7 @@ exports.toilesDeLecture = force => {
 };
 exports.ouvrir = async function (o) {
   const iphone = o.sur === 'iphone', port = o.port || 4455, tel = iphone ? exports.telephone(o.appareil) : null, dit = [];
-  if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); }
+  if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); if (o.calme) await exports.calme(); }
   let D = null;
   const lance = () => { const x = D = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] }); x.stdout.on('data', q => dit.push(String(q))); x.stderr.on('data', q => dit.push(String(q))); x.on('exit', (c, sig) => { dit.push('safaridriver sorti (' + c + ', ' + sig + ')\n'); if (D === x) D = null; }); };
   function demande(m, u, corps, delai) {

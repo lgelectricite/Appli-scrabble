@@ -36,22 +36,13 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
 ## 3. Pour la session qui publie : défauts des pièces communes
-Vus en relisant pour un vrai iPhone, revus sur la version 76 ; rien n’y a été touché (règle du chantier).
-- **Gênant** · `js/sim/ecran.js:650-654` : en quittant l’avion ou la voiture, 58 à 71 Mo d’image restent pris. Réduire la toile à un pixel **avant** `dispose()` et `forceContextLoss()`. Crampons le contourne déjà (`quad-jeu.js`).
-- **Gênant** · `js/sim/ecran.js:372-383` et `600-607` : l’écran reste allumé pendant une pause oubliée. Rendre le verrou de veille dans `pause(true)`, comme le petit film l’est déjà ; la reprise le redemande.
-- **Gênant** · `css/games/avion.css:623, 634` et `css/games/voiture.css:480` : verrou de rotation mis, ces panneaux ne défilent pas au doigt (`touch-action: pan-y`). Mettre `pan-x pan-y`.
-- `js/sim/ecran.js:477-487` : `panne()` ne prévient pas le jeu ; dans l’avion et la voiture, le moteur sonne sous « Petite avarie ».
-- `css/style.css:182, 228-231, 724-726` : marge du haut comptée deux fois, la page défile pour rien.
-- `css/games/avion.css:402` : « Annuler » à 44 px ; `css/style.css:301` : boutons ronds à 42 px ; `css/style.css:575` : pastille « 1–6 » à 10,5 px sur toutes les tuiles.
-- `js/sim/monde.js:1494, 1932, 2342` et `js/sim/decor.js:752, 2940` : `setTimeout(…, 0)` ralentis par Safari pendant le chargement ; `ceder()` de `quad-decor.js` y remédie.
-- `js/sim/inclinaison.js:242-252` : téléphone très penché, la position de départ n’est jamais prise et rien ne le dit partout.
+Vus en relisant pour un vrai iPhone, revus sur la version 77 ; rien n’y a été touché (règle du chantier). La version 77 en a réparé les trois gênants (l’image gardée en mémoire après l’avion ou la voiture, l’écran allumé pendant une pause oubliée,
+les panneaux qui ne défilaient pas, verrou de rotation mis) et la plupart des petits. Restent :
 - `js/sfx.js:1166-1192` et `1476` : la musique d’une autre appli s’arrête au premier toucher. Ne préparer nos lecteurs que si notre musique est voulue.
-- `js/sim/charge.js:135-153` : dans l’avion et la voiture, un cache refusé n’est pas signalé (`memoire.plein` à mettre à vrai quand `ouvreCache()` rend `null`).
-- `js/sim/avion-jeu.js:3177` et `js/sim/voiture-jeu.js:1291` (écrite par `js/sim/ecran.js:517`) : « Image allégée pour ce téléphone » redite à chaque relance, même quand rien n’a baissé.
-- Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2240-2246`, relancés ligne 2557) ; petits objets créés à chaque image (`js/sim/commandes.js:406`, `js/sim/decor.js:764, 1062`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
-
-- Deux essais mesurent la mémoire au ramasse-miettes près et ont échoué une fois chacun sur GitHub, puis passé, sans que rien ait changé : `tests/test_voiture_modeles.js` (« aucun objet créé pour eux » : 1953 octets par image pour 1700)
-  et `tests/test_avion_systemes.js` (« mémoire : moins de 600 octets » : 1092 pour la Cigale). Relancer suffit ; mais ils peuvent retenir une publication : à prendre un jour sur plusieurs séries, en gardant la plus basse.
+- `js/sim/charge.js:137-155` : dans l’avion et la voiture, un cache refusé (`ouvreCache()` rend `null`) n’est pas signalé : `memoire.plein` à mettre à vrai dans ce cas aussi.
+- `css/games/avion.css:410` : « Annuler », dans la barre de chargement, à 44 px au lieu de 48.
+- Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2242-2248`, relancés ligne 2559) ; petits objets créés à chaque image (`js/sim/commandes.js:406`, `js/sim/decor.js:764`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
+- `tests/test_avion_systemes.js` mesure la mémoire au ramasse-miettes près (« moins de 600 octets » : 1092 pour la Cigale, une fois sur GitHub, sans que rien ait changé). Relancer suffit ; mais il peut retenir une publication.
 
 ## 4. Idées, sans urgence
 Relevées par quatre relecteurs neufs ; rien n’est commencé.

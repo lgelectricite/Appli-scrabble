@@ -1538,7 +1538,7 @@
       if (M && o.garde) M.retrouver(o.garde);
       var d = o.reprise || (X ? X.depart(M, depart()) : depart());
       return new Promise(function (ok, non) {
-        (function pas() { try { ouvert(); S.fenetre.suivre(d.x, d.z, 12, 0, 0); } catch (x) { non(x); return; } if (S.fenetre.reste) setTimeout(pas, 0); else ok(d); })();
+        (function pas() { try { ouvert(); S.fenetre.suivre(d.x, d.z, 12, 0, 0); } catch (x) { non(x); return; } if (S.fenetre.reste) (sim.charge && sim.charge.ceder || setTimeout)(pas, 0); else ok(d); })();
       });
     }).then(function (d) {
       ouvert();
@@ -1732,7 +1732,7 @@
       if (tMuet > 1.4) { tMuet = 0; perdu = true; pouce = false; secoue('medium'); auDoigt(''); H.toast('Capteur muet\u00a0: vous conduisez au doigt', 'mal'); }
       if (R.inclinaison && i && i.pose && i.pose() && P.phase === 'route' && !P.forcer && abs(moi.v.vitesse) > 1) e.pause(true, 'pose');
       tTravers = R.inclinaison && i && P.phase === 'route' && !i.muet() && !C.cmd.capteur.centre ? tTravers + dt : 0;
-      if (tTravers > 3) { tTravers = -60; H.toast('Tenez le téléphone moins de travers', 'aide'); }
+      if (tTravers > 3) { tTravers = -60; H.toast('Redressez l’image pour conduire', 'aide'); }
     }
     /* le capteur reparle : une seconde de mesures suivies, et l’on reprend l’inclinaison, sauf si le joueur s’est mis au pouce entre-temps */
     function capteurRevenu(ev) {
@@ -2100,7 +2100,7 @@
       P.phase = 'bilan'; K.carton = !o.tour; H.visible(false); r.fantome = P.rec && r.reussi && !o.garde ? P.rec.texte() : '';
       if (o.tour) { finir(r); return; }                                                                  /* chacun son tour : le téléphone passe au suivant */
       P.note = o.noter ? o.noter(r) : null; P.noteFaite = !!o.noter;
-      P.panneau = panneau(e, 'qj-p-fin', htmlFin(P, r, P.note), agir); cadrer();
+      P.panneau = panneau(e, 'qj-p-fin', htmlFin(P, r, P.note), agir); cadrer(); if (e.repos) e.repos();      /* carte de fin oubliée : le téléphone a le droit de s’éteindre */
       for (i = 0; i < 3; i++) if (r.etoiles[i]) joue('bip', { delai: 0.15 + 0.16 * i, hauteur: 1 + 0.16 * k++, volume: 0.6 });
     }
 

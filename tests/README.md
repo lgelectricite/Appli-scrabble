@@ -237,7 +237,9 @@ Chromium ne montre pas : les nuanceurs compilés par Apple, un vrai doigt sur la
 pédale, la mémoire des processus (trois sorties de suite comprises), une page qui
 tombe. Les photos sont dans les fichiers joints à l'essai. `[safari: crampons/iphone]`
 ou `[safari: crampons/mac]` ne prend qu'un des deux appareils. Un Mac peut manquer chez
-GitHub (« not acquired by Runner ») : on relance, rien n'est cassé.
+GitHub (« not acquired by Runner ») : on relance, rien n'est cassé. Un iPhone simulé
+qui vient de s'allumer surcharge sa machine, et Safari y perd l'image en plein
+chargement : l'essai attend donc qu'elle se calme, huit minutes au plus.
 
 Trois essais plus courts l'accompagnent. `crampons_amis` ne joue que la sortie à
 plusieurs ; il écrit, comme `crampons`, ce que met le courrier d'un joueur à l'autre, et
