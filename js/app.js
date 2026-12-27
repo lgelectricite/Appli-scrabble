@@ -3976,7 +3976,8 @@
 
   function hostStartGame(pret) { // pret === true : le dictionnaire est venu, ou ne viendra pas
     if (pret !== true && !dict && (pendingGame === 'motus' || pendingGame === 'pendu')) { // ces jeux valident au dictionnaire. On l'attend avant de compter les joueurs : un ami arrivé entre-temps resterait à la porte
-      dicoIci(true).then(function (la) { if (la) hostStartGame(true); });
+      var salon = onlineCode; // fermé entre-temps, et un autre ouvert : celui-là n'a encore rien demandé
+      dicoIci(true).then(function (la) { if (la && onlineCode === salon) hostStartGame(true); });
       return;
     }
     hostPeers = connectedGuests();

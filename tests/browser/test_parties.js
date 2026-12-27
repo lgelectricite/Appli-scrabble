@@ -271,6 +271,12 @@ const { demarrer } = require('../relais-local.js');      // jamais le vrai relai
     const n5 = await D.arrive(), table = await h.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-partie') || 'null'); return g && g.state.players.map(x => x.name).join(' '); });
     check('en ligne, un ami arrive pendant que le dictionnaire de l’hôte se charge : il est de la partie', n5 > 0 && table === 'Papa Lou Tom' && (await ecran(lou)) === 'screen-mini' && (await ecran(tom)) === 'screen-mini', [n5, table, await ecran(h), await ecran(lou), await ecran(tom)]);
     for (const x of [h, lou, tom]) await x.context().close();
+
+    const h2 = await telephone(), lou2 = await telephone(), tom2 = await telephone(); D = await retient(h2); const un = await heberge(h2, 'pendu', 'Papa'); await rejoint(lou2, un, 'Lou', h2, 2);
+    await h2.click('#btn-host-start'); await pause(300); await h2.click('#screen-host [data-back]'); await h2.waitForSelector('#screen-home.active'); const autre = await heberge(h2, 'pendu', 'Papa'); await rejoint(tom2, autre, 'Tom', h2, 2);
+    const n6 = await D.arrive(); check('« Commencer », puis ce salon fermé et un autre ouvert : le nouveau ne commence pas tout seul', n6 > 0 && un !== autre && (await ecran(h2)) === 'screen-host' && (await ecran(tom2)) === 'screen-online', [n6, un, autre, await ecran(h2), await ecran(tom2)]);
+    await h2.click('#btn-host-start'); const part = await tom2.waitForSelector('#screen-mini.active').then(() => true, () => false); check('… et il commence quand on le lui demande', part, await ecran(tom2));
+    for (const x of [h2, lou2, tom2]) await x.context().close();
   }
 
   if (partie('accueil')) {
