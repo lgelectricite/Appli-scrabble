@@ -798,9 +798,10 @@ function site() {
       const m = !H.sansRange && /^bytes=(\d+)-(\d*)$/.exec(q.headers.range || ''), n = b.length, a = m ? +m[1] : 0, z = m && m[2] ? Math.min(+m[2], n - 1) : n - 1, t = { 'content-type': types[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': z - a + 1 };
       if (m) t['content-range'] = 'bytes ' + a + '-' + z + '/' + n;
       if (terrain) H.demandes.push([terrain, a, z, Date.now()]);
+      /* q.socket : une demande qui attend derrière la réponse d’avant n’apprend jamais, par r, que la ligne est coupée ; elle compterait des octets qui ne partent pas */
       const envoie = x => { if (terrain) H.octets[terrain] = (H.octets[terrain] || 0) + x.length; return r.write(x); }, fin = gros && H.coupe !== null ? Math.min(z + 1, Math.max(a, H.coupe)) : z + 1;
       r.writeHead(m ? 206 : 200, t);
-      const suite = i => { if (r.destroyed) return; if (gros && H.panne) { r.destroy(); return; } if (gros && H.retiens) { setTimeout(() => suite(i), 30); return; } if (i >= fin) { if (fin <= z) setTimeout(() => r.destroy(), 20); else r.end(); return; } const x = b.subarray(i, Math.min(fin, i + (gros && H.lent ? 65536 : 1e9))); envoie(x); if (gros && H.lent) setTimeout(() => suite(i + x.length), H.lent); else suite(i + x.length); };
+      const suite = i => { if (r.destroyed || q.socket.destroyed) return; if (gros && H.panne) { r.destroy(); return; } if (gros && H.retiens) { setTimeout(() => suite(i), 30); return; } if (i >= fin) { if (fin <= z) setTimeout(() => r.destroy(), 20); else r.end(); return; } const x = b.subarray(i, Math.min(fin, i + (gros && H.lent ? 65536 : 1e9))); envoie(x); if (gros && H.lent) setTimeout(() => suite(i + x.length), H.lent); else suite(i + x.length); };
       suite(a);
     });
   });
