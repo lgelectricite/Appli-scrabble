@@ -91,7 +91,7 @@ async function jusqua(c, ms) { for (let t = Date.now(); Date.now() - t < ms;) { 
   H.lien.ws.terminate();
   await jusqua(() => A.lien.hoteAbsent, 3000);
   check('l’invité sait que l’hôte s’est absenté, puis qu’il est revenu', await jusqua(() => A.etats.length && !A.lien.hoteAbsent && H.lien.estOuvert(), 6000), A.etats);
-  await pause(700);
+  await pause(1700);
   check('il a redit bonjour une fois, pas deux', A.bonjours - avant === 1, A.bonjours - avant);
 
   console.log('--- Deux pages du même téléphone, à la même place ---');
