@@ -2075,16 +2075,17 @@
     clearTimeout(sauveMinuteur);
     sauveMinuteur = setTimeout(function () { sauveMinuteur = null; sauveMaintenant(); }, 250);
   }
-  /* L'hôte d'une partie en ligne peut avoir l'appli ouverte dans deux onglets. La partie est à la dernière page qui l'a ouverte : l'autre
-     a vieilli, elle ne la rejoint plus d'elle-même (tout le monde reviendrait en arrière). Un téléphone qui ne garde rien : on n'en sait rien */
+  /* L'hôte d'une partie en ligne peut avoir l'appli ouverte dans deux onglets. La partie est à la dernière page qui l'a ouverte (« la » : le
+     relais l'y a rejointe) : l'autre a vieilli, elle ne la rejoint plus d'elle-même, tout le monde reviendrait en arrière. Une page qui la
+     demande sans jamais arriver au relais n'arrête personne. Un téléphone qui ne garde rien : on n'en sait rien */
   var PAGE_CLE = 'gg-page', PAGE = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), pageSure = false;
-  function prendsPage(code) {
-    ecris(PAGE_CLE, { code: code, page: PAGE });
+  function prendsPage(code, la) {
+    ecris(PAGE_CLE, { code: code, page: PAGE, la: !!la });
     pageSure = (lis(PAGE_CLE, null) || {}).page === PAGE;
   }
   function autrePage(code) {
     var q = pageSure ? lis(PAGE_CLE, null) : null;
-    return !!q && q.code === code && q.page !== PAGE;
+    return !!q && !!q.la && q.code === code && q.page !== PAGE;
   }
   /* un jeu peut dire qu'il n'y a rien à reprendre (Bonbons sur sa carte, les simulateurs, qui gardent tout eux-mêmes) :
      ni sauvegarde, ni « la partie en cours sera perdue » en quittant */
@@ -4472,7 +4473,7 @@
       cle: cle || undefined,
       ailleurs: function () { return !!onlineCode && autrePage(onlineCode); },
       onPret: function (c) {
-        if (!code) prendsPage(c);
+        prendsPage(c, true);
         onlineCode = c;
         if (enJeu || gameStarted()) {
           setNetBanner(false);

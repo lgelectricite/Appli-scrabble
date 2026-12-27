@@ -277,11 +277,15 @@ function mandataire(portEcoute, portRelais) {
     const H1 = H.page, H2 = await H.ctx.newPage(), partie = p => p.evaluate(() => localStorage.getItem('gg-partie'));
     await H1.evaluate(() => { const s = window.setTimeout; window.setTimeout = (f, d, ...a) => s(f, d === 40000 ? 200 : d, ...a); });
     H2.on('pageerror', e => { failures++; console.log('  FAIL JS (Loïc, 2e onglet) ' + e.message); });
+    /* une autre page l'a demandée, mais n'est jamais arrivée au relais (fermée aussitôt) : celle-ci continue, et enregistre */
+    const reprise = await H1.evaluate(() => { const q = JSON.parse(localStorage.getItem('gg-page')); localStorage.setItem('gg-page', JSON.stringify({ code: q.code, page: 'jamais-la', la: false })); return [q.la, JSON.parse(localStorage.getItem('gg-partie')).ts]; });
+    await dire(M, 'encore-toi'); await aLu(H1, 'encore-toi', 8000); await (await H1.evaluate(() => /À vous/.test(document.getElementById('mini-turn').textContent)) ? H1 : M.page).locator('.p4-cell[data-col="5"]').first().click();
+    check('une page qui demande la partie sans jamais arriver n’arrête pas celle qui la tient : elle enregistre toujours', reprise[0] === true && await H1.waitForFunction(t => JSON.parse(localStorage.getItem('gg-partie')).ts > t, reprise[1], { timeout: 8000 }).then(() => true, () => false), reprise);
     /* sur un téléphone, l'onglet que l'on ne regarde pas est figé : il n'apprend rien avant qu'on le regarde de nouveau */
     let degele; const gel = new Promise(f => { degele = f; });
     await H1.route('**/gel', r => gel.then(() => r.fulfill({ body: '' })));
-    const fige = H1.evaluate(() => { const x = new XMLHttpRequest(); x.open('GET', 'gel', false); x.send(); });
     const avantH2 = await discs(M.page), nH = prox.total();
+    const fige = H1.evaluate(() => { const x = new XMLHttpRequest(); x.open('GET', 'gel', false); x.send(); });
     await H2.goto(URL_APP);
     await H2.waitForSelector('#btn-reprise');
     await H2.click('#btn-reprise');
