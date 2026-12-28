@@ -1823,7 +1823,7 @@
     var THREE = A.THREE, M = A.monde, UM = M.uniformes || {}, q = A.q, NP = q.bouffees, MAXP = q.nuages * NP + 260, CEL = 8, PORTEE = 17000;
     /* en Europe, ceux que l’on regarde d’abord, et eux seuls sont dessinés : ils peuvent être bien plus nombreux, un sur chaque ombre ; vus de haut (plongee : 0 à 1), jusqu’à LOIN,
        et leurs ombres s’arrêtent avec eux */
-    var uPortee = A.europe && UM.mNuagesP, NB = Math.round(q.nuages * (uPortee ? 2.6 : 1)), LOIN = 34000, plongee = 0, portee = PORTEE, manque = 1e9, VP = new THREE.Matrix4();
+    var uPortee = A.europe && UM.mNuagesP, NB = Math.round(q.nuages * (uPortee ? 2.6 : 1)), LOIN = 34000, plongee = 0, portee = PORTEE, lente = 0, manque = 1e9, VP = new THREE.Matrix4();
     A.texNuage = A.texNuage || plancheVolutes(A);
     /* un nuage : cellule, place dans l’espace du bruit des ombres (il suit donc son ombre au sol), forme, bouffées */
     var liste = [], libre = [], parCle = new Map(), i;
@@ -1876,9 +1876,9 @@
         'void main() { gl_Position = vec4(2., 2., 2., 1.); vQ = position.xy * .5 + .5; vM = vec4(0.); vP = vO = vL = vH = vT = vC = vec3(0.); vB = vec4(1.);',
         '  ivec2 c = uCase + ivec2(iL.xy); float h = hache(c + ivec2(5000, -3000)); vec2 j = .2 + .6 * vec2(h, fract(h * 7.13)), r = (iL.xy + j - uPart) * uVue.x; float D = length(r);',
         '  float al = smoothstep(uVue.z * .86, uVue.z, D) * (1. - smoothstep(uBase.y * .8, uBase.y, D)) * uVue.w; if (al < .004) return;',
-        '  float v = texelFetch(mGrain, ivec2((vec2(c & 7) + j) / 8. * vec2(textureSize(mGrain, 0))), 0).a, k = smoothstep(uVue.z, 2.2 * uVue.z, D);',
+        '  float v = texelFetch(mGrain, ivec2((vec2(c & 7) + j) / 8. * vec2(textureSize(mGrain, 0))), 0).a, k = smoothstep(uBase.w, 2.2 * uBase.w, D);',
         '  v = mix(v, .5 + 1.15 * (.6 * dBruit(vec2(c) / 2.7 + 40.) + .4 * dBruit(vec2(c) / 13. + 7.) - .5), .75 * k);',       // le bruit des ombres revient tous les 9 km : de loin, on le verrait
-        '  float sur = v - uVue.y - .05 * (hache(c) - .3); if (sur < 0.) return; al *= mix(1., smoothstep(0., .05, sur), min(1., k * 12.)); if (al < .004) return;',       // et en fondu : de plus près, il décide moins
+        '  float sur = v - uVue.y - .05 * (hache(c) - .3); if (sur < 0.) return; al *= smoothstep(0., .05 * min(1., k * 12.) + 1e-5, sur); if (al < .004) return;',       // et en fondu, d’autant plus court qu’il décide moins
         '  etat = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u); float s = smoothstep(uVue.y - .02, uVue.y + .22, v), R = mix(260., 900., pow(s, .8)) * (.8 + .5 * tire()), H = R * mix(.45, 1.05, tire() * (.4 + .6 * s)), ex = .75 + .5 * tire(), an = tire() * 6.28, y = uBase.x + (tire() - .5) * 90.;',
         '  float un = max(uBase.z, smoothstep(38000., 50000., D)), e = tire() * 6.28; vec3 o = vec3(0., .24 * H, 0.); vec2 t = vec2(mix(.80, .98, un), mix(.52, .62, un)) * R;',
         '  if (iL.z > .5) { al *= 1. - un; if (al < .004) return; e += iL.z * 2.4; o = iL.z > 1.5 ? vec3(cos(e) * .24 * R, .66 * H, sin(e) * .24 * R) : vec3(cos(e) * .55 * R, .20 * H, sin(e) * .55 * R); t = vec2(iL.z > 1.5 ? .44 : .50) * R; }',
@@ -1992,10 +1992,12 @@
         portee += tout ? v - portee : borne(v - portee, -4000 * dt, 4000 * dt); uPortee.value.set(portee * .8, portee, plongee);
         VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         baseLoin += tout || !loin.visible ? A.met.base - baseLoin : borne(A.met.base - baseLoin, -20 * dt, 20 * dt);       // le plafond change : ils glissent, comme ceux de près
+        /* la portée va et vient de un à quatre kilomètres dès que l’avion tourne : ce qui choisit les nuages du lointain ne la suit que de loin, sinon ils s’allument et s’éteignent par dizaines */
+        lente += tout || !loin.visible ? portee - lente : borne(portee - lente, -150 * dt, 150 * dt);
         v = plongee * (1 - plein) * couv;
         if ((loin.visible = v > .01)) {
           dx = (c.x / ech + dec[0]) * CEL; dz = (c.z / ech + dec[1]) * CEL; i = Math.floor(dx); j = Math.floor(dz);
-          uL.uCase.value[0] = i; uL.uCase.value[1] = j; uL.uPart.value.set(dx - i, dz - j); uL.uVue.value.set(ech / CEL, seuil, portee, v); uL.uBase.value.set(baseLoin, AULOIN, A.qualite === 'eco' ? 1 : 0, 0);
+          uL.uCase.value[0] = i; uL.uCase.value[1] = j; uL.uPart.value.set(dx - i, dz - j); uL.uVue.value.set(ech / CEL, seuil, portee, v); uL.uBase.value.set(baseLoin, AULOIN, A.qualite === 'eco' ? 1 : 0, lente);
         }
       }
       if (api.image % (plongee ? 8 : 20) === 0 || sale || tout) { recenser(sale || tout); sale = false; } api.image++;

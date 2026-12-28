@@ -2108,7 +2108,7 @@
     /* le texte du cadre : 0 dessous, 1 dessus, 2 à droite, 4 à gauche. Là, passerait-il sur le bandeau de conseil (bande : sa place, mesurée par placeConseil), sur « Volets », derrière le
        bandeau de panne, ou derrière le tableau ouvert et les chiffres posés dessus ? */
     function masque(k) {
-      var b = bande, c = !H.couvre && colonne(), l = max(60, demi()), x = V.px + (k === 2 ? taille + 8 + l : k === 4 ? -taille - 8 - l : 0), y = hautDe(k), r = cache.tcd === k ? 2 : 8;
+      var b = bande, c = !H.couvre && colonne(), l = max(60, demi()), x = V.px + (k === 2 ? taille + 8 + l : k === 4 ? -taille - 8 - l : biais), y = hautDe(k), r = cache.tcd === k ? 2 : 8;
       if (c && y + 20 > c.h - r && y < c.b + r && (R.gaucher ? x - l < c.x + r : x + l > c.x - r)) return true;
       if (H.couvre) { if (y + 20 > ecran.h - H.couvre - 50 - r) return true; }
       else if (H.annonce) {
@@ -2120,6 +2120,13 @@
     /* la moitié de la largeur du texte, et le haut de sa ligne */
     function demi() { return 3.6 * (cache.cd || '').length + 4; }
     function hautDe(k) { return V.py + (k === 2 || k === 4 ? -10 : k ? -taille - 24 : sous); }
+    /* Dehors, par fort vent de travers, la piste vient contre les touches « Volets ». Son texte, dessous ou dessus, ne passe pas derrière elles : il s’arrête à leur bord, et reste contre son cadre */
+    var biais = 0;
+    function decale() {
+      var c = !H.couvre && K.nom !== 'pilote' && colonne(), l = max(60, demi()), y, e; if (!c) return 0;
+      y = hautDe(cache.tcd === 1 ? 1 : 0); e = R.gaucher ? c.x + 8.5 - V.px + l : V.px + l + 8.5 - c.x;
+      return e > 0 ? (R.gaucher ? 1 : -1) * min(e, taille + l) * borne(min(y + 52 - c.h, c.b + 32 - y) / 24, 0, 1) : 0;
+    }
     /* la distance du cadre ne se lit ni sous le rond du vecteur vitesse (x, y), ni sous les barres du directeur : elle descend juste dessous, et n’en remonte que s’il y a de la marge ; trop loin de son cadre, elle passe au-dessus de lui, si le ruban de cap lui laisse la place */
     function descend(x, y, croix) {
       sous = taille + 5;
@@ -2131,11 +2138,11 @@
     /* (x, y) : le milieu de ce qui gêne, l et h : ses demi-côtés */
     function evite(x, y, l, h) {
       var r = cache.bas ? 8 : 0, t = V.py + sous;
-      if (abs(V.px - x) < l + demi() + r && t + 18 > y - h - r && t < y + h + r) sous = max(sous, y + h + 2 - V.py);
+      if (abs(V.px + biais - x) < l + demi() + r && t + 18 > y - h - r && t < y + h + r) sous = max(sous, y + h + 2 - V.py);
     }
     /* dessus ou à côté du cadre, le rond ou une barre passerait-il sur le texte ? */
     function barre(k, x, y, croix) {
-      var l = demi(), r = cache.tcd === k ? 0 : 6, u = V.px + (k === 2 ? taille + 8 + l : k === 4 ? -taille - 8 - l : 0), t = hautDe(k);
+      var l = demi(), r = cache.tcd === k ? 0 : 6, u = V.px + (k === 2 ? taille + 8 + l : k === 4 ? -taille - 8 - l : biais), t = hautDe(k);
       function sur(x, y, a, h) { return abs(u - x) < a + l + r && t + 18 > y - h - r && t < y + h + r; }
       return sur(x, y, 24, 12) || croix && (sur(x, y - FY * 46, 42, 2) || sur(x + FX * 58, y, 1, 42));
     }
@@ -2190,12 +2197,12 @@
           cad = true;
           s = g.type === 'anneau' || g.type === 'cible' || g.type === 'feu' ? borne(g.rayon / V.z / tv * H2 * 1.12, 17, H2 * (g.type === 'anneau' ? 0.62 : 0.3)) : g.type === 'entree' ? 26 : 18;
           taille += (s - taille) * min(1, dt * 12 + (dt ? 0 : 1));
-          place(E.cible, V.px, V.py);
+          place(E.cible, V.px, V.py); biais = decale();
           if (vv) descend(vx, vy, croix); else sous = taille + 5;
           q = cache.tcd === 1; k = dedans ? taille < 60 ? 2 : 1 : sous - taille > (q ? 46 : 52) && V.py - taille > ecran.marges.h + (q ? 72 : 80) && !masque(1) ? 1 : 0; if (masque(k)) k = k === 2 ? masque(4) ? 3 : 4 : k || masque(1) ? 3 : 1;          /* 3 : pas de place, il se tait */
           if (vv && k === 1 && barre(1, vx, vy, croix)) k = !masque(2) && !barre(2, vx, vy, croix) ? 2 : !masque(4) && !barre(4, vx, vy, croix) ? 4 : 3;
-          if (abs(taille - (cache.tc || 0)) > 0.4 || cache.tcd !== k || abs(sous - (cache.tdy || 0)) > 0.6) { cache.tc = taille; cache.tdy = sous; cache.tcd = q = k; E.cibleT.style.opacity = q === 3 ? '0' : ''; for (k = 0; k < 4; k++) E.coins[k].style.transform = 'translate3d(' + (COINS[k][0] * taille).toFixed(1) + 'px,' + (COINS[k][1] * taille).toFixed(1) + 'px,0) rotate(' + k * 90 + 'deg)'; if (q !== 3) E.cibleT.style.transform = q === 4 ? 'translate3d(-100%,-10px,0) translateX(' + (-taille - 8).toFixed(1) + 'px)' : q === 2 ? 'translate3d(' + (taille + 8).toFixed(1) + 'px,-10px,0)' : 'translate3d(-50%,' + (q ? -taille - 24 : sous).toFixed(1) + 'px,0)'; }    // au poste, à côté : dessous, il y a les boutons, et dessus le conseil
-          k = cache.tcd; nom = V.px + (k === 2 ? taille + 8 + demi() : k === 4 ? -taille - 8 - demi() : 0);
+          if (abs(taille - (cache.tc || 0)) > 0.4 || cache.tcd !== k || abs(sous - (cache.tdy || 0)) > 0.6 || abs(biais - (cache.tdx || 0)) > 0.6) { cache.tc = taille; cache.tdy = sous; cache.tdx = biais; cache.tcd = q = k; E.cibleT.style.opacity = q === 3 ? '0' : ''; for (k = 0; k < 4; k++) E.coins[k].style.transform = 'translate3d(' + (COINS[k][0] * taille).toFixed(1) + 'px,' + (COINS[k][1] * taille).toFixed(1) + 'px,0) rotate(' + k * 90 + 'deg)'; if (q !== 3) E.cibleT.style.transform = q === 4 ? 'translate3d(-100%,-10px,0) translateX(' + (-taille - 8).toFixed(1) + 'px)' : q === 2 ? 'translate3d(' + (taille + 8).toFixed(1) + 'px,-10px,0)' : 'translate3d(-50%,' + (q ? -taille - 24 : sous).toFixed(1) + 'px,0) translateX(' + biais.toFixed(1) + 'px)'; }    // au poste, à côté : dessous, il y a les boutons, et dessus le conseil
+          k = cache.tcd; nom = V.px + (k === 2 ? taille + 8 + demi() : k === 4 ? -taille - 8 - demi() : biais);
           classe('nu', E.cible, 'nu', g.type === 'piste' && P.assiste && !a.panne && g.dist < P.F.approche);
           E.cible.style.opacity = (g.type === 'anneau' ? lisse(1.0, 0.7, taille / (H2 * 0.62)) : 1).toFixed(2);
         } else {

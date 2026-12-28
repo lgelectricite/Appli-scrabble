@@ -892,7 +892,7 @@
     /*
      * De près, quatre trains de vagues, chacun dans son carreau : 7, 30, 127 et 641 m. Vu de haut, un carreau ne tient plus que quelques points et l'œil ne voit plus que
      * lui, répété comme un tissu matelassé. Chaque train s'efface donc avec la distance, et sa part passe dans la rugosité : la largeur du reflet ne change pas. Les deux
-     * petits, qu'on ne distingue plus bien avant, sont alors relus en plus grand (223 m, puis 2 903 et 397 m), tournés autrement : pas une lecture de plus.
+     * petits, qu'on ne distingue plus bien avant, sont alors relus en plus grand (223 m, puis 2 903 m, tournés autrement ; 397 m, dans le même sens) : pas une lecture de plus.
      */
     '  float ka = step( 700.0, dist ), kb = step( 1900.0, dist ), kh = step( 4000.0, dist );',
     '  float km = smoothstep( 700.0, 1700.0, dist ), kl = smoothstep( 4000.0, 10000.0, dist ), fb = 1.0 - smoothstep( 700.0, 1900.0, dist );',

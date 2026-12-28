@@ -138,7 +138,7 @@
    *   onPret(code)      — connecté et accepté (la première fois)
    *   onRetour()        — reconnecté après une coupure
    *   onPair(pair)      — un nouveau correspondant (hôte : chaque invité)
-   *   onErreur(txt, definitif, pourquoi) — pourquoi : « inconnu » quand le relais, joint, ne connaît plus ce code ; « parti » quand il annonce que l'hôte ne revient pas
+   *   onErreur(txt, definitif, pourquoi) — pourquoi : « inconnu » quand le relais, joint, ne connaît plus ce code
    *   onEtat(txt)       — « Reconnexion… », « L'hôte a perdu la connexion… », '' quand tout va bien
    * }
    */
@@ -314,11 +314,11 @@
       // Fin annoncée (l'hôte a quitté, ou n'est pas revenu à temps). Un relais
       // d'ancienne génération l'annonce dès la moindre coupure : dans ce cas
       // (ni adieu, ni absence annoncée), on laisse une chance à l'hôte.
-      if (this.adieu || this.hoteAbsent) { this._fin('L’hôte a quitté la partie.', 'parti'); return; } // le relais oublie ce code avec lui
+      if (this.adieu || this.hoteAbsent) { this._fin('L’hôte a quitté la partie.', 'inconnu'); return; } // le relais oublie ce code avec lui
       this._hoteAbsent();
       clearTimeout(this.attenteHote);
       this.attenteHote = setTimeout(function () {
-        if (self.hoteAbsent) self._fin('L’hôte a quitté la partie.', 'parti');
+        if (self.hoteAbsent) self._fin('L’hôte a quitté la partie.', 'inconnu');
       }, ATTENTE_HOTE);
       return;
     }

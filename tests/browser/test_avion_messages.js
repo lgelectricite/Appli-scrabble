@@ -167,6 +167,14 @@ function but([gaucher, vue]) {
   for (let i = 0; i < 12; i++) { j.K.maj(0.02); j.bord.maj(0.1); pose(P.a.x, P.a.y, P.a.z - 12000); H.image(0.1); H.textes(); }      /* le texte de l’étiquette s’écrit là */
   cam.updateMatrixWorld(); const c = cam.matrixWorld.elements, R = Math.PI / 180, vu = e => { for (let q = e; q && q.id !== 'sim-plein'; q = q.parentElement) { const s = getComputedStyle(q); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.35) return false; } return true; };
   const boite = e => { const o = document.createRange(); o.selectNodeContents(e); return e.nodeName === 'svg' ? e.getBoundingClientRect() : o.getBoundingClientRect(); }, W = document.getElementById('sim-plein'), obst = [...W.querySelectorAll('.sk-mot.on, [data-id="aerofreins"], [data-id="volets+"], [data-id="volets-"]')].filter(vu).map(e => [e.dataset.id || 'bandeau de panne', e.getBoundingClientRect(), /sim-rond/.test(e.className)]);
+  /* tout près des touches, dehors, du côté de l’image : le cadre du but se voit en entier, et son étiquette se tait (tus) ; quand elle parle, à combien de points est-elle du cadre, au plus (loin) ? */
+  let tus = 0, loin = 0, lus = 0; const bord = obst.filter(o => /^volets/.test(o[0])).map(o => gaucher ? o[1].right : o[1].left).reduce((a, b) => gaucher ? Math.max(a, b) : Math.min(a, b), gaucher ? -1e9 : 1e9);
+  const pres = () => {
+    const C = W.querySelector('.av-cible'), e = W.querySelector('.av-cible span'); if (vue === 'pilote' || !vu(C)) return; const l = [...C.querySelectorAll('i')].map(q => q.getBoundingClientRect()), f = { l: Math.min(...l.map(r => r.left)), t: Math.min(...l.map(r => r.top)), r: Math.max(...l.map(r => r.right)), b: Math.max(...l.map(r => r.bottom)) };
+    if (gaucher ? f.l < bord : f.r > bord) return; lus++;
+    if (vu(e)) { const q = boite(e); loin = Math.max(loin, Math.hypot(Math.max(0, f.l - q.right, q.left - f.r), Math.max(0, f.t - q.bottom, q.top - f.b))); return; }
+    tus++;
+  };
   const lis = () => {
     H.image(0.1); H.image(0);
     [['étiquette', '.av-cible span'], ['flèche', '.av-fleche svg'], ['distance', '.av-fleche-d']].forEach(([n, s]) => {
@@ -182,9 +190,9 @@ function but([gaucher, vue]) {
   const B = obst.filter(o => o[2]).map(o => o[1]), tv = Math.tan(cam.fov * R / 2), th = tv * cam.aspect, bas = Math.max(...B.map(r => r.bottom)) + 30, X = Math.max(...B.map(r => r.right)) + 60;
   for (let y = Math.min(...B.map(r => r.top)) - 60; y < bas; y += 4) for (let x = Math.min(...B.map(r => r.left)) - 60; x < X; x += 12) {
     const u = (2 * x / j.e.l - 1) * th, v = (1 - 2 * y / j.e.h) * tv, d = k => c[12 + k] + (c[k] * u + c[4 + k] * v - c[8 + k]) * 12000;
-    pose(d(0), d(1), d(2)); lis();
+    pose(d(0), d(1), d(2)); lis(); pres();
   }
-  P.cible = g0; fige.remove(); return { mal, vus };
+  P.cible = g0; fige.remove(); return { mal, vus, tus, loin, lus };
 }
 
 /*
@@ -412,9 +420,10 @@ async function reperes([penche, gaucher, assiste]) {
       }
       if (panne) await image('pente-' + l + '-' + h);
       if (!panne || l < 600) continue;
-      q = { mal: {}, vus: [0, 0] };
-      for (const vue of ['poursuite', 'pilote']) for (const gaucher of [false, true]) { const r = await p.evaluate(but, [gaucher, vue]); Object.assign(q.mal, r.mal); q.vus = q.vus.map((n, i) => n + r.vus[i]); }
+      q = { mal: {}, vus: [0, 0], tus: 0, loin: 0, lus: 0 };
+      for (const vue of ['poursuite', 'pilote']) for (const gaucher of [false, true]) { const r = await p.evaluate(but, [gaucher, vue]); Object.assign(q.mal, r.mal); q.vus = q.vus.map((n, i) => n + r.vus[i]); q.tus += r.tus; q.lus += r.lus; q.loin = Math.max(q.loin, Math.round(r.loin)); }
       check(l + ' × ' + h + ', moteur en feu : le but peut être n’importe où, son étiquette et sa flèche ne passent ni sur le bandeau de panne, ni sur les touches de l’aile (' + q.vus.join(' et ') + ' fois lues)', !Object.keys(q.mal).length && q.vus[0] > 100 && q.vus[1] > 1000, q);
+      check(l + ' × ' + h + ' : tout contre les touches « Volets », le but garde son nom, à côté de son cadre', q.tus < q.lus / 50 && q.lus > 200 && q.loin < 40, [q.tus, q.lus, q.loin]);
     }
   }
   await browser.close();

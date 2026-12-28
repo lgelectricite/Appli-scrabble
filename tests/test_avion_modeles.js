@@ -48,4 +48,38 @@ for (const id of Object.keys(MO.FICHES)) {
   check(id + ' : ses pièces transparentes viennent après les nuages quand rien ne peut le cacher, avant eux sinon', avant.length >= 4 && Math.max(...avant) < 38 && apres.every((r, i) => r === avant[i] + 40) && Math.max(...apres) < 50 && p === 1 && retour.join() === avant.join(), avant.join(' ') + ' puis ' + apres.join(' '));
   const pose = MO.creer(id, { THREE, qualite: 'normale', livree: 0, sansCockpit: true, fixe: true, monde: { nuit: 1, decor: { degage: true } } }), l = []; pose.maj(e, 0.05); pose.groupe.traverse((o) => { if (o.material && o.material.transparent) l.push(o.renderOrder); }); check(id + ' : posé dans le décor, il reste derrière les nuages', Math.max(...l) < 38, l.join(' ')); v.detruire(); pose.detruire();
 }
+/*
+ * Le train des avions de ligne. Rentré, il tient dans l’aile et dans le ventre : l’avion est dessiné à plat, sans couleurs, dans un tampon de profondeur ; de haut et de tout autour, puis de dessous, on compte ce
+ * qui se voit du train. En se couchant, la contrefiche reste accrochée à sa jambe.
+ */
+const DU_TRAIN = /^(retrait|jambe|roue|bras|bogie|bielle)/, PAS = 0.04;
+function sommets(K, geo) { const p = geo.attributes.position.array, si = geo.attributes.skinIndex.array, r = new Float32Array(p.length); for (let i = 0; i < p.length; i += 3) { const m = K.S.os[si[i / 3 * 4]].m; for (let k = 0; k < 3; k++) r[i + k] = m[k * 4] * p[i] + m[k * 4 + 1] * p[i + 1] + m[k * 4 + 2] * p[i + 2] + m[k * 4 + 3]; } return r; }
+/* en cm², pièce par pièce, ce que l’on voit du train depuis la direction (site, azimut) ; azimut 0 : de derrière */
+function vus(K, geo, site, az) {
+  const P = sommets(K, geo), ix = geo.index.array, si = geo.attributes.skinIndex.array, os = K.S.os, e = site * Math.PI / 180, a = az * Math.PI / 180, d = [Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)], u = [Math.cos(a), 0, -Math.sin(a)], v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+  const n = P.length / 3, A = new Float32Array(n), B = new Float32Array(n), D = new Float32Array(n), le = (i, q) => P[i * 3] * q[0] + P[i * 3 + 1] * q[1] + P[i * 3 + 2] * q[2], train = os.map((o) => DU_TRAIN.test(o.nom)); let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+  for (let i = 0; i < n; i++) { A[i] = le(i, u); B[i] = le(i, v); D[i] = le(i, d); if (train[si[i * 4]]) { a0 = Math.min(a0, A[i]); a1 = Math.max(a1, A[i]); b0 = Math.min(b0, B[i]); b1 = Math.max(b1, B[i]); } }
+  const L = Math.ceil((a1 - a0) / PAS) + 1, H = Math.ceil((b1 - b0) / PAS) + 1, Z = new Float32Array(L * H).fill(-1e9), Q = new Int16Array(L * H).fill(-1), r = {};
+  for (let t = 0; t < ix.length; t += 3) {
+    const [i, j, k] = [ix[t], ix[t + 1], ix[t + 2]], X = [i, j, k].map((q) => (A[q] - a0) / PAS), Y = [i, j, k].map((q) => (B[q] - b0) / PAS), s = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]); if (Math.abs(s) < 1e-9) continue;
+    for (let y = Math.max(0, Math.ceil(Math.min(...Y))); y <= Math.min(H - 1, Math.floor(Math.max(...Y))); y++) for (let x = Math.max(0, Math.ceil(Math.min(...X))); x <= Math.min(L - 1, Math.floor(Math.max(...X))); x++) {
+      const p = ((x - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (y - Y[0])) / s, q = ((X[1] - X[0]) * (y - Y[0]) - (x - X[0]) * (Y[1] - Y[0])) / s; if (p < 0 || q < 0 || p + q > 1) continue;
+      const z = D[i] + (D[j] - D[i]) * p + (D[k] - D[i]) * q, m = y * L + x; if (z > Z[m]) { Z[m] = z; Q[m] = train[si[i * 4]] ? si[i * 4] : -1; }
+    }
+  }
+  for (const q of Q) if (q >= 0) r[os[q].nom.replace(/[P\d-]+$/, '')] = (r[os[q].nom.replace(/[P\d-]+$/, '')] || 0) + PAS * PAS * 1e4; return r;
+}
+for (const id of ['comete', 'zenith']) {
+  const v = MO.creer(id, { THREE, qualite: 'normale', livree: 0, sansCockpit: true, fixe: true, monde: { nuit: 0 } }), K = v.K, os = K.S.os, pose = (train, volets) => v.maj({ x: 0, y: 900, z: 0, regime: 0.7, train, volets, hauteur: 900, auSol: false, vi: 120, vsol: 120 }, 0); let geo = null; v.exterieur.traverse((o) => { if (!geo && o.isSkinnedMesh) geo = o.geometry; });
+  let pire = 0, ou = ''; for (const train of [0, 0.25]) { pose(train, 0); for (const site of [25, 50, 90]) for (let az = 0; az < (site === 90 ? 1 : 360); az += 30) { const s = Object.values(vus(K, geo, site, az)).reduce((a, b) => a + b, 0); if (s > pire) { pire = s; ou = ', à ' + site + '° de haut, ' + az + '° de côté, train à ' + train; } } }
+  check(id + ' : train rentré, rien n’en dépasse au-dessus de l’aile', pire < 1000, Math.round(pire) + ' cm² au pire' + ou);
+  pose(0, 0); const bas = vus(K, geo, -90, 0); check(id + ' : … ni en dessous : les roues ne se voient pas, et chaque jambe a sa trappe au ras de l’aile', !bas.roue && !bas.bogie && (bas.jambe || 0) < 300 && bas.bras > 25000, JSON.stringify(bas, (k, x) => typeof x === 'number' ? Math.round(x) : x));
+  const p = geo.attributes.position.array, si = geo.attributes.skinIndex.array, ix = geo.index.array, trous = []; let mobiles = 0;
+  os.forEach((o, n) => { if (!/^(volet|aileron|aero|bec)/.test(o.nom)) return; mobiles++; const l = []; for (let t = 0; t < ix.length; t += 3) if (si[ix[t] * 4] === n) { const x = [0, 1, 2].map((k) => p[ix[t + k] * 3]); l.push([Math.min(...x), Math.max(...x)]); } l.sort((a, b) => a[0] - b[0]); let fin = l[0][1]; for (const [a, b] of l) { if (a > fin + 1e-3) trous.push(o.nom + ' à ' + a.toFixed(2) + ' m'); fin = Math.max(fin, b); } });
+  check(id + ' : volets, ailerons et becs sont chacun d’un seul tenant : pas de fente au travers de l’aile', mobiles >= 12 && !trous.length, trous.join(', ') || mobiles + ' pièces');
+  let ecart = 0, court = 9, long = 0; const va = (m, q) => [0, 1, 2].map((k) => m[k * 4] * q[0] + m[k * 4 + 1] * q[1] + m[k * 4 + 2] * q[2] + m[k * 4 + 3]);
+  const fiches = os.map((o, i) => { if (!/^bielle/.test(o.nom)) return null; const pts = []; for (let k = 0; k < si.length; k += 4) if (si[k] === i) pts.push([p[k / 4 * 3], p[k / 4 * 3 + 1], p[k / 4 * 3 + 2]]); const loin = (q) => Math.hypot(q[0] - o.px, q[1] - o.py), l = Math.max(...pts.map(loin)), b = pts.filter((q) => loin(q) > l * 0.8), bout = [0, 1, 2].map((k) => (Math.min(...b.map((q) => q[k])) + Math.max(...b.map((q) => q[k]))) / 2); return { o, bras: os[K.S.noms[o.nom.replace('bielle', 'bras')]], bout }; }).filter(Boolean);
+  for (let t = 0; t <= 1.001; t += 0.05) { pose(t, 0); for (const f of fiches) { const a = va(f.o.m, f.bout), b = va(f.bras.m, f.bout); ecart = Math.max(ecart, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); court = Math.min(court, f.o.e); long = Math.max(long, f.o.e); } }
+  check(id + ' : en se couchant, chaque contrefiche raccourcit et reste accrochée à sa jambe', fiches.length === 2 && ecart < 0.03 && court < 0.5 && long < 1.1, fiches.length + ' contrefiches, à ' + (ecart * 100).toFixed(1) + ' cm près, longueur de ' + court.toFixed(2) + ' à ' + long.toFixed(2)); v.detruire();
+}
 console.log(echecs ? '\nFAIL : ' + echecs + ' échec(s) sur ' + controles : '\nOK : ' + controles + ' contrôles'); process.exit(echecs ? 1 : 0);

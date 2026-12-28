@@ -213,9 +213,8 @@ Exigences :
   pleine partie, « L’hôte a quitté la partie. » : jamais « vérifiez Internet ».
   `onErreur(texte, definitif, 'inconnu')` met alors la place derrière les parties d'ici
   (`gg-siege.parti`), sans l'oublier : l'hôte peut encore rouvrir la sienne. Pareil quand
-  le relais annonce le départ de l'hôte (`hote-parti`, raison `'parti'`) à un invité encore
-  au salon ; mais une partie commencée (`gg-siege.joue`) garde son rang : l'hôte, dont le
-  téléphone s'est endormi trois minutes, la rouvre en le reprenant.
+  le relais annonce le départ de l'hôte (`hote-parti`) à un invité qui attend sur l'écran
+  « En ligne » : encore au salon, ou revenu là après avoir rouvert l'appli en pleine partie.
 - La même partie ouverte deux fois sur un appareil : le relais ferme la plus
   ancienne connexion (code 4005). Trois fois en une minute sans qu'on ait
   regardé la page, et elle s'arrête (« continue sur un autre écran »).

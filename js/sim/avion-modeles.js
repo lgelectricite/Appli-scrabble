@@ -495,12 +495,13 @@
         M.os = os0;
       }
       if (G) {
-        /* fond de la fente, puis la gouverne et ses flancs */
+        /* fond de la fente, puis la gouverne et ses flancs. Un bec qui s'arrête en son milieu ne la coupe pas : elle continue dans le tronçon voisin (d'abord, enfin : là, elle finit vraiment) */
+        var dabord = !idx || tr[idx - 1].G !== G, enfin = idx === tr.length - 1 || tr[idx + 1].G !== G;
         grille(M, t.es.length, 2, function (r, c, s) { self.peauPt(t.es[r], c ? hB : hH, c ? -1 : 1, s, 0); }, function (r, c, part, u, P) { fente(P, u); }, { inverse: inv, teinte: function () { return OMBRE; } });
-        nervure(t.es[0], hB, 1, 1, fente, OMBRE); nervure(t.es[t.es.length - 1], hB, 1, -1, fente, OMBRE);
+        if (dabord) nervure(t.es[0], hB, 1, 1, fente, OMBRE); if (enfin) nervure(t.es[t.es.length - 1], hB, 1, -1, fente, OMBRE);
         M.os = G.os;
         var es = t.es.slice(), dem = G.fente === undefined ? 0.012 : G.fente, p, ns = max(3, nc >> 1), cols = [], q;
-        es[0] += dem; es[es.length - 1] -= dem;
+        if (dabord) es[0] += dem; if (enfin) es[es.length - 1] -= dem;
         for (q = 0; q <= ns; q++) cols.push([mel(1, G.s, q / ns), -1, null]);
         for (q = 1; q < 6; q++) cols.push([0, 0, -PI / 2 + q * PI / 6]);
         for (q = ns; q >= 0; q--) cols.push([mel(1, G.s, q / ns), 1, null]);
@@ -510,7 +511,7 @@
           else { m = 4 * kk.cb * G.s * (1 - G.s); self.point(es[r], G.s - cos(co[2]) * ray, m + sin(co[2]) * ray, s, 0); }
         }, function (r, c, part, u, P) { o.uv(part ? 1 : -1, P[0], P[1], P[2], u); }, { couture: [ns + 3], inverse: inv });
         p = function (P, u) { o.uv(-1, P[0], P[1], P[2], u); };
-        nervure(es[0], G.s, 1, -1, p); nervure(es[es.length - 1], G.s, 1, 1, p);
+        if (dabord) nervure(es[0], G.s, 1, -1, p); if (enfin) nervure(es[es.length - 1], G.s, 1, 1, p);
         M.os = os0;
       }
     });
@@ -596,6 +597,19 @@
     }
     this.change = true;
   };
+
+  /*
+   * Contrefiche télescopique d'une jambe qui se couche vers le fuselage : de a, pris dans l'aile, à b, pris sur la jambe (os bras). suivre() la garde accrochée des deux côtés : elle tourne et raccourcit
+   * avec la jambe. Fixée à la jambe, son haut remonterait d'un mètre au travers de l'aile.
+   */
+  function contrefiche(M, S, nom, bras, a, b, r, n, uv) {
+    var i = S.ajoute(nom, 0, a, [0, 0, 1]), l = sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])), a0 = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    M.os = i; tube(M, [b, a], r, r, n, uv);
+    return function (os) {
+      var o = os[bras], k = cos(o.angle), s = sin(o.angle), x = b[0] - o.px, y = b[1] - o.py, dx = o.px + o.tx + x * k - y * s - a[0], dy = o.py + o.ty + x * s + y * k - a[1];
+      os[i].angle = Math.atan2(dy, dx) - a0; os[i].e = max(0.02, sqrt(dx * dx + dy * dy) / l); os[i].tz = o.tz;
+    };
+  }
 
   /* géométrie Three à partir d'une Maille ; os = attributs d'articulation */
   function geometrie(THREE, M, avecOs) {
@@ -1603,22 +1617,27 @@
       boite(M, [0, -1.5, -12.55], [0.72, 0.8, 2.6], P.sombre, { sansDessous: true });
       var pn = [-13.75, -11.2], tN = 0.062;
       [1, -1].forEach(function (c) { M.os = S.ajoute('porteN' + c, 0); S.charniere(M.os, F.porte(M, pn[0], pn[1], 0.002, tN, c, function (z, t, cc, u) { zT.uv((z - pn[0]) / (pn[1] - pn[0]), t / tN, u); }, { r: 5, c: 3 })[1]); K.portes.push({ os: M.os, k: c * 96 * RAD }); M.os = 0; });
-      var jb = [], pb = [0.45, 2.05], tB0 = 0.008, tB1 = 0.215;
-      boite(M, [0, -1.72, 1.25], [3.1, 0.9, 1.5], P.sombre, { sansDessous: true });
+      /*
+       * Jambes principales. L'aile n'a là que trente centimètres d'épaisseur : en se couchant, la jambe avance un peu (AV) vers le plus épais, remonte (MO), et s'allonge (AL) pour poser ses roues
+       * sous le plancher de la cabine. Rentrée, rien n'en dépasse : ni dessus, ni dessous, où sa trappe ferme le logement.
+       */
+      var jb = [], pb = [0.2, 1.8], tB0 = 0.002, tB1 = 0.215, YP = -1.17, AV = 0.3, MO = 0.1, AL = 0.8, COU = 80, trappe = function (Q, u) { zB.uv(4.8, -0.6, u); };
+      boite(M, [0, -1.72, 1.0], [3.1, 0.9, 1.5], P.sombre, { sansDessous: true });
       [1, 2].forEach(function (i) {
-        var w = R[i], c = w.x < 0 ? -1 : 1, y = w.y + w.rayon, p = [w.x, -0.95, w.z], b = S.ajoute('bras' + i, 0, p, [0, 0, 1]), j = S.ajoute('jambe' + i, 'bras' + i, [w.x, y, w.z], [0, 1, 0]);
-        M.os = b; tube(M, [p, [w.x, y + 0.72, w.z]], 0.135, 0.135, 10, P.blanc); tube(M, [[w.x, y + 1.0, w.z], [w.x - 1.15 * c, -1.2, w.z + 0.02]], 0.06, 0.06, 7, P.blanc); tube(M, [[w.x, y + 0.95, w.z + 0.05], [w.x, -1.0, w.z + 0.55]], 0.05, 0.05, 7, P.blanc);
-        boite(M, [w.x + 0.24 * c, y + 1.35, w.z], [0.035, 1.5, 0.95], P.blanc);
-        M.os = j; tube(M, [[w.x, y + 1.0, w.z], [w.x, y, w.z]], 0.092, 0.092, 10, P.chrome); tube(M, [[w.x - 0.42, y, w.z], [w.x + 0.42, y, w.z]], 0.075, 0.075, 8, P.acier); tube(M, [[w.x, y + 0.75, w.z + 0.12], [w.x, y + 0.4, w.z + 0.34], [w.x, y + 0.08, w.z + 0.1]], 0.05, 0.03, 5, P.acier);
+        var w = R[i], c = w.x < 0 ? -1 : 1, y = w.y + w.rayon, p = [w.x, YP, w.z], b = S.ajoute('bras' + i, 0, p, [0, 0, 1]), j = S.ajoute('jambe' + i, 'bras' + i, [w.x, y, w.z], [0, 1, 0]);
+        M.os = b; tube(M, [p, [w.x, y + 0.72, w.z]], 0.12, 0.12, 10, P.blanc, { bouts: true }); tube(M, [[w.x, y + 0.95, w.z - 0.05], [w.x, YP - 0.04, w.z - 0.6]], 0.05, 0.05, 7, P.blanc);
+        boite(M, [w.x + 0.145 * c, (YP + y + 0.28) / 2, w.z], [0.03, YP - y - 0.28, 0.95], trappe);
+        jb.push({ b: b, j: j, c: c, suivre: contrefiche(M, S, 'bielle' + i, b, [w.x - 1.15 * c, -1.2, w.z + 0.02], [w.x, y + 1.0, w.z + 0.02], 0.06, 7, P.blanc) });
+        M.os = j; tube(M, [[w.x, y + 0.9 + AL, w.z], [w.x, y, w.z]], 0.092, 0.092, 10, P.chrome); tube(M, [[w.x - 0.42, y, w.z], [w.x + 0.42, y, w.z]], 0.075, 0.075, 8, P.acier); tube(M, [[w.x, y + 0.75, w.z + 0.12], [w.x, y + 0.4, w.z + 0.34], [w.x, y + 0.08, w.z + 0.1]], 0.05, 0.03, 5, P.acier);
         M.os = S.ajoute('roue' + i, 'jambe' + i, [w.x, y, w.z], [1, 0, 0]); [1, -1].forEach(function (k) { roue(M, P, [w.x + 0.43 * k, y, w.z], w.rayon, 0.2, eco ? 12 : 18); });
-        K.train.push({ jambe: j, roue: M.os, rayon: w.rayon }); M.os = 0; jb.push({ b: b, c: c });
+        K.train.push({ jambe: j, roue: M.os, rayon: w.rayon }); M.os = 0;
         M.os = S.ajoute('porteV' + i, 0); S.charniere(M.os, Kv.porte(M, pb[0], pb[1], tB0, tB1, c, function (z, t, cc, u) { zT.uv((z - pb[0]) / (pb[1] - pb[0]), t / tB1, u); }, { r: 3, c: 5, dec: 0.015 })[0]); K.portes.push({ os: M.os, k: -c * 82 * RAD, ventre: true }); M.os = 0;
       });
       K.rentrer = function (t, os) {
         var i, pt = lisse(0, 0.22, t), jt = lisse(0.2, 0.86, t), pv = pt * (1 - lisse(0.88, 1, t) * 0.97);
         for (i = 0; i < K.portes.length; i++) os[K.portes[i].os].angle = K.portes[i].k * (K.portes[i].ventre ? pv : pt);
         os[r0].angle = (1 - jt) * 97 * RAD;
-        for (i = 0; i < 2; i++) os[jb[i].b].angle = -jb[i].c * (1 - jt) * 84 * RAD;
+        for (i = 0; i < 2; i++) { var J = jb[i], o = os[J.b], r = 1 - jt; o.angle = -J.c * r * COU * RAD; o.tx = J.c * r * 0.1; o.ty = r * MO; o.tz = -r * AV; os[J.j].ty -= r * AL; J.suivre(os); }
       };
 
       K.gouvernes.push({ os: ail.os[0], de: 'aileron', k: -20 * RAD }, { os: ail.os[1], de: 'aileron', k: 20 * RAD },
@@ -1656,7 +1675,7 @@
           z.tole([[2, -3.2], [5.9, -1.45], [15.7, 2.8]]); z.tole([[2, 0.1], [5.9, 0.55], [15.7, 3.75]], 0, 0.1);
         });
         zD.trait(ligne([[2.2, -2.9], [5.9, -1.2], [11.8, 1.75], [11.8, 3.0], [5.9, 0.9], [2.2, 0.75]], true), { c: 'rgba(196,44,40,.75)', l: 2 });
-        [zB].forEach(function (z) { z.forme(ligne([[1.6, 0.7], [4.05, 0.7], [4.05, 1.78], [1.6, 1.85]], true), { c: '#17191c', r: 0.9, m: 0 }); });
+        [zB].forEach(function (z) { z.forme(ligne([[1.6, 0.44], [3.95, 0.44], [3.95, 1.46], [1.6, 1.46]], true), { c: '#17191c', r: 0.9, m: 0 }); });
         for (i = 1; i < 6; i += 0.8) zH.tole([[i, 14], [i, 20]], 0.07); [2.9, 3.9, 4.9, 5.9, 6.7].forEach(function (y) { zV.tole([[9.5 + (y - 1.5) * 0.9, y], [19.8, y]], 0, 0.08); });
         [-5.35, -4.12].forEach(function (z) { zN.trait(ligne([[z, 0], [z, 2]]), TOLE); }); zN.trait(ligne([[-6.2, 0], [-2.4, 0]]), TOLE);
         for (i = -5.5; i < 5; i += 1.5) zK.trait(ligne([[i, 0], [i, 2]]), TOLE);
@@ -1678,7 +1697,7 @@
         peau.texte('COMÈTE', -9.1, 1.18, 0.62, { c: L.encre, police: POLICE_I, espace: 0.1 }); peau.texte('GG-CMT', 13.6, 0.78, 0.36, { c: '#ffffff', police: POLICE }); peau.texte('GGgames', -13.9, -0.52, 0.2, { c: L.encre, police: POLICE_I });
         /* découpes du train */
         zF1.forme(rect(pn[0], 0, pn[1], tN), { trou: true }); zF1.forme(rect(pn[0], 2 - tN, pn[1], 2), { trou: true });
-        zF1.forme(rect(0.4, 0, 1.3, 0.28), { trou: true }); zF1.forme(rect(0.4, 1.72, 1.3, 2), { trou: true }); zF2.forme(rect(1.1, 0, 2.1, 0.28), { trou: true }); zF2.forme(rect(1.1, 1.72, 2.1, 2), { trou: true });
+        zF1.forme(rect(0.15, 0, 1.3, 0.28), { trou: true }); zF1.forme(rect(0.15, 1.72, 1.3, 2), { trou: true }); zF2.forme(rect(1.1, 0, 1.85, 0.28), { trou: true }); zF2.forme(rect(1.1, 1.72, 1.85, 2), { trou: true });
         zK.forme(rect(pb[0], 0, pb[1], tB1), { trou: true }); zK.forme(rect(pb[0], 2 - tB1, pb[1], 2), { trou: true });
       };
     }
@@ -1793,12 +1812,12 @@
 
       /* quatre bogies : deux sous l'aile (rentrent vers le fuselage), deux sous le ventre (rentrent vers l'avant) */
       boite(M, [0, -2.65, 3.7], [5.6, 1.5, 6.4], P.sombre, { sansDessous: true });
-      var bras = [], pV = [[0.9, 3.5], [4.0, 7.4]], tV = [[0.008, 0.25], [0.008, 0.17]];
+      var bras = [], pV = [[0.9, 3.5], [4.0, 7.4]], tV = [[0.002, 0.25], [0.002, 0.17]], trappe = function (Q, u) { zB.uv(5.5, -2.6, u); };      /* la trappe d’une jambe d’aile a la couleur de l’aile : rentrée, elle ferme son logement */
       [[1, 0], [2, 0], [1, 1], [2, 1]].forEach(function (Q, k) {
         var w = R[Q[0]], c = w.x < 0 ? -1 : 1, corps_ = Q[1], X = corps_ ? 1.95 * c : w.x, Z = corps_ ? w.z + 3.35 : w.z, y = w.y + w.rayon, ph = corps_ ? -2.35 : -1.75, p = [X, ph, Z], nn = 'P' + k, e = 0.74, dx = 0.5;
         var b = S.ajoute('bras' + nn, 0, p, corps_ ? [1, 0, 0] : [0, 0, 1]), j = S.ajoute('jambe' + nn, 'bras' + nn, [X, y, Z], [0, 1, 0]), bg = S.ajoute('bogie' + nn, 'jambe' + nn, [X, y, Z], [1, 0, 0]);
-        M.os = b; tube(M, [p, [X, y + 1.0, Z]], 0.21, 0.21, 10, P.blanc); tube(M, corps_ ? [[X, y + 1.35, Z], [X, ph + 0.1, Z - 1.6]] : [[X, y + 1.35, Z], [X - 1.7 * c, ph - 0.15, Z + 0.02]], 0.09, 0.09, 7, P.blanc); tube(M, corps_ ? [[X, y + 1.3, Z], [X - 0.75 * c, ph + 0.1, Z + 0.1]] : [[X, y + 1.3, Z + 0.06], [X, ph + 0.05, Z + 1.1]], 0.075, 0.075, 7, P.blanc);
-        boite(M, corps_ ? [X, y + 2.05, Z + 0.34] : [X + 0.36 * c, y + 2.0, Z], corps_ ? [0.95, 1.7, 0.05] : [0.05, 2.1, 1.3], P.blanc);
+        M.os = b; tube(M, [p, [X, y + 1.0, Z]], 0.21, 0.21, 10, P.blanc); if (corps_) tube(M, [[X, y + 1.35, Z], [X, ph + 0.1, Z - 1.6]], 0.09, 0.09, 7, P.blanc); tube(M, corps_ ? [[X, y + 1.3, Z], [X - 0.75 * c, ph + 0.1, Z + 0.1]] : [[X, y + 1.3, Z + 0.06], [X, ph - 0.12, Z + 0.6]], 0.075, 0.075, 7, P.blanc);
+        boite(M, corps_ ? [X, y + 2.05, Z + 0.34] : [X + 0.44 * c, (ph + y + 0.95) / 2, Z], corps_ ? [0.95, 1.7, 0.05] : [0.05, ph - y - 0.95, 1.3], corps_ ? P.blanc : trappe);
         M.os = j; tube(M, [[X, y + 1.35, Z], [X, y, Z]], 0.145, 0.145, 10, P.chrome); tube(M, [[X, y + 1.1, Z + 0.18], [X, y + 0.6, Z + 0.5], [X, y + 0.12, Z + 0.15]], 0.08, 0.045, 5, P.acier);
         M.os = bg; tube(M, [[X, y, Z - e - 0.1], [X, y, Z + e + 0.1]], 0.12, 0.13, 8, P.acier, { ref: [0, 1, 0], bouts: true });
         [-1, 1].forEach(function (av) {
@@ -1806,14 +1825,14 @@
           M.os = S.ajoute('roue' + nn + av, 'bogie' + nn, [X, y, Z + av * e], [1, 0, 0]); [1, -1].forEach(function (s) { roue(M, P, [X + dx * s, y, Z + av * e], w.rayon, 0.24, eco ? 8 : 12); });
           K.train.push({ jambe: j, roue: M.os, rayon: w.rayon, course: JB, de: Q[0], bogie: av < 0 ? bg : 0, x: X, z: Z + av * e, demi: dx + 0.14 });
         });
-        M.os = 0; bras.push({ b: b, k: corps_ ? 98 * RAD : -c * 86 * RAD });
+        bras.push({ b: b, k: corps_ ? 98 * RAD : -c * 78 * RAD, suivre: corps_ ? 0 : contrefiche(M, S, 'bielle' + nn, b, [X - 1.7 * c, ph - 0.15, Z + 0.02], [X, y + 1.35, Z + 0.02], 0.09, 7, P.blanc) }); M.os = 0;
         M.os = S.ajoute('porteV' + k, 0); S.charniere(M.os, Kv.porte(M, pV[corps_][0], pV[corps_][1], tV[corps_][0], tV[corps_][1], c, function (z, t, cc, u) { zT.uv((z - pV[corps_][0]) / (pV[corps_][1] - pV[corps_][0]), t / tV[corps_][1], u); }, { r: 3, c: 5, dec: 0.02 })[corps_ ? 1 : 0]); K.portes.push({ os: M.os, k: (corps_ ? 1 : -1) * c * 80 * RAD, ventre: true }); M.os = 0;
       });
       K.rentrer = function (t, os) {
         var i, w, pt = lisse(0, 0.2, t), jt = lisse(0.18, 0.86, t), pv = pt * (1 - lisse(0.88, 1, t) * 0.97);
         for (i = 0; i < K.portes.length; i++) os[K.portes[i].os].angle = K.portes[i].k * (K.portes[i].ventre ? pv : pt);
         os[r0].angle = (1 - jt) * 97 * RAD;
-        for (i = 0; i < 4; i++) os[bras[i].b].angle = (1 - jt) * bras[i].k;
+        for (i = 0; i < 4; i++) { os[bras[i].b].angle = (1 - jt) * bras[i].k; if (bras[i].suivre) bras[i].suivre(os); }
         for (i = 1; i < K.train.length; i++) { w = K.train[i]; if (w.bogie) os[w.bogie].angle = 0.21 * (1 - lisse(0.004, 0.09, w.tasse || 0)) * jt; }
       };
 
@@ -1857,7 +1876,7 @@
           q.forme(rect(30.4, -11, 33, 15), { c: L.a });
         });
         zD.trait(ligne([[3.4, -5.0], [11.5, -0.4], [20.5, 5.7], [20.5, 7.4], [11.5, 3.0], [3.4, 1.7]], true), { c: 'rgba(196,44,40,.75)', l: 2 });
-        zB.forme(ligne([[2.6, 0.9], [6.2, 0.9], [6.2, 3.5], [2.6, 3.6]], true), { c: '#17191c', r: 0.9, m: 0 });
+        zB.forme(ligne([[2.6, 1.1], [5.74, 1.1], [5.74, 2.5], [2.6, 2.5]], true), { c: '#17191c', r: 0.9, m: 0 });
         for (i = 2; i < 11; i += 1.25) zH.tole([[i, 25], [i, 35]], 0.08); [4.6, 6.1, 7.6, 9.1, 10.6].forEach(function (y) { zV.tole([[19 + (y - 3) * 1.1, y], [33.6, y]], 0, 0.1); });
         for (i = -8.5; i < 9.5; i += 2.1) zK.trait(ligne([[i, 0], [i, 2]]), TOLE);
 

@@ -83,6 +83,9 @@ jobs:
           system_profiler SPDisplaysDataType SPAudioDataType 2>/dev/null | head -60
           xcrun simctl list runtimes
           xcrun simctl list devices available | head -40
+      # une machine neuve range d’abord tout son disque (Spotlight) : l’iPhone simulé n’a plus de quoi dessiner, et sa carte graphique lâche la page
+      - name: Rien d’autre ne travaille
+        run: sudo mdutil -a -i off || true
       - name: Safari se laisse piloter, et rien ne sort de la machine
         run: |
           sudo safaridriver --enable
