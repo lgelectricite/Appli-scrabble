@@ -1858,7 +1858,7 @@
     var K = { cam: cam, loin: LOIN, nom: 'poursuite', regard: { x: 0, y: 0 }, tient: false, intro: 0, orbite: false, plonge: 0, releve: 0, relever: false, couvre: 0, monte: 0, tremble: 0, proche: 1, neuf: true };
     var qa = new THREE.Quaternion(), pa = new THREE.Vector3(), f = new THREE.Vector3(), u = new THREE.Vector3(), r = new THREE.Vector3(), fc = new THREE.Vector3(), uc = new THREE.Vector3(), rc = new THREE.Vector3(), p = new THREE.Vector3(), but = new THREE.Vector3();
     var M4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), qc = new THREE.Quaternion(), qr = new THREE.Quaternion(), HAUT = new THREE.Vector3(0, 1, 0), DROITE = new THREE.Vector3(1, 0, 0), AXE = new THREE.Vector3(0, 0, 1);
-    var volt = 0, rec = 1, fov = 50, temps = 0, gL = 1, gj = 0, hL = 0, tete = new THREE.Vector3(), vire = 0, lent = 0, tour = { x: 0, y: 0, z: 0, on: false, t: 0 }, tenu = 0, taille = P.F.longueur;
+    var volt = 0, rec = 1, fov = 50, temps = 0, gL = 1, gj = 0, hL = 0, tete = new THREE.Vector3(), vire = 0, lent = 0, tour = { x: 0, y: 0, z: 0, on: false, t: 0 }, tenu = 0, taille = P.F.longueur, capC = 0, lacet = 0;
 
     K.choisir = function (nom) {
       if (VUES.indexOf(nom) === -1) return;
@@ -1931,16 +1931,22 @@
       }
 
       /* ---- poursuite (et tour d’honneur : la même, qui tourne autour de l’avion) ---- */
+      /* de haut en bas, elle suit moitié le nez, moitié la trajectoire ; de côté, le nez seul : elle reste dans l’axe de l’avion, même s’il marche en crabe dans le vent */
       fc.copy(f);
-      if (a.vsol > 15 && !a.casse) { k = 0.45 / max(1, sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z)); fc.multiplyScalar(0.55); fc.x += a.v.x * k; fc.y += a.v.y * k; fc.z += a.v.z * k; }
+      if (a.vsol > 15 && !a.casse) {
+        k = 0.45 / max(1, sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z)); w = f.x * f.x + f.z * f.z; w = w > 1e-6 ? (a.v.x * f.x + a.v.z * f.z) / w : 0;
+        fc.multiplyScalar(0.55); fc.x += f.x * w * k; fc.y += a.v.y * k; fc.z += f.z * w * k;
+      }
       /* en voltige la caméra bascule avec l’avion ; le reste du temps elle garde l’horizon presque droit */
       if (abs(f.y) > 0.72) volt = min(1, volt + dt * 2.6); else if (abs(f.y) < 0.4 && u.y > 0.35) volt = max(0, volt - dt * 0.8);
       if (a.casse || a.auSol) volt = 0;
       w = melange(0.3, 1, volt); fc.y *= melange(0.82, 1, volt);
       if (K.orbite) { w = 0; fc.y = 0; if (fc.lengthSq() < 1e-3) fc.set(u.x, 0, u.z); }   /* tour d’honneur : bien à plat */
-      fc.normalize();
+      fc.normalize(); k = Math.atan2(fc.x, -fc.z); var tourne = dt > 0 && !K.neuf && !volt && !a.casse ? borne(Math.atan2(sin(k - capC), cos(k - capC)) / dt, -1, 1) : 0; capC = k;
       uc.set(u.x * w, u.y * w + 1 - w, u.z * w); rc.crossVectors(fc, uc); if (rc.lengthSq() < 1e-4) rc.copy(r); rc.normalize(); uc.crossVectors(rc, fc); fc.negate();
       M4.makeBasis(rc, uc, fc); qt.setFromRotationMatrix(M4);
+      /* souple, mais pas en retard : dans un virage qui dure, elle finit par tourner aussi vite que le nez, sans quoi elle resterait à côté de l’axe */
+      lacet = K.neuf ? 0 : lacet + (tourne - lacet) * min(1, dt * 2.5); qc.premultiply(qr.setFromAxisAngle(HAUT, -lacet * dt));
       if (K.neuf) { qc.copy(qt); rec = 1; } else qc.slerp(qt, 1 - Math.exp(-dt * melange(3.1, 5.2, volt)));
       /* l’avion s’éloigne quand il accélère, se rapproche quand il freine */
       lent += (borne((a.accel.x * f.x + a.accel.y * f.y + a.accel.z * f.z) / 9, -0.6, 1) - lent) * min(1, dt * 1.6);
@@ -3498,14 +3504,15 @@
       if (P.phase === 'vol') ellipse(presse() === PRES || d && d <= 20000 && /^(base|axe)$/.test(finCroisiere(P.vol.points).genre) ? 'Bientôt l’arrivée' : d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
     }
 
-    /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ---------- */
+    /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ----------
+       Un vrai glissement : un pouce posé sur l’image pour tenir le téléphone bouge toujours un peu, et la caméra restait de travers tant qu’il était là. */
     function regardLibre() {
-      var id = null, x = 0, y = 0;
+      var id = null, x = 0, y = 0, glisse = false;
       function lache(ev) { if (ev.pointerId === id) { id = null; K.tient = false; } }
       var x0 = 0, y0 = 0, t0 = 0;
-      ecoute(e.canvas, 'pointerdown', function (ev) { if (FI && FI.actif) { FI.montrer(e.enPause); if (e.enPause) e.pause(false); return; } if (id !== null || e.enPause) return; id = ev.pointerId; var q = e.point(ev); x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; K.tient = true; K.intro = min(K.intro, 0.3); try { e.canvas.setPointerCapture(id); } catch (z) { /* sans capture */ } });
-      ecoute(e.canvas, 'pointermove', function (ev) { if (ev.pointerId !== id) return; var q = e.point(ev); K.tourner(-(q.x - x) * 0.0062, (q.y - y) * 0.0045); x = q.x; y = q.y; });
-      ecoute(e.canvas, 'pointerup', function (ev) { if (ev.pointerId === id && abs(x - x0) < 9 && abs(y - y0) < 9 && ev.timeStamp - t0 < 450) BO.toucher(x, y); lache(ev); }); ecoute(e.canvas, 'pointercancel', lache);
+      ecoute(e.canvas, 'pointerdown', function (ev) { if (FI && FI.actif) { FI.montrer(e.enPause); if (e.enPause) e.pause(false); return; } if (id !== null || e.enPause) return; id = ev.pointerId; var q = e.point(ev); x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; glisse = false; K.intro = min(K.intro, 0.3); try { e.canvas.setPointerCapture(id); } catch (z) { /* sans capture */ } });
+      ecoute(e.canvas, 'pointermove', function (ev) { if (ev.pointerId !== id) return; var q = e.point(ev); if (!glisse) { if (abs(q.x - x0) < 12 && abs(q.y - y0) < 12) return; glisse = K.tient = true; } else K.tourner(-(q.x - x) * 0.0062, (q.y - y) * 0.0045); x = q.x; y = q.y; });
+      ecoute(e.canvas, 'pointerup', function (ev) { if (ev.pointerId === id && abs(x - x0) < 9 && abs(y - y0) < 9 && ev.timeStamp - t0 < 450) BO.toucher(x, y); lache(ev); }); ecoute(e.canvas, 'pointercancel', lache); ecoute(e.canvas, 'lostpointercapture', lache);
     }
 
     /* ---------- ce qui arrive : sons, radio, annonces ---------- */

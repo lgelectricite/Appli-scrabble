@@ -297,7 +297,11 @@ async function menu(browser) {
   s = await avance(3);
   check('manche lâché, l’avion se remet à plat tout seul', Math.abs(s.roulis) < 6, s.roulis);
 
-  /* le regard : un glissement sur l’image tourne la caméra, pas l’avion */
+  /* le regard : un glissement sur l’image tourne la caméra, pas l’avion ; un pouce posé là pour tenir le téléphone, qui bouge à peine, la laisse derrière l’avion */
+  await doigts('touchStart', [{ x: 330, y: 150 }]);
+  for (let i = 1; i <= 8; i++) { await doigts('touchMove', [{ x: 330 + (i % 2 ? 7 : -6), y: 150 + (i % 3) * 3 }]); await attends(25); }
+  const pouce = await p.evaluate(() => { const K = GG.sim.test.jeu().K; return [K.regard.x, K.regard.y, K.tient]; }); await doigts('touchEnd', []);
+  check('un pouce posé sur l’image ne met pas la caméra de travers', pouce[0] === 0 && pouce[1] === 0 && pouce[2] === false, pouce);
   const avant = await p.evaluate(() => GG.sim.test.jeu().K.regard.x);
   await doigts('touchStart', [{ x: 330, y: 150 }]);
   for (let i = 1; i <= 5; i++) { await doigts('touchMove', [{ x: 330 + i * 14, y: 150 }]); await attends(25); }

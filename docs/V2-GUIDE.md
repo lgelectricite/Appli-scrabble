@@ -212,7 +212,8 @@ Exigences :
   n’est pas là… », et au bout de la patience « Aucune partie sur ce code » ou, en
   pleine partie, « L’hôte a quitté la partie. » : jamais « vérifiez Internet ».
   `onErreur(texte, definitif, 'inconnu')` met alors la place derrière les parties d'ici
-  (`gg-siege.parti`), sans l'oublier : l'hôte peut encore rouvrir la sienne.
+  (`gg-siege.parti`), sans l'oublier : l'hôte peut encore rouvrir la sienne. Pareil quand
+  le relais annonce le départ de l'hôte (`hote-parti`) à un invité encore au salon.
 - La même partie ouverte deux fois sur un appareil : le relais ferme la plus
   ancienne connexion (code 4005). Trois fois en une minute sans qu'on ait
   regardé la page, et elle s'arrête (« continue sur un autre écran »).

@@ -12,7 +12,7 @@ const LOTS = {
   relais: ['relais', 'relais_v2', 'relais_arbitre', 'online'],
   avion: ['avion', 'avion_vol', 'avion_missions', 'avion_systemes', 'avion_meteo', 'avion_urgences', 'avion_ralenti', 'inclinaison', 'deplacer', 'avion_modeles'],
   pilote: ['avion_pilote', 'navigation', 'avion_plan', 'carte', 'cockpit', 'cockpit_amphibie', 'cockpit_legers', 'cockpit_nav'],
-  europe: ['europe', 'europe_sol', 'monde_europe', 'decor', 'quartiers', 'avion_europe'],
+  europe: ['europe', 'europe_sol', 'monde_europe', 'decor', 'quartiers', 'avion_europe', 'avion_camera'],
   route: ['voiture_route', 'voiture_conduite', 'voiture_charge', 'voiture'],
   corniche: ['sim_sons', 'voiture_trafic', 'voiture_paysage', 'voiture_rue', 'voiture_missions', 'voiture_jeu', 'voiture_modeles', 'voiture_habitacles'],
   quad: ['quad', 'quad_relief', 'quad_sol', 'quad_physique', 'quad_maisons', 'quad_missions', 'quad_ensemble', 'quad_jeu'],

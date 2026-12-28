@@ -383,8 +383,9 @@
         BX[k] = E[0] + E[3] * l; BY[k] = E[1] + E[4] * l; BZ[k] = E[2] + E[5] * l;
         x = E[6]; y = E[7]; z = E[8]; w = E[9]; fx = -2 * (x * z + y * w); fy = -2 * (y * z - x * w); fz = -(1 - 2 * (x * x + y * y)); ux = 2 * (x * y - z * w); uy = 1 - 2 * (x * x + z * z); uz = 2 * (y * z + x * w);
         vx = E[3]; vy = E[4]; vz = E[5]; l = sqrt(vx * vx + vy * vy + vz * vz); g = 0.6 * lisse(4, 18, l) / max(l, 1);
-        /* direction que suit la caméra : moitié nez, moitié route */
-        DX[k] = fx * 0.4 + vx * g; DY[k] = fy * 0.4 + vy * g; DZ[k] = fz * 0.4 + vz * g; UX[k] = ux; UY[k] = uy; UZ[k] = uz; GL[k] = D[I0 * NC + 16];
+        /* direction que suit la caméra : de haut en bas, moitié nez, moitié route ; de côté, le nez seul : elle reste dans l’axe, même si l’avion marche en crabe dans le vent */
+        w = fx * fx + fz * fz; w = w > 1e-6 ? (vx * fx + vz * fz) / w : 0;
+        DX[k] = fx * 0.4 + fx * w * g; DY[k] = fy * 0.4 + vy * g; DZ[k] = fz * 0.4 + fz * w * g; UX[k] = ux; UY[k] = uy; UZ[k] = uz; GL[k] = D[I0 * NC + 16];
       }
       adoucir(BX, PX, 0.14); adoucir(BY, PY, 0.14); adoucir(BZ, PZ, 0.14);
       adoucir(DX, DX, 0.8); adoucir(DY, DY, 0.8); adoucir(DZ, DZ, 0.8); adoucir(GL, GL, 0.35);
@@ -415,8 +416,8 @@
       var R = G.poursuite, az = 0, az0 = 0, tr;
       for (k = 0; k < nk; k++) {
         fx = DX[k]; fy = DY[k]; fz = DZ[k]; ux = UX[k]; uy = UY[k]; uz = UZ[k]; l = ux * fx + uy * fy + uz * fz; ux -= l * fx; uy -= l * fy; uz -= l * fz; l = 1 / (sqrt(ux * ux + uy * uy + uz * uz) || 1); ux *= l; uy *= l; uz *= l; UX[k] = ux; UY[k] = uy; UZ[k] = uz;
-        t = TN0 + k * PN; w = R.recul * (0.98 + 0.10 * sin(t * 0.21)); g = R.recul * 0.16 * sin(t * 0.17 + 1);
-        QX[k] = WX[k] - fx * w + ux * R.haut + (fy * uz - fz * uy) * g; QY[k] = WY[k] - fy * w + uy * R.haut + (fz * ux - fx * uz) * g; QZ[k] = WZ[k] - fz * w + uz * R.haut + (fx * uy - fy * ux) * g;
+        t = TN0 + k * PN; w = R.recul * (0.98 + 0.10 * sin(t * 0.21));
+        QX[k] = WX[k] - fx * w + ux * R.haut; QY[k] = WY[k] - fy * w + uy * R.haut; QZ[k] = WZ[k] - fz * w + uz * R.haut;
         /* drone : il tourne lentement autour de l’avion, sans se laisser entraîner par ses virages */
         tr = Math.atan2(fx, -fz); if (!k || SG[k] !== SG[k - 1]) az = az0 = tr; az += Math.atan2(sin(tr - az0), cos(tr - az0)); az0 = tr; A2[k] = az;
       }
