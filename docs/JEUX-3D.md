@@ -284,6 +284,10 @@ var v = GG.sim.modeles.creer(id, { THREE, monde, qualite }) → { groupe, cockpi
 ```
 Modèle extérieur : gouvernes, hélice (disque flou), train qui rentre, amortisseurs, volets, feux, ombre. Cockpit : tableau de bord
 complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, cap, régime, volets, ILS), casquette, montants, manche animé.
+Rentré, le train d’un avion de ligne ne se voit plus, ni dessus ni dessous. L’aile n’a là que trente centimètres d’épaisseur : une pièce raide fixée à une jambe qui se
+couche remonte d’un mètre au travers. La contrefiche a donc son propre os (`contrefiche()`), raccourcit et reste accrochée des deux côtés ; la trappe de la jambe, couleur de
+l’aile, ferme le logement. Un volet est d’un seul tenant, même là où un bec s’arrête en son milieu. Le bord de l’ombre portée sur la tôle est dosé d’un point de la carte
+d’ombres à l’autre (`TENTE`), sinon il avance en dents de scie. Essais : test_avion_modeles.js.
 
 ### 4.9 `GG.sim.avionJeu` (js/sim/avion-jeu.js)
 ```

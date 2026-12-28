@@ -35,6 +35,7 @@ for (const id of Object.keys(MO.FICHES)) for (const qualite of id === 'comete' ?
   let corps = null; v.exterieur.traverse((o) => { if (!corps && o.isSkinnedMesh) corps = o; }); const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; corps.material.onBeforeCompile(s);
   const tangente = (s.fragmentShader.split('#elif defined( USE_NORMALMAP_TANGENTSPACE )')[1] || '').split('#elif')[0];
   check(nom + ' : le nuanceur lit deux nombres et calcule le troisième', corps.material.normalMap === t && /vec3 mapN = vec3\( texture2D\( normalMap, vNormalMapUv \)\.xy \* 2\.0 - 1\.0, 0\.0 \); mapN\.z = sqrt\(/.test(tangente) && !/\.xyz/.test(tangente), tangente.trim().split('\n')[0].slice(0, 70));
+  check(nom + ' : le bord de l’ombre portée est dosé d’un point de la carte à l’autre, sans dents de scie', s.fragmentShader.split('so += wj * li;').length === 2 && !/1\.0 \/ 17\.0/.test(s.fragmentShader));
   check(nom + ' : son poids est dit au monde', Math.abs(dit - (T * T * 4 + n * n * 4 + n * n * 2) * 4 / 3) < T * T * 0.02, (dit / 1048576).toFixed(1) + ' Mo');
   ['c', 'm', 'n'].forEach((k) => puce(K.tex[k])); check(nom + ' : une fois sur la carte graphique, les toiles et les pentes sont rendues', K.A.c.width === 1 && K.A.m.width === 1 && t.image.data === null);
   const vu = t.version; v.livree(1); check(nom + ' : une autre livrée renvoie tout', t.version === vu + 1 && t.image.data.length === n * n * 2 && K.A.c.width === T);

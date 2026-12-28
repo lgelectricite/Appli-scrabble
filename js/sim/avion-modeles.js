@@ -2541,6 +2541,15 @@
    */
   var PLIE = 'uniform vec4 uPlie;\nvec2 plie(vec3 p) { float a = p.z < uPlie.w ? max(abs(p.x) - uPlie.y, 0.0) / uPlie.z : 0.0; return vec2(uPlie.x * a * a, uPlie.x * 2.0 * a / uPlie.z * sign(p.x)); }\n';
 
+  /*
+   * Bord de l'ombre portée sur la tôle : les 5 × 5 points voisins de la carte, dosés selon la distance. Les 17 lectures de three ne sont pas dosées : le bord avançait point par point, en dents de scie, le long
+   * de l'ombre du fuselage sur l'aile.
+   */
+  var TENTE = '#if defined( SHADOWMAP_TYPE_PCF )\n vec2 tp = shadowCoord.xy * shadowMapSize - 0.5, tb = floor( tp ), tf = tp - tb; float so = 0.0;\n' +
+    ' for ( int j = - 2; j <= 2; j ++ ) { float wj = j == - 2 ? 1.0 - tf.y : j == 2 ? tf.y : 1.0, li = 0.0;\n' +
+    '  for ( int i = - 2; i <= 2; i ++ ) li += ( i == - 2 ? 1.0 - tf.x : i == 2 ? tf.x : 1.0 ) * texture2DCompare( shadowMap, ( tb + vec2( float( i ), float( j ) ) + 0.5 ) / shadowMapSize, shadowCoord.z );\n' +
+    '  so += wj * li; }\n shadow = so / 16.0;\n#elif defined( SHADOWMAP_TYPE_PCF_SOFT )';
+
   function matiereCorps(THREE, monde, q, tex, uni) {
     var o = { map: tex.c, normalMap: tex.n, roughnessMap: tex.m, metalnessMap: tex.m, roughness: 1, metalness: 1, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.15 };
     var m = q === 'haute' ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o);
@@ -2563,6 +2572,7 @@
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.55, givre);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - givre;')
         .replace('#include <lights_physical_fragment>', C.lights_physical_fragment.replace('mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor )', 'mix( vec3( 0.062 ), diffuseColor.rgb, metalnessFactor )') + '\n#ifdef USE_CLEARCOAT\n material.clearcoat *= 1.0 - smoothstep(0.5, 0.8, roughnessFactor);\n#endif')
+        .replace('#include <shadowmap_pars_fragment>', C.shadowmap_pars_fragment.replace(/#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)/, TENTE))
         /* ombre portée effacée quand la lumière rase la tôle : c'est là que la carte d'ombres faisait des dents */
         .replace('#include <lights_fragment_begin>', C.lights_fragment_begin)
         .replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap\[ i \][^;]*?) : 1\.0;/g, '{ float rase = smoothstep(0.03, 0.34, dot(normalize(vNormal), directLight.direction)); if (rase > 0.0 && directLight.visible && receiveShadow) directLight.color *= mix(1.0, $1, rase); }')
