@@ -32,10 +32,10 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - Pilote vu de dehors : dans un grand slalom, les mains se reprennent sur le volant environ une fois par seconde ; au podium, ses gants sont ceux de la poursuite.
 - Petites choses d’image connues : bord en escalier d’une ombre au loin (Estéron, −2320 ; −18290) ; vu d’en bas et de trente mètres, le goudron d’une route monte en pointe au pied d’une paroi (Estéron, −3400 ; −19800, cap 130), mais jamais vu de la route ; les traces de pneus ne reçoivent pas l’ombre fine des machines.
 - Un paquet de haute finesse arrivé pendant une sortie sert au départ suivant.
-- « Rouler ensemble » : sur un réseau très lent, deux machines peuvent se recouvrir de 14 à 62 cm avant de s’écarter ; si l’hôte a disparu plus de trois minutes, le podium n’offre pas « Reprendre la sortie ».
+- « Rouler ensemble » : deux machines qui se heurtent de face se recouvrent un instant : 25 à 60 cm à 36 km/h chacune, 70 à 90 à 54, quel que soit le réseau (trente tirages) ; si l’hôte a disparu plus de trois minutes, le podium n’offre pas « Reprendre la sortie ».
   Quand un téléphone s’est figé un instant : un câble tendu entre les deux donne une petite secousse à la reprise ; son image, si elle devait nous traverser, s’efface trois dixièmes de seconde ; en plein tête-à-queue, elle s’efface aussi.
   Si tous les téléphones ne font que 5 à 10 images par seconde, les chocs secouent un peu plus.
-  Poussé par le flanc, freins serrés, par une machine plus lourde gaz à fond, un petit quad se couche deux fois sur cent ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
+  Poussé par le flanc, freins serrés, gaz à fond, le petit quad se couche une fois sur dix devant le buggy, une fois sur cent devant un autre quad ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
   En « Réaliste », sans frein, si l’on s’est arrêté contre l’ombre d’un ami, son retour écarte notre machine en douceur (2 km/h d’ordinaire, 4 au pire). Dans la caillasse, un ami qui revient au milieu de notre machine peut rester accroché à elle, et osciller, tant que personne ne redonne des gaz.
 - Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.

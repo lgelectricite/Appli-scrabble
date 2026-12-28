@@ -2,7 +2,7 @@
  * GGgames — Crampons (quads et buggys) : les missions (pur calcul, sans DOM ni WebGL, jouées dans Node par un conducteur simulé). Cahier : docs/JEU-QUAD.md, § 8.
  *
  *   GG.sim.quadMissions.DEFS[id]           la fiche d'une mission : tracé, passages, règles (§ 1) ; mêmes identifiants que js/games/quad.js
- *   GG.sim.quadMissions.sol(id | {libre}) → {degage, bourbiers} | null      à joindre aux options de quadSol.creer : la vase à creuser, le passage à débarrasser de ses pierres
+ *   GG.sim.quadMissions.sol(id | {libre}) → {degage, bourbiers, humidite} | null      à joindre aux options de quadSol.creer : la vase à creuser, le passage à débarrasser de ses pierres
  *   M = GG.sim.quadMissions.creer(id | {libre:{jeu, parcours, depart, vehicule…}}, S, {vehicule, couleur, ms, aide})      null si la mission n'est pas de cette carte ;
  *                                          aide : 'assiste' (sans rien dire), 'normal' ou 'realiste', celle du joueur ; ses rivaux roulent avec la même. couleur : la sienne, qu'aucun d'eux ne porte
  *                                          sortie libre sans parcours : une balade, sans étape ni but ; ms : temps par image pour le sol des autres véhicules
@@ -105,14 +105,14 @@
   var DEFS = {}, TEMPS = {}, ORS = {};
   /* TEMPS : ce que met le conducteur simulé (s) ; ORS : les temps d’or, ce que met le même quand il s’applique (« vif »), plus huit pour cent, et toujours moins que TEMPS, spéciales à part. Écrits par : node tests/outils/pilote-quad.js recaler */
   TEMPS = {
-    'premiers-tours': 56.9, 'quatre-roues': 21, 'gamme-courte': 52.6, 'ponts-croises': 45.1, treuil: 26, lapiaz: 71.1, escalier: 101.9,
-    'pierrier-rouge': 114.4, gue: 120.9, bourbier: 30.1, 'tour-plateau': 319.8, balcon: 157, remontee: 240, 'nuit-monges': 126.2, 'speciale-barnabe': 168.6,
-    'speciale-esterel': 169.6, 'speciale-esteron': 129.2, rivaux: 233.2, depannage: 157.3, berger: 70, citerne: 230.8, colis: 168.8, 'trial-1': 70.3,
-    'trial-2': 58.2, 'trial-3': 67.1, 'trial-4': 56.4, 'trial-5': 121.8
+    'premiers-tours': 56.8, 'quatre-roues': 21.8, 'gamme-courte': 52.6, 'ponts-croises': 44.8, treuil: 25.8, lapiaz: 71, escalier: 101.6,
+    'pierrier-rouge': 114.2, gue: 120.5, bourbier: 29.1, 'tour-plateau': 319.3, balcon: 157.2, remontee: 239.9, 'nuit-monges': 126.6,
+    'speciale-barnabe': 168.1, 'speciale-esterel': 169.4, 'speciale-esteron': 128.6, rivaux: 237.6, depannage: 157.1, berger: 70.1, citerne: 230.8,
+    colis: 168.8, 'trial-1': 69.9, 'trial-2': 58.4, 'trial-3': 66.8, 'trial-4': 56.5, 'trial-5': 121.2
   };
   ORS = {
-    treuil: 24.7, balcon: 149.1, remontee: 148.9, 'speciale-barnabe': 180.4, 'speciale-esterel': 183.2, 'speciale-esteron': 122.4, depannage: 150.3,
-    citerne: 229.1, colis: 165.4, 'trial-1': 54.7, 'trial-2': 48.1, 'trial-3': 55.5, 'trial-4': 44.7, 'trial-5': 95.9
+    treuil: 24.4, balcon: 149.9, remontee: 153, 'speciale-barnabe': 179.9, 'speciale-esterel': 183, 'speciale-esteron': 117.9, depannage: 149.8,
+    citerne: 229.2, colis: 164.1, 'trial-1': 54.9, 'trial-2': 48.1, 'trial-3': 54.3, 'trial-4': 44.4, 'trial-5': 96.2
   };
   /* FIN DES TEMPS */
   function def(id, d) { d.id = id; DEFS[id] = d; }
@@ -167,9 +167,9 @@
     buts: [{ t: 'Passer toutes les portes', max: ['manquees', 0] }, { t: 'Ne rien heurter', max: ['chocs', 0] }]
   });
 
-  /* arrêté au milieu d’une côte de 16° sur l’herbe mouillée : les quatre roues repartent toujours ; les deux de l’arrière patinent sur place en « Assisté », et sans cette aide, gaz tenus, se traînent jusqu’en haut en une dizaine de secondes */
+  /* arrêté au milieu d’une côte de 16° sur l’herbe détrempée : les quatre roues repartent toujours ; les deux de l’arrière patinent sur place en « Assisté », et sans cette aide, gaz tenus, se traînent jusqu’en haut en une dizaine de secondes */
   def('quatre-roues', {
-    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', seul: true, allure: 5,
+    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', seul: true, allure: 5, sol: { humidite: 0.72 },
     ligne: ['1698,1861.6 1702,1861.4 1706,1861 1712,1860.5 1720,1860.2 1728,1860 1736,1859.5 1744,1858 1752,1860 1760,1866'],
     etapes: [
       { t: 'Montez, puis arrêtez-vous entre les fanions jaunes', pts: [{ s: 19.5, g: 'arret', r: 3.5, d: 0.5 }], conseils: [{ t: MOINS.t, d: 1.5, si: function (M, v, j) { return j.gaz > 0.4 && patine(v) > 0.4 && v.vitesse < 1.2; } }, { t: 'Reculez jusqu’en bas, et reprenez avec de l’élan', d: 2, si: planteEnCote }] },
@@ -1072,7 +1072,8 @@
     var li = id && typeof id === 'object' ? id.libre || id : null, D = li ? (li.jeu === 'balade' ? null : DEFS[li.parcours]) : DEFS[id];
     if (!D || !D.carte) return null;
     var c = COINS[D.carte], q = D.sol || {}, f = function (l) { return (l || []).map(function (t) { return { x: t.x + c[0], z: t.z + c[1], r: t.r, L: t.L, cap: t.cap, fond: t.fond }; }); }, l = f(q.degage).concat(couloir(D, c));
-    return l.length || q.bourbiers ? { degage: l, bourbiers: f(q.bourbiers) } : null;
+    if (!l.length && !q.bourbiers) return null;
+    l = { degage: l, bourbiers: f(q.bourbiers) }; if (q.humidite) l.humidite = q.humidite; return l;      /* plus trempé que ne le dit le ciel */
   }
   /*
    * Là où la ligne quitte les pistes, on a fait le ménage : une roche semée au hasard n’a rien à faire sous les roues, et la difficulté ne doit pas changer le jour où l’on

@@ -595,14 +595,14 @@ function marche(S, q, s0, s1) {
 }
 /* la physique dit-elle au sol d’où elle regarde ? */
 function avecY() { if (!Physique) return false; if (/sonde\([^;]*, SO, hy\)/.test(fs.readFileSync(path.join(RACINE, 'js', 'sim', 'quad-physique.js'), 'utf8'))) return true; console.log('       (quad-physique.js ne donne pas encore « y » à ses sondes : pas d’essai de conduite sur les ponts)'); return false; }
-/* le Sanglier va droit de (t0, d0) à (t1, d1), dans le repère du pont (t le long, d à droite), à l’allure vit ; yo : l’altitude où on le pose, s’il passe dessous */
+/* le Sanglier va droit de (t0, d0) à (t1, d1), dans le repère du pont (t le long, d à droite), à l’allure vit, conduit comme en « Normal » (le corps suit, les gaz ne le retournent pas au départ) ; yo : l’altitude où on le pose, s’il passe dessous */
 function traverser(S, p, t0, d0, t1, d1, vit, yo) {
   var lg = hypot(p.x2 - p.x1, p.z2 - p.z1), u = (p.x2 - p.x1) / lg, w = (p.z2 - p.z1) / lg, x0 = p.x1 + u * t0 - w * d0, z0 = p.z1 + w * t0 + u * d0, x1 = p.x1 + u * t1 - w * d1, z1 = p.z1 + w * t1 + u * d1, L = hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L,
-    cap = (Math.atan2(ux, -uz) * 180 / Math.PI + 360) % 360, v = Physique.creer('sanglier', S, { x: x0, z: z0, y: yo, cap: cap, vitesse: 0, graine: 1 }), dt = 1 / 60, r = { culees: 0, ecart: 0, haut: -1e9, fini: false, trace: [] }, n, s, e, c, d, vy = v.v.y, t,
+    cap = (Math.atan2(ux, -uz) * 180 / Math.PI + 360) % 360, v = Physique.creer('sanglier', S, { x: x0, z: z0, y: yo, cap: cap, vitesse: 0, graine: 1 }), dt = 1 / 60, r = { culees: 0, ecart: 0, haut: -1e9, fini: false, trace: [] }, n, s, e, c, d, vy = v.v.y, t, o = null,
     j = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '4rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: false };
   for (n = 0; n < 3600; n++) {
     s = (v.x - x0) * ux + (v.z - z0) * uz; e = (v.z - z0) * ux - (v.x - x0) * uz; if (s > L) { r.fini = true; break; } c = ((v.cap - cap) % 360 + 540) % 360 - 180; d = vit - v.vitesse;
-    j.direction = max(-1, Math.min(1, -(e * 0.35 + c * 0.045))); j.gaz = d < -0.7 ? 0 : max(0, Math.min(1, 0.25 + d * 0.35)); j.freins = d < -1 ? Math.min(1, -d * 0.2) : 0; Physique.pas(v, j, dt);
+    j.direction = max(-1, Math.min(1, -(e * 0.35 + c * 0.045))); j.gaz = d < -0.7 ? 0 : max(0, Math.min(1, 0.25 + d * 0.35)); j.freins = d < -1 ? Math.min(1, -d * 0.2) : 0; o = Physique.aider(v, j, { niveau: 'normal' }, dt, o); Physique.pas(v, o, dt);
     t = (v.x - p.x1) * u + (v.z - p.z1) * w; if (n > 60 && (Math.abs(t) < 3 || Math.abs(t - lg) < 3)) r.culees = max(r.culees, Math.abs(v.v.y - vy) / dt); vy = v.v.y; r.ecart = max(r.ecart, Math.abs(e)); r.haut = max(r.haut, v.y); r.trace.push(v.x, v.y, v.z);
   }
   return r;

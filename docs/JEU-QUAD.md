@@ -253,7 +253,7 @@ quadPhysique.toucher(v, w, retard) → bool                           avant pas,
 penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre, pousser:bool (en quad : il descend et pousse)}` ; `ordres` a la même forme, après les aides, plus
 `parking`, `neutre` (bool), `boite` et `dosage` (part gardée du frein arrière, 0..1 ; −1 : selon ce que l’arrière porte).
 `pas(v, null, dt)` : personne aux commandes, le véhicule freine et se tient. Les objets rendus et publiés sont toujours les mêmes : les lire, ne pas les garder.
-`tient` (m/s : le choc qui désarçonne) et `rattrape` (0..1, § 5.4). `reglages` = `{niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle', seul:bool}` (`seul` : § 5.4).
+`tient` (m/s : le choc qui désarçonne), `rattrape` et `pese` (0..1, § 5.4). `reglages` = `{niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle', seul:bool}` (`seul` : § 5.4).
 
 État lisible (unités SI, angles en degrés pour `cap`, `tangage`, `roulis`) :
 
@@ -288,7 +288,9 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
    Sur sol meuble : cisaillement `F = (A·c + N·tan φ)·(1 − e^(−j/K))`, enfoncement de Bekker `p = kz·z^n`, résistance au compactage, et **une roue qui
    patine creuse** : elle s’enterre (`S.creuser`), jusqu’à poser le châssis.
    **Les crampons poussent** (demandé par le propriétaire le 27 décembre 2026 : « tous les véhicules ne sont pas assez puissants ») : taillés pour la motricité, ils multiplient la
-   poussée par `pousse` (1,5 à 1,6 dans la terre, l’herbe, les cailloux ; 1,1 sur la roche et le goudron ; moins sur un sol trempé), jamais le freinage ni la tenue de côté.
+   poussée par `pousse` (2,1 à 2,4 dans la terre, l’herbe, les cailloux ; 1,1 à 1,2 sur la roche et le goudron), jamais le freinage ni la tenue de côté. Mouillée, l’herbe leur retire tout ce qu’ils ajoutent, la terre
+   quatre dixièmes : c’est là que les quatre roues servent. Braqué, ou lancé dans un virage, ils poussent moins aussi, et l’arrière tourne (l’épingle du Maure Vieil en dépend).
+   Pourquoi si forts : au relief laser, un talus de 22° est fait de ressauts de 9 à 13 cm tous les trente centimètres, donc de bouts de 30 à 45°. Avec 1,5, une machine qui montait 30° de pente lisse y restait plantée, nez en l’air.
    **La boue** est une couche molle sur un fond ferme. Le fond porte et tient ; au-dessus, une roue qui tourne plus vite qu’elle n’avance brasse la vase et la jette : elle s’y porte et s’y pousse, au mieux
    entre 10 et 13 m/s. Une mare ordinaire (24 cm) rend donc toujours la machine, gaz ouverts, même depuis l’arrêt ; dans la fosse des missions (60 cm), les deux lourdes s’enterrent
    si elles s’arrêtent, et le treuil les sort. À l’arrêt, rien ne tremble : pas de pompage entre la vase et les ressorts.
@@ -335,9 +337,11 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 - Posé au repos sur le plat, ou frein serré à 30° : moins de 1 cm de dérive en 10 s, aucune vibration. Sans moteur, l’énergie ne monte jamais.
 - Vitesses maximales de la fiche à 6 % près ; Sanglier 0 à 50 km/h en 2 à 3,2 s sur la terre (en 2RM comme en 4RM) ; à plat, les quatre sont à 30 km/h en moins de 2,2 s ; arrêt depuis
   50 km/h sur terre en 14 à 21 m.
-- **De la force, sans un réglage** : arrêtées dans une côte de 30° d’herbe ou de terre, de 24° de cailloux, gaz à fond, les quatre machines montent.
+- **De la force, sans un réglage** : arrêtées dans une côte de 30° d’herbe ou de terre, de 24° de cailloux, gaz à fond, les quatre machines montent. Une pente lisse ne prouve rien : sur treize vrais talus de Barnabé
+  (18 à 25° de moyenne, ressauts jusqu’à 35), arrêté au pied et sans élan, douze au moins se montent en assisté, dix en normal, sept en réaliste. La version 80, en assisté, n’en montait aucun, sauf le Sanglier, six.
+- **Et elles ne passent pas par-dessus leur roue arrière** : douze départs sur du presque plat bosselé, gaz à fond d’un coup ; jamais en normal, trois fois au plus en réaliste.
 - Limites : le Sanglier sur la terre sèche, entre 32 et 40° ; sur l’herbe détrempée, 20° en 4RM, jamais en 2RM ; sur roche sèche, 4RM bloqué et pilote penché, 38° au moins,
-  et il se retourne en arrière quelque part avant 50° ; la Tarasque, 35° en 4RM, pas en 2RM ; Grillon et Sauterelle, 28° sur la terre.
+  et il se retourne en arrière quelque part avant 50° ; la Tarasque, 40° de terre sèche en 4RM ; après la pluie, 24° d’herbe en 4RM, pas en 2RM ; Grillon et Sauterelle, 28° sur la terre au moins.
 - Table basculante : le Sanglier bascule sur le côté entre 33 et 42°, plus tard si le pilote se penche vers l’amont.
 - **Croisement de ponts** (bosses alternées de 35 cm sur une montée de 8°, herbe trempée, humidité 0,8, au pas) : bloqué en 2RM, bloqué en 4RM ouvert, **passe** avec le blocage avant. Au sec, trois roues qui touchent suffisent à passer.
 - **Marche** au pas (pierre posée sur la terre) : 25 cm, le Sanglier passe en 4RM ; 35 cm, la Tarasque échoue en 2RM et passe en 4RM ; à 60 cm, personne.
@@ -352,7 +356,7 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 - Face de rocher, mur ou tronc plus haut que les roues : on s’arrête net, jamais catapulté (moins de 40 cm à 60 km/h) ; c’est la violence du choc qui éjecte, pas la nature de l’obstacle.
 - À plat et au sec, gaz à fond, personne ne s’enterre. Arrêté dans les pierres ou garé en pente, rien ne bouge. Deux quads de face à 20 km/h se repoussent, pilotes en selle.
 - Assisté, le pouce enfoncé du départ à l’arrivée : il reste sur la piste, ralentit avant une marche ou un passage défoncé, et finit à 20 km/h environ au bout de celle qui ne mène nulle part.
-- Assisté, guidon à fond dans une côte de 20° : un quart de tour en moins de 7,5 m. Trois vraies épingles en pente, le pouce enfoncé : 1,5 à 3 m de l’axe au plus, en moyenne des quads.
+- Assisté, guidon à fond dans une côte de 20° : un quart de tour en moins de 8,2 m. Trois vraies épingles en pente, le pouce enfoncé : 1,5 à 3 m de l’axe au plus, en moyenne des quads.
 - Même résultat à 30, 60 ou 120 images par seconde ; mêmes ordres, même trajectoire. Moins de 0,6 ms de calcul par image pour un véhicule.
 
 ### 5.4 Aides (`aider`)
@@ -374,7 +378,9 @@ les trois leçons qui apprennent ces touches (`seul: true` dans leur fiche). En 
 **L’eau trop profonde, en assisté** : devant une eau où le moteur boirait, on arrive au pas (`noie`, sondée sur quinze mètres), et `v.conseil` vaut `'profond'` une seconde avant ; tenir le frein recule, et le moteur
 a cinq secondes pour ressortir la prise d’air (deux, si l’on insiste). Dans un gué que la machine passe, pas un mot. Les roues poussent aussi dans l’eau, comme des aubes : les quatre machines sortent des gués.
 **On tient mieux en selle, et la machine se rattrape** : `ordres.tient` (le choc qui désarçonne : 8 m/s en assisté, 6,6 en normal, 5,4 en réaliste) et `ordres.rattrape` (1, 0,45, 0) : sur deux roues ou en l’air,
-la machine revient vers ses quatre roues, comme si le pilote se jetait de l’autre côté ; pas de quoi tenir couchée dans un dévers. En reculant dans une pente, le frein arrière se relâche : il la retournait.
+la machine revient vers ses quatre roues, comme si le pilote se jetait de l’autre côté ; pas de quoi tenir couchée dans un dévers. `ordres.pese` (1 en assisté, 0,7 aux deux autres) : dans une montée dès que l’avant
+s’allège, à plat dès que le nez passe quinze degrés, le pilote se couche sur le guidon ; les roues avant restent au sol et la machine monte, au lieu de se dresser. Des crampons aussi forts en ont besoin : sans lui, un départ gaz à fond en « Réaliste » finissait sur le dos une fois sur trois.
+En reculant dans une pente, le frein arrière se relâche : il la retournait.
 Au pas, le pilote déplace son poids lentement (plus d’une seconde et demie) : plus vite, il pousse la machine à contretemps et la fait se dandiner.
 Une phrase, et un bouton qui bat quand il y en a un, conseillent au bon moment : `v.conseil` vaut `null`, `'4rm'`,
 `'bloque'`, `'L'`, `'H'`, `'2rm'` (jamais ceux que la machine engage d’elle-même), `'treuil'`, `'balancer'` (gaz une seconde en avant, une seconde en arrière), `'recule'` (prendre de l’élan), `'pousser'` (sans treuil,
@@ -824,7 +830,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   mais au frein tout du long.
   Deux essais au navigateur ont changé de geste, pas d’exigence : on accélère moins longtemps avant de regarder le feu stop (au bout de deux secondes, l’aide freine d’elle-même, et le feu a raison de s’allumer),
   et les arbres lointains se comptent toujours du même endroit.
-- Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
+- Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; `humidite`, si la leçon veut un sol plus trempé que ne le dit le ciel ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
   `M = creer(id | {libre}, S, {vehicule, aide})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
   `aide` : celle du joueur, que ses rivaux prennent aussi ('assiste' sans rien dire). `couleur` : la sienne ; un rival qui l’aurait, ou presque, court en vert vif.
 - Une pierre posée se demande par son allure (`dalle`, `arrondie`, `usee`, `bloc`, `chaos`, `plaque`, `lames-a`, `lames-b`) : on prend la plus ressemblante de `roches.bin`, jamais un rang.

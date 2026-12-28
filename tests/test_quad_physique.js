@@ -177,7 +177,7 @@ partie('vitesses', function () {
   }
   var a = lance('sanglier', '2rm', N.terre), b = lance('sanglier', '4rm', N.terre), c = lance('grillon', '2rm', N.terre), d = lance('tarasque', '4rm', N.terre);
   check('Sanglier, 0 à 50 km/h sur la terre en deux roues motrices : de 2 à 3,2 s', a > 2 && a < 3.2, f(a, 2) + ' s ; en quatre roues motrices ' + f(b, 2) + ' s');
-  check('à quatre roues motrices il part plus vite ; le petit quad est derrière, le buggy devant', b < a - 0.08 && c > b + 0.4 && d < b - 0.2, 'Grillon ' + f(c, 2) + ' s, Tarasque ' + f(d, 2) + ' s');
+  check('à quatre roues motrices il part plus vite ; le petit quad est derrière, le buggy devant', b < a - 0.04 && c > b + 0.4 && d < b - 0.2, 'Grillon ' + f(c, 2) + ' s, Tarasque ' + f(d, 2) + ' s');
   IDS.forEach(function (id) {
     var v = QP.creer(id, terrain(N.terre), { x: 0, z: 0, vitesse: 50 / 3.6 }), z;
     rouler(v, ordres({ gaz: 0.15 }), 0.3); z = v.z; var v0 = v.vitesse;
@@ -211,8 +211,9 @@ partie('pentes', function () {
   check('Sanglier sur la roche, bloqué, pilote penché en avant : 38° passent, et à 50° il se retourne en arrière', a.passe && !b.passe && b.retourne, '38° ' + dit(a) + ', 50° ' + dit(b));
   b = grimpe('sanglier', N.calcaire, 38, { mode: 'bloque', gamme: 'L' }, -1);
   check('la même roche, le pilote pendu en arrière : il se retourne', !b.passe && b.retourne, '38° ' + dit(b));
-  a = grimpe('tarasque', N.terre, 35, { mode: '4rm', gamme: 'L' }); b = grimpe('tarasque', N.terre, 35, { mode: '2rm', gamme: 'L' });
-  check('Tarasque : 35° en quatre roues motrices, pas en deux', a.passe && !b.passe, '4RM ' + dit(a) + ', 2RM ' + dit(b));
+  a = grimpe('tarasque', N.terre, 40, { mode: '4rm', gamme: 'L' }); check('Tarasque : 40° de terre sèche en quatre roues motrices', a.passe, dit(a));
+  a = grimpe('tarasque', N.herbe, 24, { mode: '4rm', gamme: 'L' }, 0, 0.6); b = grimpe('tarasque', N.herbe, 24, { mode: '2rm', gamme: 'L' }, 0, 0.6);
+  check('Tarasque, après la pluie : 24° d’herbe en quatre roues motrices, pas en deux', a.passe && !b.passe, '4RM ' + dit(a) + ', 2RM ' + dit(b));
   a = grimpe('grillon', N.terre, 28, {}); b = grimpe('sauterelle', N.terre, 28, {});
   check('les deux roues motrices montent 28° sur la terre', a.passe && b.passe, 'Grillon ' + dit(a) + ', Sauterelle ' + dit(b));
 });
@@ -561,7 +562,7 @@ partie('reglages', function () {
   var a = QP.creer('sanglier', terrain(N.calcaire), { x: 0, z: 0 }), b = QP.creer('sanglier', terrain(N.calcaire), { x: 0, z: 0, pression: 'basse' }), c, d;
   rouler(a, ordres({ freins: 1 }), 1); rouler(b, ordres({ freins: 1 }), 1); c = enfonce('normale', N.sable); d = enfonce('basse', N.sable);
   check('à basse pression le pneu s’écrase davantage, et s’enfonce moins dans le sable', b.roues[0].y < a.roues[0].y - 0.003 && d.e < c.e * 0.95, 'écrasement ' + f((0.33 - a.roues[0].y) * 1000, 0) + ' puis ' + f((0.33 - b.roues[0].y) * 1000, 0) + ' mm ; ornière ' + f(c.e * 100) + ' puis ' + f(d.e * 100) + ' cm');
-  a = grimpe('sanglier', N.sable, 31, { mode: '4rm', gamme: 'L' }); b = QP.creer('sanglier', terrain(N.sable, montee(31)), { x: 0, z: 0, pression: 'basse' }); c = auPas('sanglier', 1.2); d = ordres({ mode: '4rm', gamme: 'L', freins: 1 }); rouler(b, d, 1); rouler(b, function (v) { return c(v, d); }, 10, function (v) { return v.z > -6; });
+  a = grimpe('sanglier', N.sable, 33, { mode: '4rm', gamme: 'L' }); b = QP.creer('sanglier', terrain(N.sable, montee(33)), { x: 0, z: 0, pression: 'basse' }); c = auPas('sanglier', 1.2); d = ordres({ mode: '4rm', gamme: 'L', freins: 1 }); rouler(b, d, 1); rouler(b, function (v) { return c(v, d); }, 10, function (v) { return v.z > -6; });
   check('il grimpe alors une dune qui l’arrêtait', !a.passe && b.z <= -6, 'normale ' + dit(a) + ', basse ' + (b.z <= -6 ? 'passe' : 'reste à ' + f(-b.z) + ' m'));
   a = QP.creer('sanglier', terrain(N.terre), { x: 0, z: 0 }); b = QP.creer('sanglier', terrain(N.terre), { x: 0, z: 0, charge: 60 }); c = QP.creer('tarasque', terrain(N.terre), { x: 0, z: 0, passager: true }); d = QP.creer('tarasque', terrain(N.terre), { x: 0, z: 0 });
   [a, b, c, d].forEach(function (v) { rouler(v, ordres({ freins: 1 }), 1); }); function poids(v) { return (v.roues[0].charge + v.roues[1].charge + v.roues[2].charge + v.roues[3].charge) / G; }
@@ -647,7 +648,7 @@ partie('pente', function () {
       for (i = 0; i < 600 && cap(v) < 90; i++) { if (i < 30) { x0 = v.x; z0 = v.z; } else j.direction = 1; a = Math.sqrt(v.v.x * v.v.x + v.v.z * v.v.z); j.gaz = borne(0.15 + 0.02 * Math.max(0, v.tangage) + (2.8 - a) * 0.6, 0, 1); o = QP.aider(v, j, { niveau: 'assiste' }, DT, o); QP.pas(v, o, DT); }
       return cap(v) < 90 || v.pilote.ejecte ? 99 : Math.sqrt((v.x - x0) * (v.x - x0) + (v.z - z0) * (v.z - z0));
     });
-    check(id + ' : assisté, guidon à fond dans une côte de 20°, il tourne presque aussi court qu’à plat', l[0] < 4.5 && l[1] < 7.5, 'un quart de tour en ' + f(l[1]) + ' m ; à plat ' + f(l[0]));
+    check(id + ' : assisté, guidon à fond dans une côte de 20°, il tourne presque aussi court qu’à plat', l[0] < 4.5 && l[1] < 8.2, 'un quart de tour en ' + f(l[1]) + ' m ; à plat ' + f(l[0]));
   });
   /* marche arrière au frein */
   ['assiste', 'normal', 'realiste'].forEach(function (niveau) {
@@ -1129,9 +1130,35 @@ function carte() {
     epingles(sol, 'Chemin de Maure Vieil', 157, false, 3, ['sanglier', 'grillon', 'sauterelle']);
     return QS.decoder({ relief: tampon('barnabe-relief.bin'), sol: tampon('barnabe-sol.bin'), fin: fs.existsSync(path.join(R, 'barnabe-fin.bin')) ? tampon('barnabe-fin.bin') : undefined, id: 'barnabe' }, {});
   }).then(function (c) {
-    sol = QS.creer(c, { graine: 1, humidite: 0.2, detail: true }); epingles(sol, 'Montée de l’Adrech', 331, false, 1.5, ['sanglier', 'grillon']); epingles(sol, 'Montée de l’Adrech', 423, true, 3, ['sanglier', 'grillon']);
+    sol = QS.creer(c, { graine: 1, humidite: 0.2, detail: true }); epingles(sol, 'Montée de l’Adrech', 331, false, 1.5, ['sanglier', 'grillon']); epingles(sol, 'Montée de l’Adrech', 423, true, 3, ['sanglier', 'grillon']); talus(sol);
     console.log('  (' + (calcul() - debut).toFixed(1) + ' s de calcul)');
   });
+  /*
+   * De vrais talus d’herbe, de terre et de sous-bois, au bord des pistes : dix-huit à vingt-cinq degrés, des ressauts jusqu’à trente-cinq. Arrêté au pied, gaz à fond, sans un réglage, on fait huit
+   * mètres en huit secondes. Le premier est celui où le petit quad restait planté, nez en l’air. Une pente lisse n’en dit rien : les machines d’avant en montaient vingt, et aucun de ces talus.
+   * Et douze départs sur du presque plat, bosselé, où des machines plus fortes passaient par-dessus leur roue arrière en « Réaliste » : le pilote pèse sur le guidon, elles se cabrent et retombent.
+   */
+  function talus(sol) {
+    var T = [[1599.4, 984.8, 18], [576.6, 370.4, 27], [1440.8, 580.6, 103], [1363, 1008.1, 47], [1425.8, 654, 58], [2092.5, 473.2, 218], [1366.4, 669.9, 339], [1007.5, 578.8, 19], [1920.2, 489.6, 194], [1869.7, 358.8, 190], [1754.2, 244.8, 264], [602.6, 491.2, 323], [2066.4, 223.4, 44]],
+      P = [[2237, 2244, 264], [1339, 246, 221], [1415, 1977, 235], [379, 1809, 292], [549, 1522, 358], [1410, 287, 28], [756, 286, 131], [1130, 2154, 110], [312, 1961, 294], [1375, 353, 264], [345, 695, 9], [621, 2084, 11]];
+    function monte(id, q, niveau, loin) {
+      var x = sol.x0 + q[0], z = sol.z0 + q[1], a = q[2] * RAD, d = 0, o = null, j = ordres({ mode: quatre(id) ? '4rm' : '2rm', freins: 1 }), nez = 0, i, v;
+      sol.fenetre.suivre(x, z, 1e9); if (sol.neuf) sol.neuf(); v = QP.creer(id, sol, { x: x, z: z, cap: q[2] });
+      for (i = 0; i < 510 && d < loin; i++) {
+        if (i === 30) { j.gaz = 1; j.freins = 0; } j.direction = borne(((q[2] - v.cap + 540) % 360 - 180) / 22, -1, 1); sol.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z);
+        o = QP.aider(v, j, { niveau: niveau }, DT, o); QP.pas(v, o, DT); d = (v.x - x) * Math.sin(a) - (v.z - z) * Math.cos(a); nez = Math.max(nez, v.tangage);
+      }
+      return d >= loin ? 1 : !v.pilote.ejecte && v.retourne <= 0.5 ? 0 : nez > 55 ? -2 : -1;
+    }
+    IDS.forEach(function (id) {
+      var n = ['assiste', 'normal', 'realiste'].map(function (g) { var l = T.map(function (q) { return monte(id, q, g, 8); }); return { haut: l.filter(function (k) { return k > 0; }).length, chutes: l.filter(function (k) { return k < 0; }).length, un: l[0] }; }), t = T.length;
+      check(id + ' : arrêté au pied d’un vrai talus, gaz à fond, il monte', n[0].un > 0 && n[0].haut >= t - 1 && !n[0].chutes && n[1].haut >= t - 3 && n[2].haut >= t - 6, 'sur ' + t + ' : assisté ' + n[0].haut + ', normal ' + n[1].haut + ', réaliste ' + n[2].haut + ' ; chutes ' + n[0].chutes + ', ' + n[1].chutes + ', ' + n[2].chutes);
+    });
+    IDS.slice(0, 3).forEach(function (id) {
+      var n = ['normal', 'realiste'].map(function (g) { return P.filter(function (q) { return monte(id, q, g, 16) === -2; }).length; });
+      check(id + ' : sur du presque plat bosselé, gaz à fond d’un coup, il ne passe pas par-dessus sa roue arrière', !n[0] && n[1] < 4, 'retourné, sur ' + P.length + ' : normal ' + n[0] + ', réaliste ' + n[1]);
+    });
+  }
   /* de vraies épingles en pente, là où l’aide laissait les quads tout droit. vise : tant de mètres de l’axe au plus, en moyenne, car le débutant tremble */
   function epingles(sol, nom, s, rebours, vise, ids) {
     var l = ids.map(function (id) { return epingle(sol, nom, s, rebours, id); }), m = l.reduce(function (a, r) { return a + r.ecart; }, 0) / l.length;

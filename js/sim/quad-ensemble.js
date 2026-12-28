@@ -1104,7 +1104,7 @@
           C.lie = 1; k = C.qui && mene === 0 ? 0 : borne((-e - 0.02) / 0.1, 0, 1); k = 1 - k * k * (3 - 2 * k); f *= k; rendre(C, f * K.M / j.K.M * pas1, t, 0);
           a = borne(f + (C.qui ? borne(15 * (e - 0.2), 0, 8) : k * borne(25 * e + 10 * s, -6, 6)), 0, 12);
         } else {
-          C.lie = 0; e += borne(0.012 * (s - 2), 0, 0.15); k = e + max(0, s) * pas1; a = k > 0 ? raide(e, s, k, pas1) : 0;
+          C.lie = 0; e += borne(0.012 * (s - 2), 0, 0.15); k = e + max(0, s) * pas1; a = k > 0 ? raide(e, s, k, pas1) + (f ? max(0, -a) * borne(30 * e, 0, 1) : 0) : 0;  /* un rocher rend toute ma poussée */
           if (!f) { rendre(C, a * (C.roc ? 1 : K.M / M) * pas1, t, 200); a *= j.K.M / M; }
           if (C.roc) a = 0;
         }

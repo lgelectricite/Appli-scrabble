@@ -198,7 +198,7 @@
   function carte(id) { var f = path.join(CARTES, id + '-fin.bin'); return LUES[id] || (LUES[id] = QS.decoder({ relief: tampon(path.join(CARTES, id + '-relief.bin')), sol: tampon(path.join(CARTES, id + '-sol.bin')), fin: fs.existsSync(f) ? tampon(f) : undefined, id: id }, {})); }
   function monde(id, options) { return carte(id).then(function (c) { var o = { formes: formes() }, k; for (k in options || {}) o[k] = options[k]; return QS.creer(c, o); }); }
   function fiche(id) { return typeof id === 'string' ? QM.DEFS[id] : QM.DEFS[(id.libre || id).parcours]; }
-  function mondeDe(id, ciel) { var D = fiche(id), q = QM.sol(id) || {}; return monde(D.carte, { humidite: HUMIDE[ciel || D.ciel || 'beau'], degage: q.degage, bourbiers: q.bourbiers }); }
+  function mondeDe(id, ciel) { var D = fiche(id), q = QM.sol(id) || {}; return monde(D.carte, { humidite: q.humidite || HUMIDE[ciel || D.ciel || 'beau'], degage: q.degage, bourbiers: q.bourbiers }); }
 
   /* comme dans le jeu : avant pas(), chacun est repoussé par ceux qui le touchent */
   function contacts(v, autres) {
