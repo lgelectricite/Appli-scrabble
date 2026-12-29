@@ -321,6 +321,15 @@ function fabriquee() {
     S.surPiste(q, e, p); r = S.sonde(p.x + i * Math.cos(p.cap * Math.PI / 180), p.z + i * Math.sin(p.cap * Math.PI / 180), a).t; m++; if (k ? r !== N.goudron : r === N.terre || r === N.herbe || r === N.boue) n++;
   }
   verifie(n === 0, 'aux carrefours, la route passe devant la piste, et la piste devant le chemin de terre', n + ' points mêlés sur ' + m);
+  /* un mètre passé le bord de la piste, le sol a-t-il baissé ? */
+  for (k = n = m = 0; k < S.pistes.length; k++) for (e = 4; e < S.pistes[k].longueur - 4; e += 3) for (i = -1; i <= 1; i += 2) {
+    S.surPiste(k, e, p); u = S.sonde(p.x, p.z, a, 1e9).h; d = i * (p.largeur / 2 + 0.9); v = u - S.sonde(p.x + d * Math.cos(p.cap * Math.PI / 180), p.z + d * Math.sin(p.cap * Math.PI / 180), b, u + 1).h; r = S.vide(p, i, u);
+    if (v < 0.25 ? r !== 0 : v > 0.6 ? r !== 1 : !(r >= 0 && r <= 1)) n++; if (r > 0.5) m++;
+    q = S.abrupt(p, u, 0); if (r > 0 ? !(q > 0 && S.abrupt(p, u, 0.2) > q) : !S.vide(p, -i, u) && q !== 0) n++;
+    /* et si elle penche vers lui, davantage */
+    d = i * 1.2; if (r === 1 && u - S.sonde(p.x + d * Math.cos(p.cap * Math.PI / 180), p.z + d * Math.sin(p.cap * Math.PI / 180), b, u + 1).h > 0.12 && q < 0.4) n++;
+  }
+  verifie(n === 0 && m > 5, 'S.vide : de quel côté de la piste le sol tombe ; S.abrupt : ce qu’il faut s’en méfier, plus encore quand elle descend', m + ' bords sur le vide, ' + n + ' erreurs');
   r = fabriquer(); r.meta.pistes.splice(2, 1); S3 = Sol.creer(r, {}); d = e = 0; S.surPiste(2, 12, p);
   for (i = -3; i <= 3; i++) for (j = -3; j <= 3; j++) { u = i * 0.1; v = j * 0.1; if (S.sonde(X0 + 20 + u, Z0 + 30 + v, a).objet < 0 && S3.sonde(X0 + 20 + u, Z0 + 30 + v, b).objet < 0) d = max(d, Math.abs(a.h - b.h)); e = max(e, Math.abs(S.hauteur(p.x + u, p.z + v) - S3.hauteur(p.x + u, p.z + v))); }
   verifie(d < 0.01 && e > 0.02, 'un bout de piste libre se perd dans le terrain, au lieu de finir net', f(100 * d) + ' cm de trace au bout, ' + f(100 * e) + ' douze mètres plus loin');

@@ -2,7 +2,7 @@
  * GGgames — Crampons (quads et buggys) : les missions (pur calcul, sans DOM ni WebGL, jouées dans Node par un conducteur simulé). Cahier : docs/JEU-QUAD.md, § 8.
  *
  *   GG.sim.quadMissions.DEFS[id]           la fiche d'une mission : tracé, passages, règles (§ 1) ; mêmes identifiants que js/games/quad.js
- *   GG.sim.quadMissions.sol(id | {libre}) → {degage, bourbiers, humidite} | null      à joindre aux options de quadSol.creer : la vase à creuser, le passage à débarrasser de ses pierres
+ *   GG.sim.quadMissions.sol(id | {libre}) → {degage, bourbiers, humidite, gras} | null      à joindre aux options de quadSol.creer : la vase à creuser, le passage à débarrasser de ses pierres
  *   M = GG.sim.quadMissions.creer(id | {libre:{jeu, parcours, depart, vehicule…}}, S, {vehicule, couleur, ms, aide})      null si la mission n'est pas de cette carte ;
  *                                          aide : 'assiste' (sans rien dire), 'normal' ou 'realiste', celle du joueur ; ses rivaux roulent avec la même. couleur : la sienne, qu'aucun d'eux ne porte
  *                                          sortie libre sans parcours : une balade, sans étape ni but ; ms : temps par image pour le sol des autres véhicules
@@ -105,14 +105,14 @@
   var DEFS = {}, TEMPS = {}, ORS = {};
   /* TEMPS : ce que met le conducteur simulé (s) ; ORS : les temps d’or, ce que met le même quand il s’applique (« vif »), plus huit pour cent, et toujours moins que TEMPS, spéciales à part. Écrits par : node tests/outils/pilote-quad.js recaler */
   TEMPS = {
-    'premiers-tours': 56.8, 'quatre-roues': 21.8, 'gamme-courte': 52.6, 'ponts-croises': 44.8, treuil: 25.8, lapiaz: 71, escalier: 101.6,
-    'pierrier-rouge': 114.2, gue: 120.5, bourbier: 29.1, 'tour-plateau': 319.3, balcon: 157.2, remontee: 239.9, 'nuit-monges': 126.6,
-    'speciale-barnabe': 168.1, 'speciale-esterel': 169.4, 'speciale-esteron': 128.6, rivaux: 237.6, depannage: 157.1, berger: 70.1, citerne: 230.8,
-    colis: 168.8, 'trial-1': 69.9, 'trial-2': 58.4, 'trial-3': 66.8, 'trial-4': 56.5, 'trial-5': 121.2
+    'premiers-tours': 56.8, 'quatre-roues': 21.9, 'gamme-courte': 52.7, 'ponts-croises': 44.5, treuil: 25.8, lapiaz: 71.1, escalier: 101.6,
+    'pierrier-rouge': 114.2, gue: 120.5, bourbier: 28.5, 'tour-plateau': 319.2, balcon: 157.2, remontee: 240, 'nuit-monges': 126.2,
+    'speciale-barnabe': 169.5, 'speciale-esterel': 180.6, 'speciale-esteron': 128.8, rivaux: 240.1, depannage: 157.1, berger: 70.2, citerne: 230.8,
+    colis: 168.6, 'trial-1': 70.2, 'trial-2': 58.5, 'trial-3': 66.9, 'trial-4': 56.5, 'trial-5': 121.2
   };
   ORS = {
-    treuil: 24.4, balcon: 149.9, remontee: 153, 'speciale-barnabe': 179.9, 'speciale-esterel': 183, 'speciale-esteron': 117.9, depannage: 149.8,
-    citerne: 229.2, colis: 164.1, 'trial-1': 54.9, 'trial-2': 48.1, 'trial-3': 54.3, 'trial-4': 44.4, 'trial-5': 96.2
+    treuil: 24.4, balcon: 150.4, remontee: 157.9, 'speciale-barnabe': 181.4, 'speciale-esterel': 195.1, 'speciale-esteron': 118.2, depannage: 150.4,
+    citerne: 229.2, colis: 165.5, 'trial-1': 54.9, 'trial-2': 48.9, 'trial-3': 54.7, 'trial-4': 44.4, 'trial-5': 95.9
   };
   /* FIN DES TEMPS */
   function def(id, d) { d.id = id; DEFS[id] = d; }
@@ -137,16 +137,16 @@
     { t: 'Bloquez tout\u00a0: les quatre roues tireront ensemble', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && j.mode !== 'bloque' && v.transmission.mode !== 'bloque'; } }, MOINS
   ];
 
-  /* à moins de « loin » mètres du bord d’un bourbier que l’on a devant soi (0 : dedans) */
+  /* à combien de mètres, roues avant, du bourbier que l’on a devant soi (0 : au moins un essieu dedans : on y reste aussi par les seules roues arrière) */
   function vase(M, v, S) {
     var l = M.def.sol.bourbiers, i, dx, dz, u, d = 99, c = v.cap * RAD;
-    for (i = 0; i < l.length; i++) { dx = S.x0 + l[i].x - v.x; dz = S.z0 + l[i].z - v.z; u = dx * sin(c) - dz * cos(c); if (u > -l[i].L / 2 && abs(dx * cos(c) + dz * sin(c)) < l[i].r + 1) d = min(d, max(0, u - l[i].L / 2)); }
+    for (i = 0; i < l.length; i++) { dx = S.x0 + l[i].x - v.x; dz = S.z0 + l[i].z - v.z; u = dx * sin(c) - dz * cos(c); if (abs(dx * cos(c) + dz * sin(c)) < l[i].r + 1 && u > -l[i].L / 2 - 1.2) d = min(d, max(0, u - l[i].L / 2 - 1.2)); }
     return d;
   }
   var VASE = [
-    { t: 'Trop lent\u00a0: reculez, et reprenez de l’élan', d: 0.3, si: function (M, v, j, S) { var d = vase(M, v, S); return d > 1 && d < 6 && v.vitesse > 0.5 && v.vitesse < 4; } },
+    { t: 'Ouvrez les gaz avant la vase, et gardez-les', d: 0.3, si: function (M, v, j, S) { var d = vase(M, v, S); return d > 0 && d < 1.2 * v.vitesse && v.vitesse > 0.5 && j.gaz < 0.45 - 0.06 * v.vitesse; } },      /* dans la seconde qui précède. Mesuré : moins on arrive vite, plus il en faut, quatre dixièmes au pas, trois à dix à l’heure, un à vingt ; en dessous, on s’y plante */
     { t: 'Passez en 4RM\u00a0: l’avant tirera aussi', d: 0.8, si: function (M, v, j, S) { return j.mode === '2rm' && v.transmission.mode === '2rm' && vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } },
-    { t: 'Gardez tous les gaz\u00a0: les crampons travaillent', d: 0.8, si: function (M, v, j, S) { return M.n.vase < 6 && vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } },
+    { t: 'Tous les gaz, et gardez-les\u00a0: les crampons travaillent', d: 0.8, si: function (M, v, j, S) { return !(M.n.vase > 6) && !v.treuil && vase(M, v, S) < 0.1 && abs(v.vitesse) < 0.5; } },
     { t: 'Planté\u00a0: touchez Treuil, le câble ira au bloc devant vous', d: 0.2, si: function (M, v, j, S) { var y = vase(M, v, S) < 0.1 && planteEnCote(M, v, j); M.n.vase = y ? (M.n.vase || 0) + M.dt : 0; return M.n.vase > 6; } }
   ];
 
@@ -167,9 +167,10 @@
     buts: [{ t: 'Passer toutes les portes', max: ['manquees', 0] }, { t: 'Ne rien heurter', max: ['chocs', 0] }]
   });
 
-  /* arrêté au milieu d’une côte de 16° sur l’herbe détrempée : les quatre roues repartent toujours ; les deux de l’arrière patinent sur place en « Assisté », et sans cette aide, gaz tenus, se traînent jusqu’en haut en une dizaine de secondes */
+  /* arrêté au milieu d’une côte de 16° sur l’herbe grasse et détrempée : les quatre roues repartent toujours ; les deux de l’arrière patinent sur place, à tous les niveaux d’aide. Avec sept à onze mètres d’élan,
+     elles passent en patinant : toujours en « Assisté », souvent en « Normal », jamais en « Réaliste » */
   def('quatre-roues', {
-    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', seul: true, allure: 5, sol: { humidite: 0.72 },
+    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', seul: true, allure: 5, sol: { humidite: 0.72, gras: 1 },
     ligne: ['1698,1861.6 1702,1861.4 1706,1861 1712,1860.5 1720,1860.2 1728,1860 1736,1859.5 1744,1858 1752,1860 1760,1866'],
     etapes: [
       { t: 'Montez, puis arrêtez-vous entre les fanions jaunes', pts: [{ s: 19.5, g: 'arret', r: 3.5, d: 0.5 }], conseils: [{ t: MOINS.t, d: 1.5, si: function (M, v, j) { return j.gaz > 0.4 && patine(v) > 0.4 && v.vitesse < 1.2; } }, { t: 'Reculez jusqu’en bas, et reprenez avec de l’élan', d: 2, si: planteEnCote }] },
@@ -191,34 +192,45 @@
       { t: 'Ni gaz, ni frein\u00a0: le moteur retient la machine', pts: [{ p: [1543.4, 1455], l: 4 }], conseils: [{ t: 'Passez en 4RM\u00a0: l’avant retient aussi', d: 1, si: function (M, v, j) { return j.mode === '2rm' && v.vitesse > 2; } }, { t: 'Trop retenue\u00a0? Un filet de gaz, et elle descend', d: 3, si: function (M, v) { return v.vitesse < 0.35; } }] },
       { t: 'Ça plonge\u00a0: bien en face, et ne touchez à rien', pts: [{ p: [1542.3, 1465], l: 4 }, { p: [1541, 1476.5], l: 4 }] },
       { t: 'Au fond, arrêtez-vous entre les pins', pts: [{ p: [1538.2, 1487], g: 'arret', r: 3.6, d: 0.4 }] },
-      { t: 'L’ubac, en face\u00a0: un filet de gaz, et sans élan', pts: [{ p: [1538.7, 1498], l: 4, v: 1.5 }, { s: -2, l: 4 }], conseils: [{ t: 'En longue, il faudrait tous les gaz\u00a0: passez en courte', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && v.boite.gamme === 'H'; } }, PLUS('Un peu plus de gaz\u00a0: elle va mordre'), MOINS] }
+      { t: 'L’ubac, en face\u00a0: un filet de gaz, et sans élan', pts: [{ p: [1538.7, 1498], l: 4, v: 1.5 }, { s: -2, l: 4 }], conseils: [{ t: 'En longue, un filet ne suffit pas\u00a0: passez en courte', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && v.boite.gamme === 'H'; } }, PLUS('Un peu plus de gaz\u00a0: elle va mordre'), MOINS] }
     ],
     buts: [{ t: 'Descendre sans toucher au frein', max: ['frein', 1], des: 2, jusqu: 4 }, { t: 'Rester sous 11\u00a0km/h dans la descente', max: ['vmax', 11], des: 2, jusqu: 4 }]
   });
 
   /*
-   * Une croupe d’herbe à dix ou douze degrés, et des dos d’âne en quinconce, presque à l’empattement du buggy : à chaque bout, une roue quitte le sol. Différentiels ouverts, toute la force
-   * s’en va par là, et l’on s’arrête, quels que soient les gaz ; bloqué, les deux roues posées tirent, et l’on passe au pas. Il faut deux différentiels ouverts pour l’apprendre : le Sanglier a
-   * un pont arrière rigide, qui pousse toujours. Sans aide à la conduite, il arrive qu’en rebondissant à grands gaz on traverse sans bloquer (une fois sur trois, et sans
-   * ses étoiles) : la seconde série est là pour comparer.
+   * Une croupe d’herbe détrempée, à dix ou douze degrés, et des bosses en quinconce, à l’empattement du buggy : à chaque bout, une roue quitte le sol. Différentiels ouverts, toute la
+   * force s’en va par là, et l’on reste pris ; bloqué, les deux roues posées tirent, et l’on passe au pas. Il faut deux différentiels ouverts pour l’apprendre : le Sanglier a un pont
+   * arrière rigide, qui pousse toujours. Lancé, on traverserait d’un rebond à l’autre, sans rien apprendre : on s’arrête donc dans le premier creux, et c’est de là que l’on essaie de
+   * repartir. En « Réaliste », les roues lancées à fond dans le vide finissent parfois par l’en arracher : la seconde série est là pour comparer.
    */
   def('ponts-croises', {
-    carte: 'barnabe', vehicule: 'tarasque', genre: 'ecole', gamme: 'L', seul: true, allure: 3,
+    carte: 'barnabe', vehicule: 'tarasque', genre: 'ecole', ciel: 'humide', gamme: 'L', seul: true, allure: 3, sol: { gras: 1 },
     ligne: ['421,1284 418.5,1272 415.5,1260 413.5,1248 413,1236 412.5,1224'],
-    objets: (function () { var l = [], i; for (i = 0; i < 11; i++) l.push({ genre: 'table', s: 13 + 2.1 * i + (i > 6 ? 4.6 : 0), e: i & 1 ? 0.75 : -0.75, a: 1.3, b: 0.48, c: 1.35, plat: 0, nature: 6 }); return l; })(),
+    objets: (function () { var l = [], i; for (i = 0; i < 10; i++) l.push({ genre: 'table', s: 13 + 2.29 * i + (i > 6 ? 5.5 : 0), e: i & 1 ? 0.75 : -0.75, a: 1.3, b: i < 2 ? 0.44 : i < 4 ? 0.5 : 0.4, c: 1.2, plat: 1, nature: 6 }); return l; })(),
     etapes: [
       { t: 'Montez au pas, jusqu’au pied des bosses', pts: [{ s: 10, l: 4 }] },
-      { t: 'Entrez dans les bosses, puis arrêtez-vous au milieu', attend: function (M, v, j) { M.n.force = M.avance > 28 ? 1 : 0; return j.mode === 'bloque' || M.n.force || enLair(M, v, j, 1.8); }, conseils: [{ t: 'Et maintenant, repartez', d: 0.6, si: function (M, v, j) { return M.avance > 12.5 && abs(v.vitesse) < 0.2 && !(j.gaz > 0.1); } }] },
-      { t: 'La roue en l’air tourne à vide\u00a0: touchez 4RM, et bloquez', sinon: { t: 'Passé en force\u00a0! Touchez 4RM, bloquez, et comparez', si: function (M) { return M.n.force; } }, attend: function (M, v, j) { return j.mode === 'bloque'; } },
-      { t: 'Un filet de gaz, et elle passe', pts: [{ s: 43, l: 4 }], conseils: [PLUS('Un peu plus de gaz\u00a0: les quatre roues poussent'), MOINS] },
+      { t: 'Dans les bosses, arrêtez-vous entre les fanions jaunes', pts: [{ s: 13, g: 'arret', r: 2, d: 0.5 }], conseils: [
+        { t: 'Elle ne recule plus\u00a0: touchez 4RM, et bloquez', d: 1.5, si: function (M, v, j) { return v.boite.rapport === 'R' && max(j.gaz, j.freins) > 0.3 && abs(v.vitesse) < 0.3 && j.mode !== 'bloque'; } },
+        { t: 'Trop loin\u00a0: reculez jusqu’aux fanions jaunes', d: 1, si: function (M) { return M.avance > 14 && !!M.cible && M.cible.distance > 2.6; } }
+      ] },
+      { t: 'Et maintenant, repartez', attend: function (M, v, j) { M.n.force = M.avance > 29 ? 1 : 0; return j.mode === 'bloque' || M.n.force || enLair(M, v, j, 1.8) || M.n.essai > 4; } },
+      { t: 'La roue en l’air tourne à vide\u00a0: touchez 4RM, et bloquez', sinon: { t: 'Passé en force\u00a0! Touchez 4RM, bloquez, et comparez', si: function (M) { return M.n.force; } }, attend: function (M, v, j) { return j.mode === 'bloque'; }, conseils: [
+        { t: 'Reculez dans les bosses, bloquez, et comparez', d: 1, si: function (M) { return M.avance > 42; } },
+        { t: 'Passé en force\u00a0! Touchez 4RM, bloquez, et comparez', d: 0.2, si: function (M) { return M.avance > 29; } }
+      ] },
+      { t: 'Un filet de gaz, et elle passe', pts: [{ s: 43, l: 4 }], conseils: [
+        { t: 'Reculez dans les bosses, et repassez bloqué', d: 1, si: function (M) { return !!(M.n.trop = M.avance > (M.n.trop ? 42 : 44.5)); } }, COINCE[0], COINCE[1], PLUS('Un peu plus de gaz\u00a0: les quatre roues poussent'),
+        { t: 'Reculez un peu, et reprenez avec de l’élan', d: 2.5, si: planteEnCote }
+      ] },
       { t: 'Débloquez\u00a0: la direction redevient légère', attend: function (M, v, j) { return j.mode !== 'bloque'; }, pts: [{ s: -2, l: 4 }] }
     ],
-    buts: [{ t: 'Rester sous 12\u00a0km/h dans les bosses', max: ['vmax', 12], des: 1, jusqu: 4 }, { t: 'Repartir sans reculer', max: ['reculs', 0], des: 3, jusqu: 4 }]
+    buts: [{ t: 'Rester sous 15\u00a0km/h dans les bosses', max: ['vmax', 15], des: 1, jusqu: 5 }, { t: 'Reculer une fois au plus', max: ['reculs', 1], des: 4, jusqu: 5 }]
   });
 
   /*
    * On commence planté au milieu de la vase, et rien n’en sort sans câble : ni la marche arrière, ni le balancement, ni les gaz. Sauf en « Réaliste », en 4RM ou bloqué, le pouce tout en haut : elle s’en
-   * arrache, en dix secondes ou en trente. On le dit, et la leçon continue : le câble n’a plus rien à montrer, et l’on ne renvoie pas dans la vase celui qui en est sorti.
+   * arrache deux fois sur trois, en cinq secondes ou en plus d’une minute. On le dit, et la leçon continue : on ne renvoie pas dans la vase celui qui en est sorti. S’il y retombe, ou s’il a lâché
+   * le câble, il est planté comme au début : on lui redit de toucher Treuil.
    */
   def('treuil', {
     carte: 'esteron', vehicule: 'sanglier', genre: 'ecole', ciel: 'humide', allure: 6, depart: [1882.8, 1171.1, 146],
@@ -229,7 +241,11 @@
     etapes: [
       { t: 'Vous voilà planté. Essayez d’en sortir aux gaz', attend: function (M, v, j) { return !!v.treuil || essaye(M, v, j, 2.2); } },
       { t: 'Touchez Treuil\u00a0: le câble va à l’arbre devant vous', attend: function (M, v) { M.n.force = !v.treuil && M.avance > 25 ? 1 : 0; return !!v.treuil || !!M.n.force; } },
-      { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', sinon: { t: 'Elle s’arrache sans le treuil\u00a0: passez la porte', si: function (M) { return M.n.force; } }, pts: [{ p: [1885, 1174.3], l: 4.4 }] },
+      { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', sinon: { t: 'Elle s’arrache sans le treuil\u00a0: passez la porte', si: function (M) { return M.n.force; } }, pts: [{ p: [1885, 1174.3], l: 4.4 }], conseils: [
+        { t: 'Au sec\u00a0: revenez à la porte, câble décroché', d: 1, si: function (M) { return M.avance > 29 && !M.n.force; } },
+        { t: 'Tenez ce bouton\u00a0: le treuil enroule et vous tire de là', d: 0.2, si: function (M, v) { if (v.treuil) M.n.force = 0; return !!v.treuil; } },
+        { t: 'Planté\u00a0: touchez Treuil, il vous tirera de là', d: 1.5, si: function (M, v, j) { return !v.treuil && abs(v.vitesse) < 0.5 && (M.avance < 25 || j.gaz > 0.25); } }
+      ] },
       { t: 'Au sec. Un toucher bref, et le câble se décroche', sinon: { t: 'Sorti en force\u00a0! Plus profond, il faudra le treuil', si: function (M) { return M.n.force; } }, attend: function (M, v, j, S, t) { return !v.treuil && !(M.n.force && t < 3); } },
       { t: 'La piste vous attend, jusqu’à la rivière', pts: [{ g: 'semis', pas: 38 }, { s: -2, l: 4 }] }
     ],
@@ -260,7 +276,7 @@
     buts: [{ t: 'Au pas\u00a0: jamais plus de 12\u00a0km/h', max: ['vmax', 12] }, { t: 'Reculer une fois au plus', max: ['reculs', 1] }]
   });
 
-  /* trente-cinq mètres de dénivelé en ligne droite, par-dessus deux pistes. Au-dessus de la seconde, un mètre de talus : il s’abaisse huit mètres à gauche, et c’est là qu’il faut lire le terrain */
+  /* trente-cinq mètres de dénivelé en ligne droite, par-dessus deux pistes. Au-dessus de la seconde, un mètre de talus : tout droit, il se monte le plus souvent, mais on s’y retourne parfois ; il s’abaisse huit mètres à gauche, et c’est là qu’il faut lire le terrain */
   def('escalier', {
     carte: 'barnabe', vehicule: 'tarasque', genre: 'franchir', gamme: 'L', mode: 'bloque', allure: 1.75,
     ligne: ['2176,374 2166,370 2158,362 2154.5,352 2154,342 2154,334 2154.5,324 2155.5,314 2156.5,304 2156.5,294 2155.8,286 2154,281.5 2150.8,279 2148.3,276 2147.4,271 2147.8,264 2150,257.5 2153.8,251.5 2158.3,246 2162,239 2165,232'],
@@ -268,7 +284,7 @@
     etapes: [
       { t: 'La première volée\u00a0: bien en face, au pas', pts: [{ p: [2156, 356], l: 5 }, { p: [2154, 336], l: 5 }], conseils: COINCE },
       { t: 'La grande volée\u00a0: une marche après l’autre', pts: [{ p: [2155.5, 313], l: 5 }, { p: [2156, 289], l: 5 }], conseils: COINCE },
-      { t: 'Le talus est trop haut ici\u00a0: le passage est à gauche', pts: [{ p: [2147.5, 272], l: 4.5 }], conseils: COINCE },
+      { t: 'Le talus est raide ici\u00a0: passez à gauche, il est plus bas', pts: [{ p: [2147.5, 272], l: 4.5 }], conseils: COINCE },
       { t: 'Encore quelques bancs, et arrêtez-vous là-haut', pts: [{ p: [2153.8, 251.5], l: 5 }, { s: -2, g: 'arret', r: 4, d: 0.8 }], conseils: COINCE }
     ],
     buts: [{ t: 'Ne jamais dépasser 12\u00a0km/h', max: ['vmax', 12] }, { t: 'Reculer deux fois au plus', max: ['reculs', 2] }]
@@ -280,7 +296,7 @@
     conduite: [{ s: 50, m: 'bloque', t: 'L', v: 1.5 }, { s: 85, v: 1.1 }, { s: 97, v: 1.4 }, { s: 103, v: 1.1 }, { s: 116, v: 1.4 }, { s: 122, v: 3 }],
     etapes: [
       { t: 'Suivez le sentier jusqu’à l’éboulis', pts: [{ p: [1622, 1224] }, { p: [1650, 1238], l: 4.5 }] },
-      { t: 'En L et au pas, un peu en biais\u00a0: les pierres roulent', pts: [{ p: [1659.5, 1249], l: 4.5 }, { p: [1668.4, 1259.3], l: 4 }], conseils: [{ t: 'Arrêtez-vous, et passez en L\u00a0: le moteur retient', d: 1.5, si: function (M, v) { return v.boite.gamme === 'H'; } }] },
+      { t: 'En L et au pas, un peu en biais\u00a0: les pierres roulent', pts: [{ p: [1659.5, 1249], l: 4.5 }, { p: [1668.4, 1259.3], l: 4 }], conseils: COINCE },
       { t: 'Zigzaguez\u00a0: si ça penche trop, braquez vers le bas', pts: [{ p: [1678.6, 1252.4], l: 4 }, { p: [1689, 1258.5], l: 4 }, { p: [1698.5, 1250.4], l: 4.5 }], conseils: COINCE },
       { t: 'Reprenez le sentier', pts: [{ s: -4 }] }
     ],
@@ -315,7 +331,7 @@
     etapes: [
       { t: 'La pluie a noyé la piste\u00a0: trois bourbiers vous attendent', pts: [{ p: [2074.5, 1807], l: 4.6 }] },
       { t: 'Entrez lancé, bien droit, et gardez vos gaz', pts: [{ p: [2057, 1833.5], l: 4.6 }, { p: [2039, 1860], l: 4.6 }], conseils: VASE },
-      { t: 'Le dernier est le plus long\u00a0: gardez votre élan', pts: [{ p: [2019, 1888], l: 4.6 }], conseils: VASE },
+      { t: 'Le dernier est le plus long\u00a0: gardez vos gaz', pts: [{ p: [2019, 1888], l: 4.6 }], conseils: VASE },
       { t: 'Roulez jusqu’à la grève', pts: [{ s: -3 }] }
     ],
     buts: [{ t: 'Sans le treuil', max: ['treuil', 0] }, { t: 'Sans s’arrêter au milieu', max: ['arrets', 0] }]
@@ -1073,7 +1089,7 @@
     if (!D || !D.carte) return null;
     var c = COINS[D.carte], q = D.sol || {}, f = function (l) { return (l || []).map(function (t) { return { x: t.x + c[0], z: t.z + c[1], r: t.r, L: t.L, cap: t.cap, fond: t.fond }; }); }, l = f(q.degage).concat(couloir(D, c));
     if (!l.length && !q.bourbiers) return null;
-    l = { degage: l, bourbiers: f(q.bourbiers) }; if (q.humidite) l.humidite = q.humidite; return l;      /* plus trempé que ne le dit le ciel */
+    l = { degage: l, bourbiers: f(q.bourbiers) }; if (q.humidite) l.humidite = q.humidite; if (q.gras) l.gras = q.gras; return l;      /* plus trempé que ne le dit le ciel, et gras */
   }
   /*
    * Là où la ligne quitte les pistes, on a fait le ménage : une roche semée au hasard n’a rien à faire sous les roues, et la difficulté ne doit pas changer le jour où l’on

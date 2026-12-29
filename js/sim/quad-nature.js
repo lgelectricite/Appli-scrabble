@@ -702,7 +702,7 @@
   /* ---- les obstacles des missions : de vrais volumes, taillés ici, dans la pierre et le bois du sol ---- */
   /*
    * aMat : place dans la matière (m ; le long du fil d’abord, pour le bois), couche, hasard ; couche −1 : écorce (les tours, puis la longueur), −2 : bois dont le décor n’a pas la photo, dessiné ici.
-   * aInfo : clarté, ciel vu, bout de bois (distance au cœur), et ce que la face regarde vers le haut. aSol : couche du sol à son pied.
+   * aInfo : clarté, ciel vu, bout de bois (distance au cœur ; < 0 : une butte de terre, dont les roues passent à −1 − z du milieu), et ce que la face regarde vers le haut. aSol : couche du sol à son pied.
    */
   var OBJET_V = ['attribute vec4 aMat;', 'attribute vec4 aInfo;', 'attribute float aSol;', 'varying vec4 vMat;', 'varying vec4 vSo;', 'varying vec4 vInfo;', G_COUCHES, G_TEINTE_U, 'GCOULEUR', G_SOL, G_TERRE].join('\n');
   var OBJET_VM = [
@@ -728,6 +728,10 @@
     '    vec2 u = vMat.xy * 0.13 + vMat.w * 7.0; float bx = texture2D( uBruit, u + vec2( 0.012, 0.0 ) ).r - br.x, by = texture2D( uBruit, u + vec2( 0.0, 0.012 ) ).r - br.x; m.s += vec2( bx, by ) * 0.9;',
     '    float fi = smoothstep( 0.0, 0.030, abs( br.y - 0.5 ) ) * smoothstep( 0.0, 0.016, abs( br.w - 0.42 ) ); m.a *= mix( 0.45, 1.0, fi ); alb *= ( 0.74 + 0.52 * br.x ) * mix( 0.62, 1.0, fi );',
     '    float li = smoothstep( 0.56, 0.78, br.z * 0.45 + br.w * 0.55 ) * smoothstep( 0.3, 0.9, vInfo.w ); alb = mix( alb, vec3( qClarte( alb ) ) * vec3( 0.80, 0.80, 0.72 ), li * 0.7 );',
+    '  }',
+    '  if ( vInfo.z < 0.0 ) {',                                // une butte de terre : mêlée par plages au sol du lieu, tassée et pâle là où passent les roues
+    '    float ro = ( 1.0 - smoothstep( 0.08, 0.34, abs( abs( vMat.x ) + 1.0 + vInfo.z ) ) ) * smoothstep( 0.6, 0.92, vInfo.w ); vec4 b2 = texture2D( uBruit, vMat.yx * 0.41 + vMat.w * 3.0 );',
+    '    alb = mix( alb * ( 0.76 + 0.48 * b2.x ), vSo.rgb * mix( vec3( 1.0 ), m.c, 0.8 ), 0.26 * smoothstep( 0.42, 0.66, b2.z * 0.5 + br.w * 0.5 ) ) * ( 1.0 + 0.34 * ro ); m.s *= 1.0 - 0.6 * ro;',
     '  }',
     '}',
     'alb *= vInfo.x; float te = 1.0 - smoothstep( 0.0, 0.05 + 0.05 * m.h + 0.16 * br.x, vSo.w ); alb = mix( alb, vSo.rgb * mix( vec3( 1.0 ), m.c, 0.5 ) * ( 0.75 + 0.4 * m.h ), te * 0.75 ); nCreux = vInfo.y * ( 0.45 + 0.55 * m.a ) * mix( 0.45, 1.0, smoothstep( - 0.02, 0.22, vSo.w ) );',
@@ -1714,17 +1718,59 @@
       }
       if (bois) for (k = -1; k < 2; k += 2) for (q = 0.12; q < 1; q += 0.40) { y = H * (1 - q) - 0.12; z = -C / 2 + C * q; if (y > 0.12) boite(b, o, k * (A / 2 - 0.10), y / 2 - 0.15, z, 0.045, y / 2 + 0.15, 0.045, 0.008, 0, 1, 0.75); }
     }
+    /*
+     * La terre rapportée (les bosses à sauter, les renvois d’eau) n’a ni arête ni paroi : les pièces qui se suivent, montée, dessus, descente, ne font qu’une butte, aux bords usés et aux flancs éboulés
+     * jusqu’au sol. Les roues ne connaissent que le dessus : il reste où il est, à deux centimètres près, et la terre ne déborde qu’à côté. P : ses pièces ; la première donne le repère.
+     */
+    function molle(q) { return (q.genre === 'rampe' || q.genre === 'bloc') && !q.noye && (q.nature > 4 && q.nature < 10 || q.nature === 13); }
+    function suit(p, q) {
+      var c = Math.cos(p.cap * RAD), s = Math.sin(p.cap * RAD), dx = q.x - p.x, dz = q.z - p.z;
+      return molle(q) && q.nature === p.nature && Math.abs(q.a - p.a) < 0.01 && Math.abs(Math.sin((q.cap - p.cap) * RAD)) < 0.01 && Math.abs(dx * c + dz * s) < 0.05 && Math.abs(dz * c - dx * s) < (p.c + q.c) / 2 + 0.1;
+    }
+    function butte(b, o, P) {
+      var A = o.a / 2, F = [1, 0.75, 0.5, 0.25], V = [], U1 = [], T, v0 = 1e9, v1 = -1e9, i, j, k, n, m, id, d0 = b.nv, x0 = b.x.length, w, x, y, z, h, g, W, t, e, f, r, X, Y, Z, arc, bout;
+      T = P.map(function (q) { var dx = q.x - P[0].x, dz = q.z - P[0].z, v = dz * o.cos - dx * o.sin; v0 = Math.min(v0, v - q.c / 2); v1 = Math.max(v1, v + q.c / 2); return { v: v, s: Math.cos((q.cap - P[0].cap) * RAD) < 0 ? -1 : 1, q: q }; });
+      function haut(v) { var h = -1e9, k, t, q; for (k = 0; k < T.length; k++) { t = T[k]; q = t.s * (v - t.v) / t.q.c; if (Math.abs(q) < 0.501) h = Math.max(h, t.q.y + t.q.b * (t.q.genre === 'rampe' ? 0.5 - q : 1)); } return h; }
+      function sol(x, z) { return S.base(X0 + o.gx + x * o.cos - z * o.sin, Z0 + o.gz + x * o.sin + z * o.cos); }
+      /* les rangs, d’un bout à l’autre : à chaque cassure, et tous les vingt centimètres ; un bout qui ne finit pas au ras du sol s’éboule aussi */
+      T.forEach(function (t) { V.push(t.v - t.q.c / 2, t.v + t.q.c / 2); }); V.sort(function (a, b) { return a - b; });
+      for (i = 0, k = V.length; i < k - 1; i++) { n = Math.ceil((V[i + 1] - V[i]) / (v1 - v0 > 6 ? 0.36 : 0.21)); for (j = 1; j < n; j++) V.push(V[i] + (V[i + 1] - V[i]) * j / n); }
+      V.sort(function (a, b) { return a - b; }); V = V.filter(function (v, i) { return !i || v - V[i - 1] > 0.03; }).map(function (v) { return [v, 0]; });
+      if (haut(v0) - sol(0, v0) > 0.08) for (i = 3; i >= 0; i--) V.unshift([v0, -F[i]]); if (haut(v1) - sol(0, v1) > 0.08) for (i = 3; i >= 0; i--) V.push([v1, F[i]]);
+      /* les files, d’un flanc à l’autre */
+      for (i = 0; i < 4; i++) U1.push([-A, -F[i]]); U1.push([-A, 0]); n = Math.max(2, Math.round((2 * A - 0.26) / 0.3)); for (i = 0; i <= n; i++) U1.push([-A + 0.13 + (2 * A - 0.26) * i / n, 0]); U1.push([A, 0]); for (i = 3; i >= 0; i--) U1.push([A, F[i]]);
+      m = U1.length; X = new Float64Array(m); Y = new Float64Array(m); Z = new Float64Array(m);
+      for (j = 0; j < V.length; j++) {
+        h = haut(V[j][0]); e = V[j][1];
+        for (i = 0; i < m; i++) {
+          x = U1[i][0]; f = U1[i][1]; r = hasard(o.gx + x + f, o.gz + V[j][0] + e, 5); g = grain(o.gx + x, 0, o.gz + V[j][0]); W = borne(0.06 + 0.62 * (h - sol(x, V[j][0])), 0.05, 0.6) * (0.80 + 0.4 * g); t = Math.min(1, Math.sqrt(e * e + f * f));
+          x += f * W; z = V[j][0] + e * W; if (t > 0 && t < 1) { x += (r - 0.5) * 0.06; z += (hasard(o.gz + z, o.gx + x, 6) - 0.5) * 0.06; } w = t * t * (3 - 2 * t);
+          X[i] = x; Z[i] = z; Y[i] = h - 0.018 * g - (Math.abs(x) > A - 0.02 ? 0.012 + 0.022 * r : 0) + (sol(x, z) - 0.10 - h) * w + (t > 0 && t < 1 ? (g - 0.5) * 0.05 : 0);
+        }
+        for (i = 0, k = 4, arc = 0; i < m; i++) {       // la matière suit la pente : rien ne s’étire sur les flancs
+          if (i < 4) { for (arc = 0, n = i; n < 4; n++) arc += Math.sqrt((X[n + 1] - X[n]) * (X[n + 1] - X[n]) + (Y[n + 1] - Y[n]) * (Y[n + 1] - Y[n])); x = -A - arc; } else if (i > m - 5) { for (arc = 0, n = i; n > m - 5; n--) arc += Math.sqrt((X[n] - X[n - 1]) * (X[n] - X[n - 1]) + (Y[n] - Y[n - 1]) * (Y[n] - Y[n - 1])); x = A + arc; } else x = X[i];
+          t = Math.min(1, Math.sqrt(e * e + U1[i][1] * U1[i][1])); sommet(b, o, X[i], Y[i] - o.y, Z[i], 0, 1, 0, x, Z[i] + e * 0.6 * Math.max(0, h - o.y), 0.84 + 0.30 * grain(o.gx * 0.6 + X[i] * 1.3, 0.7, o.gz * 0.6 + Z[i] * 1.3), 1 - 0.28 * t, A > 0.8 ? -1.47 : -1);
+        }
+      }
+      for (j = 0; j < V.length - 1; j++) for (i = 0; i < m - 1; i++) { w = d0 + j * m + i; b.x.push(w, w + m, w + 1, w + 1, w + m, w + m + 1); }
+      normales(b, d0, x0);
+      bout = (v0 + v1) / 2; return { x: o.gx - bout * o.sin, z: o.gz + bout * o.cos, r: Math.sqrt(A * A + (v1 - v0) * (v1 - v0) / 4) + 1 };
+    }
     function signer() { var L = S.objets || VIDE, i, h = L.length * 7919, q; for (i = 0; i < L.length; i++) { q = L[i]; h = (h * 31 + (q.id | 0) * 17 + ((q.x * 16) | 0) * 3 + ((q.z * 16) | 0) * 5 + ((q.cap || 0) * 8 | 0)) | 0; } return h; }
     /* la couche de cette matière dans les tableaux du décor ; −2 si c’est du bois et qu’il n’en a pas gardé */
     function coucheObjet(n) { var c = MQ.matieres ? MQ.matieres.couche(n) : 0, r = MQ.matieres ? MQ.matieres.uniformes.uMatR.value[c] : null; return n === 12 && !(r && r.y > 0.5 && r.w < 0.5) ? -2 : c; }
     function refaireObjets() {
-      var L = S.objets || VIDE, i, q, o, b = bati(), d, deb, g;
+      var L = S.objets || VIDE, i, q, o, b = bati(), d, deb, g, P;
       if (objPage < 0) { objPage = prendre(); if (objPage < 0) return; }
       nObj = 0; plagesO.length = 0; mqQui.fill(-1);            // l’herbe leur laisse la place
       for (i = 0; i < L.length; i++) {
         q = L[i]; if (q.noye) continue; if (q.genre === 'forme') { if (nObj < PAGE) ecrireRoche(objPage * PAGE + nObj++, q, true); continue; }
         o = { gx: q.x - X0, gz: q.z - Z0, y: q.y, cos: Math.cos((q.cap || 0) * RAD), sin: Math.sin((q.cap || 0) * RAD), a: q.a, b: q.b, c: q.c, nature: q.nature, couche: coucheObjet(q.nature === undefined ? 11 : q.nature), alea: hasard(q.x - X0, q.z - Z0, 11), sol: coucheDe(natureA(q.x - X0, q.z - Z0)) };
         deb = b.x.length;
+        if (molle(q)) {
+          for (P = [q]; i + 1 < L.length && suit(L[i], L[i + 1]);) P.push(L[++i]);
+          d = butte(b, o, P); plagesO.push({ x: d.x, y: q.y + q.b * 0.5, z: d.z, r: d.r, d: deb, n: b.x.length - deb, vu: false }); continue;
+        }
         if (q.genre === 'rondin') rondin(b, o); else if (q.genre === 'dome') dome(b, o); else if (q.genre === 'rampe') rampe(b, o);
         else if (o.nature === 12) boite(b, o, 0, q.b / 2, 0, q.a / 2, q.b / 2, q.c / 2, 0.015, 0, q.a > q.c ? 0 : 2, 0.9); else boite(b, o, 0, (q.b - 0.35) / 2, 0, q.a / 2, (q.b + 0.35) / 2, q.c / 2, 0.06, 0.9, -1, 1);      // la pierre descend sous le sol
         plagesO.push({ x: o.gx, y: q.y + (q.b || 0.5) * 0.5, z: o.gz, r: Math.sqrt(q.a * q.a + (q.c || 0) * (q.c || 0) + q.b * q.b) * 0.6 + 0.3, d: deb, n: b.x.length - deb, vu: false });

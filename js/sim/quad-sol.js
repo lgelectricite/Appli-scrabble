@@ -3,9 +3,9 @@
  *
  *   GG.sim.quadSol.NATURES[n], .N {calcaire:0, …}, .ESSENCES[n]
  *   GG.sim.quadSol.decoder({relief, sol, fin, id}, {surPart, graine}) → Promise<carte>  les paquets d’une carte, par tranches courtes ; fin, facultatif : relief à 50 cm, natures au mètre
- *   GG.sim.quadSol.creer(carte, {humidite, objets, formes, degage, bourbiers, detail}) → S
+ *   GG.sim.quadSol.creer(carte, {humidite, gras, objets, formes, degage, bourbiers, detail}) → S      gras 0..1 : l’eau y noie les crampons (une leçon) ; sans lui, elle ne leur retire presque rien
  *                                                    le vrai sol : le laser tous les 50 cm (au mètre sans « fin »), et le détail inventé au pas de 12,5 cm (parties 6 à 9) ; S.carte : la carte, à partager
- *   GG.sim.quadSol.essai({hauteur(x, z), nature:n|function(x, z), humidite, objets, troncs, murs, ponts, eau, courant, creusable}) → S
+ *   GG.sim.quadSol.essai({hauteur(x, z), nature:n|function(x, z), humidite, gras, objets, troncs, murs, ponts, eau, courant, creusable}) → S
  *                                                    un sol fabriqué, pour les essais de conduite ; même visage que le vrai
  *
  *   S.sonde(x, z, o, y) → o {h, t, m, tasse, objet}  dessus du sol et des objets ; y, facultatif : l’altitude de qui demande. Le tablier d’un pont ne compte que pour qui est dessus
@@ -165,7 +165,7 @@
     var ponts = (o.ponts || []).map(batirPont), troncs = o.troncs || [], murs = ponts.reduce(function (l, p) { return l.concat(p.murs); }, o.murs || []), suite = 1, creusable = o.creusable !== false, tmp = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 };
 
     var S = {
-      x0: -1000, z0: -1000, cote: 2000, objets: objets, pistes: [], lieux: [], departs: [], ponts: ponts, fenetre: null, humidite: humide,
+      x0: -1000, z0: -1000, cote: 2000, objets: objets, pistes: [], lieux: [], departs: [], ponts: ponts, fenetre: null, humidite: humide, gras: o.gras || 0,
       dedans: function () { return true; },
       base: function (x, z) { return fh(x, z); },
       sonde: function (x, z, r, y) {
@@ -2045,7 +2045,7 @@
 
   /* ================================================================== 9. le sol complet */
   /*
-   * creer(carte, {graine, humidite, objets, formes, degage, bourbiers, detail, ornieres (blocs gardés)}) → S, au visage du § 4 du cahier.
+   * creer(carte, {graine, humidite, gras, objets, formes, degage, bourbiers, detail, ornieres (blocs gardés)}) → S, au visage du § 4 du cahier.
    *   graine : celle de la carte si l'on n'en donne pas ; une autre refait toute la préparation de la carte, d'un bloc (près d'une seconde)
    *   bourbiers [{x, z, r (demi-largeur), L (longueur le long du cap), cap, fond (m de vase, celui de la nature sinon)}] : la seule vraie boue sur les pistes ; ni roche ni plante n'y pousse
    *   blocs : 64 × 64 points, 8 m ; carreaux : 32 m (roches et plantes) ; clé d'un bloc : (bj + 512) × 2048 + bi + 512
@@ -2737,6 +2737,18 @@
       o = surSegment(a, (s - P.s[a]) / (P.s[a + 1] - P.s[a] + 1e-9), o || {}); o.ecart = 0;
       return o;
     }
+    /* au bord de la piste, un mètre au-delà, le sol tombe-t-il ? q : ce que rend surPiste ; cote : −1 à gauche, 1 à droite ; h : le sol au milieu. De 0, non, à 1 : de plus d'un demi-mètre */
+    var VU = {};
+    function vide(q, cote, h) {
+      var d = cote * (q.largeur / 2 + 0.9), c = q.cap * RAD, x = lisse(0.25, 0.6, h - sonde(q.x + Math.cos(c) * d, q.z + Math.sin(c) * d, VU, h + 1).h); d += 2.2 * cote;
+      return x > 0 ? min(x, lisse(0.25, 0.6, h - sonde(q.x + Math.cos(c) * d, q.z + Math.sin(c) * d, VU, h + 1).h)) : 0;      /* un fossé remonte aussitôt */
+    }
+    /* une piste à flanc, le vide d'un côté : de 0 à 1,9, peu à plat, d'autant plus qu'elle penche vers lui et qu'elle descend (pente : 0,1 pour dix pour cent) */
+    function abrupt(q, h, pente) {
+      var i, b = 0, c = Math.cos(q.cap * RAD) * 1.2, s = Math.sin(q.cap * RAD) * 1.2, x;
+      for (i = -1; i < 2; i += 2) { x = vide(q, i, h); if (x > 0) b = max(b, x * (0.15 + 3 * borne((h - sonde(q.x + c * i, q.z + s * i, VU, h + 1).h) / 1.2, 0, 0.2) + 4.5 * borne(pente, 0, 0.25))); }
+      return b;
+    }
 
     /* obstacles posés par la partie : cases de 2 m */
     function chaqueCase(t, f) {
@@ -2746,7 +2758,7 @@
     function autour(t) { for (var b = floor((t.z - Z0 - t._r - 0.6) / 8); b <= floor((t.z - Z0 + t._r + 0.6) / 8); b++) for (var a = floor((t.x - X0 - t._r - 0.6) / 8); a <= floor((t.x - X0 + t._r + 0.6) / 8); a++) oubliee(a, b); }
     var suite = 1;
 
-    S.id = carte.id; S.nom = carte.nom; S.x0 = X0; S.z0 = Z0; S.cote = COTE; S.humidite = humidite; S.formes = formes; S.graine = graine; S.carte = carte;
+    S.id = carte.id; S.nom = carte.nom; S.x0 = X0; S.z0 = Z0; S.cote = COTE; S.humidite = humidite; S.gras = o.gras || 0; S.formes = formes; S.graine = graine; S.carte = carte;
     S.objets = [];
     S.pistes = P.liste.map(function (l) {
       var pts = new Float32Array((l.fin - l.debut + 1) * 2), k;
@@ -2794,6 +2806,18 @@
       return n;
     };
     S.murs = lesMurs; S.ponts = PONTS;
+    /* sur un tablier, ou à huit mètres de ses bouts : l'allure (m/s) qui laisse tourner à la culée d'en face (cap en degrés), 22 km/h, 34 au bout d'un pont large ; 0 : pas de pont ici.
+       y à 1e9 : une piste finit là. Elle doit arriver dans l'axe (une piste qui longe le pont n'y monte pas), et le coude de l'entrée compte aussi */
+    S.pont = function (x, z, y, cap) {
+      var i, p, t, a, v;
+      for (i = 0; i < PONTS.length; i++) {
+        p = PONTS[i]; a = Math.sin(cap * RAD) * p._ux - Math.cos(cap * RAD) * p._uz; t = ((x - p.x1) * p._ux + (z - p.z1) * p._uz) / p._l;
+        if (!presPont([p], x, z, 8) || y <= p.y1 + (p.y2 - p.y1) * borne(t, 0, 1) - 0.6 || y === 1e9 && abs(a) < 0.7) continue;
+        v = sqrt((p.largeur > 9 ? 90 : 36) + 4 * max(0, p._l * (a > 0 ? 1 - t : t) - 6));
+        return y === 1e9 ? min(v, sqrt(4 * p.largeur / max(0.05, Math.acos(min(1, abs(a)))))) : v;
+      }
+      return 0;
+    };
     /* le sol des culées, relevé un quart de mètre avant chaque bout : la chaussée du pont le rejoint (surPont) */
     PONTS.forEach(function (p) {
       p._a = new Float64Array(9); p._b = new Float64Array(9);
@@ -2821,7 +2845,7 @@
       for (k = 0; k < S.objets.length; k++) if (S.objets[k].id === id) return S.objets[k];
       return null;
     };
-    S.pistePres = pistePres; S.surPiste = surPiste;
+    S.pistePres = pistePres; S.surPiste = surPiste; S.vide = vide; S.abrupt = abrupt;
     S.autreFenetre = function (n) { var F = new Fenetre(n || 128); fenetres.push(F); return F; };
     S.fenetre = S.autreFenetre(512);
     (o.objets || []).forEach(S.poser);

@@ -335,12 +335,12 @@
   /* Un conseil de la physique (§ 5.4) : le bouton qui bat, et sa raison (voir raison() pour ce qui dépend du moment). Le texte s’en va dès qu’il n’est plus vrai. */
   var CONSEILS = {
     '4rm': ['mode', 'Ça patine\u00a0: passez en 4RM'], bloque: ['mode', 'Une roue tourne à vide\u00a0: bloquez (BLOC)'], L: ['gamme', 'Ça force\u00a0: gamme courte (L)'], H: ['gamme', 'Terrain roulant\u00a0: gamme longue (H)'],
-    '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['frein', 'Reculez un peu, puis reprenez avec de l’élan'],
-    pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'], contourne: ['frein', 'Trop raide\u00a0: reculez, et passez ailleurs'], profond: ['frein', 'Trop profond\u00a0: reculez'],
+    '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['frein', 'Reculez, puis prenez de l’élan'],
+    pousser: ['pousser', 'Planté\u00a0: descendez, et poussez'], contourne: ['frein', 'Trop raide\u00a0: reculez, et passez ailleurs'], profond: ['frein', 'Trop profond\u00a0: reculez'], avance: ['gaz', 'Ça bute derrière vous\u00a0: avancez'],
     /* et ceux de la partie : quand rien de tout cela ne peut servir ; un câble qui tire pour rien ; à terre */
     rien: ['redresser', 'Rien où accrocher le câble\u00a0: «\u00a0Repartir\u00a0»'], vain: ['redresser', 'Rien n’y fait\u00a0: touchez «\u00a0Repartir\u00a0»'],
     cable: ['treuil', 'Le câble n’y fait rien\u00a0: touchez «\u00a0Décrocher\u00a0»'], couche: ['redresser', 'Touchez «\u00a0Relever\u00a0»'], selle: ['redresser', 'Touchez «\u00a0En selle\u00a0»']
-  }, PLANTE = /^(?:treuil|pousser|recule|contourne|profond|balancer|rien|vain|cable|couche|selle)$/;      /* bloqué : la phrase reste à l’écran tant que c’est vrai, et chaque fois que ça l’est */
+  }, PLANTE = /^(?:treuil|pousser|recule|avance|contourne|profond|balancer|rien|vain|cable|couche|selle)$/;      /* bloqué : la phrase reste à l’écran tant que c’est vrai, et chaque fois que ça l’est */
 
   /*
    * C = creerMains(e, {F (fiche), R (réglages), H, treuil: {appui(), tient(oui), peut(), pris()}, redresser(), vue(), actif()})
@@ -370,7 +370,7 @@
       q.dose = document.createElement('i'); q.dose.className = 'qj-dose'; q.trait = document.createElement('i'); q.trait.className = 'qj-trait'; q.dit = q.el.querySelector('span'); q.el.insertBefore(q.dose, q.dit); q.el.appendChild(q.trait);      /* devant : la réserve de commandes.js, qui n’est plus dessinée */
       return q;
     }
-    var G = pedale('gaz'), P = pedale('frein'), pt = { x: 0, y: 0 }; B.frein = P.el;
+    var G = pedale('gaz'), P = pedale('frein'), pt = { x: 0, y: 0 }; B.frein = P.el; B.gaz = G.el;
     function quelle(ev) { var t = ev.target; return !t || !t.nodeType ? null : G.el === t || G.el.contains(t) ? G : P.el === t || P.el.contains(t) ? P : null; }
     function vise(q, ev) {                                                                              /* 8 % de la hauteur : un filet ; 85 % : à fond */
       var p = e.point(ev, pt), y = (p || pt).y, t = q.el, haut = 0;
@@ -492,7 +492,7 @@
     };
 
     /* ---------- ce que montrent les boutons ---------- */
-    var bat = '', dit = null, avis = null, seule = '', vu = {}, DITS = [], iDit = 0, BUTE = { arbre: 'Un arbre vous retient\u00a0: reculez', mur: 'Un mur vous arrête\u00a0: reculez', rocher: 'Un rocher vous arrête\u00a0: reculez' };
+    var bat = '', dit = null, avis = null, seule = '', vu = {}, DITS = [], iDit = 0, BUTE = { arbre: 'Un arbre\u00a0: reculez en braquant', mur: 'Un mur vous arrête\u00a0: reculez', rocher: 'Un rocher vous arrête\u00a0: reculez' }, DOS = { arbre: 'Un arbre derrière vous\u00a0: avancez', mur: 'Un mur derrière vous\u00a0: avancez', rocher: 'Un rocher derrière vous\u00a0: avancez' };
     function montre(id, oui) { oui = !!oui; if (vu[id] !== oui) { vu[id] = oui; c.montrer(id, oui); } }
     function raison(code, v) {
       var a = v ? abs(v.vitesse) : 0;
@@ -500,7 +500,7 @@
       if (code === 'H') return a > 1.2 ? 'Arrêtez-vous, puis gamme longue (H)' : CONSEILS.H[1];
       if (code === '4rm' && j.mode === 'bloque') return 'Terrain roulant\u00a0: 4RM suffit';
       if (code === 'pousser' && v && v.tangage > 12) return 'Ça patine\u00a0: descendez, et poussez';
-      return code === 'recule' && v && BUTE[v.bute] || CONSEILS[code][1];
+      return v && (code === 'recule' ? BUTE[v.bute] : code === 'avance' ? DOS[v.bute] : '') || CONSEILS[code][1];
     }
     /* le bouton obéirait-il, là, maintenant ? Les mêmes seuils que ses refus */
     function touchable(id, code, v) { var a = v ? abs(v.vitesse) : 0; return id === 'gamme' ? a <= 1.25 : id === 'pousser' ? a <= 1.1 : id !== 'mode' || code !== 'bloque' || a <= 8.2; }
@@ -1285,16 +1285,17 @@
   function defisDe(carte) { var q = GG.byId && GG.byId.quad; return q && q.FRANCHIS && q.FRANCHIS[carte] || []; }
   /* les mares à creuser pour les sorties libres, en coordonnées du monde : à joindre aux options du sol */
   function mares(carte, x0, z0) { return defisDe(carte).filter(function (q) { return q[6]; }).map(function (q) { return { x: x0 + q[1], z: z0 + q[2], r: 2.6, L: q[6], cap: q[4] }; }); }
-  /* où regarder en partant de q : le long du chemin, mais dans le sens du premier franchissement à trouver ; au départ, la flèche ne montre jamais derrière */
+  /* où regarder en partant de q : le long du chemin, dans le sens prévu ; dans l’autre si le premier franchissement à trouver est tout près dans le dos, ou s’il n’y en a aucun devant. Plus loin, la route prévue est la
+     bonne : retourné, « Le Hameau » s’ouvrait sur un sentier de 1,5 m entre des arbres et le vide, « Le Petit Plan » sur un cul-de-sac. La flèche en montre alors un devant : voir B.partir */
   function versLeBut(S, q, faits) {
-    var f = String(faits || ''), m = 1e9, c = q.cap;
-    defisDe(S.id).forEach(function (d, i) { var x = S.x0 + d[1] - q.x, z = S.z0 + d[2] - q.z, k = x * x + z * z; if (f.charAt(i) !== '1' && k < m) { m = k; c = cos(atan2(x, -z) - q.cap * RAD) < 0 ? (q.cap + 180) % 360 : q.cap; } });
-    return c;
+    var f = String(faits || ''), m = 1e9, dos = false, devant = false;
+    defisDe(S.id).forEach(function (d, i) { var x = S.x0 + d[1] - q.x, z = S.z0 + d[2] - q.z, k = x * x + z * z, b = cos(atan2(x, -z) - q.cap * RAD) < 0; if (f.charAt(i) === '1') return; if (!b) devant = true; if (k < m) { m = k; dos = b; } });
+    return dos && (m < 160000 || !devant) ? (q.cap + 180) % 360 : q.cap;
   }
   /* o : {sol, H, v, faits : « 0101… », ceux des sorties d’avant, garde(faits) : à retenir} */
   function creerBalade(o) {
     var S = o.sol, H = o.H, B = { distance: 0, defi: null, vise: null, d: 0, passes: 0, total: 0, v: o.v, fanions: null }, meilleur = { devers: 22, saut: 3, montee: 22, descente: 24, gue: 0.3 }, pas = { devers: 3, saut: 1, montee: 3, descente: 3, gue: 0.1 }, tenu = { devers: 0, montee: 0, descente: 0 }, plancher = { devers: 0, montee: 0, descente: 0 }, faits = {},
-      x0 = 0, z0 = 0, vol = false, sx = 0, sz = 0, eau = 0, tDefi = 0, dans = null, ex = 0, ez = 0, pres = 0, cote = 0, tHaut = 0, l = defisDe(S.id).map(function (q, i) { return { nom: q[0], x: S.x0 + q[1], y: 0, z: S.z0 + q[2], r: q[3], cap: q[4], sens: q[5], fait: (o.faits || '').charAt(i) === '1', portes: null, n: i + 1 }; });
+      x0 = 0, z0 = 0, vol = false, sx = 0, sz = 0, eau = 0, tDefi = 0, dans = null, ex = 0, ez = 0, pres = 0, cote = 0, tHaut = 0, premier = null, poids = 1, l = defisDe(S.id).map(function (q, i) { return { nom: q[0], x: S.x0 + q[1], y: 0, z: S.z0 + q[2], r: q[3], cap: q[4], sens: q[5], fait: (o.faits || '').charAt(i) === '1', portes: null, n: i + 1 }; });
     B.liste = l; B.sur = l.length; l.forEach(function (q) { if (q.fait) B.total++; });
     function note(cle, val, texte) { if (val < meilleur[cle] + (faits[cle] ? pas[cle] : 0)) return false; meilleur[cle] = val; faits[cle] = texte; H.toast(texte, ''); return true; }
     /* un angle ne compte que tenu trois quarts de seconde, et pour ce que l’on a tenu tout du long ; rend l’angle, ou 0 */
@@ -1340,7 +1341,8 @@
       tDefi -= dt;
       if (tDefi <= 0) {
         tDefi = 0.4; B.d = 1e9; q = null;
-        for (i = 0; i < l.length; i++) { e = l[i]; if (e.fait) continue; d = sqrt((v.x - e.x) * (v.x - e.x) + (v.z - e.z) * (v.z - e.z)); if (e === B.proche) d *= 0.85; if (d < B.d) { B.d = d; q = e; } }      /* celui que l’on suit garde l’avantage : la flèche n’hésite pas entre deux voisins */
+        for (i = 0; i < l.length; i++) { e = l[i]; if (e.fait) continue; d = sqrt((v.x - e.x) * (v.x - e.x) + (v.z - e.z) * (v.z - e.z)); if (e === B.proche) d *= 0.85; if (e === premier) d *= poids; if (d < B.d) { B.d = d; q = e; } }      /* celui que l’on suit garde l’avantage : la flèche n’hésite pas entre deux voisins */
+        if (q !== premier) premier = null;                                                                /* il est allé vers un autre : celui du départ n’a plus d’avantage, sans quoi la flèche l’y renvoyait ensuite, même bien plus loin */
         B.proche = dans && !dans.fait ? dans : q; if (B.choisi && B.choisi.fait) B.choisi = null; B.vise = B.defi = B.choisi || B.proche; B.fanions = null;      /* les fanions, et ce que l’on traverse : le plus proche ; la flèche : celui que l’on a choisi */
         if ((q = B.proche)) {
           d = B.d = sqrt((v.x - q.x) * (v.x - q.x) + (v.z - q.z) * (v.z - q.z));
@@ -1354,6 +1356,11 @@
     B.choisi = null;
     B.choisir = function (q) { B.choisi = q && !q.fait ? q : null; tDefi = 0; B.maj(0); };
     B.neuf = function () { x0 = B.v.x; z0 = B.v.z; vol = false; eau = cote = tHaut = 0; dans = null; tDefi = 0; };
+    /* au départ, celui que montre la flèche est devant, même si un autre, dans le dos, est plus près ; il garde l’avantage tant que l’on ne va pas vers l’autre */
+    B.partir = function () {
+      var v = B.v, m = 1e9, n = 1e9; premier = B.proche = null; tDefi = 0;
+      l.forEach(function (e) { var x = e.x - v.x, z = e.z - v.z, d = sqrt(x * x + z * z); if (e.fait) return; m = min(m, d); if (d < n && cos(atan2(x, -z) - v.cap * RAD) > 0) { n = d; premier = e; } }); poids = min(1, 0.9 * m / n);
+    };
     B.compte = function () { return B.sur ? B.total + ' sur ' + B.sur : ''; };
     B.accueil = function () { var n = B.sur - B.total; return !B.sur || !n ? '' : B.total ? 'Encore ' + n + (n > 1 ? ' franchissements' : ' franchissement') + '\u00a0: suivez la flèche' : n + ' franchissements à trouver\u00a0: suivez la flèche'; };
     B.resume = function () { var t = [metres(B.distance) + ' parcourus'], k; if (B.sur) t.push(B.total ? B.total + (B.total > 1 ? ' franchissements' : ' franchissement') + ' sur\u00a0' + B.sur : B.sur + ' franchissements à trouver'); for (k in faits) t.push(faits[k].charAt(0).toLowerCase() + faits[k].slice(1)); return t.join(', ') + '.'; };
@@ -1725,7 +1732,7 @@
       G = creerFanions({ habiller: D.habiller, scene: scene, sol: S }); rend(G.detruire); if (meteo && meteo.vent) G.vent(meteo.vent.de, meteo.vent.force);
       if (M && M.charge) { P.charge = creerCharge({ habiller: D.habiller, scene: scene, sol: S, modele: moi.m, F_id: idVeh, v: moi.v }, M.charge, M.def && M.def.charge); rend(function () { if (P.charge) P.charge.detruire(); }); }
       if (M && !P.libre && f && f.chrono && !X) { P.rec = enregistreur(S, idVeh); P.rec.neuf(null); }
-      if (P.libre) { P.balade = creerBalade({ sol: S, H: H, v: moi.v, faits: o.franchis, garde: function (t) { o.franchis = t; if (o.regler) o.regler('franchis:' + idCarte, t); } }); if (o.reprise) { P.balade.distance = o.reprise.distance || 0; P.balade.passes = o.reprise.franchis || 0; P.but = o.reprise.but || null; if (o.reprise.choisi >= 0) P.balade.choisir(P.balade.liste[o.reprise.choisi]); } }
+      if (P.libre) { P.balade = creerBalade({ sol: S, H: H, v: moi.v, faits: o.franchis, garde: function (t) { o.franchis = t; if (o.regler) o.regler('franchis:' + idCarte, t); } }); if (!o.reprise) P.balade.partir(); else { P.balade.distance = o.reprise.distance || 0; P.balade.passes = o.reprise.franchis || 0; P.but = o.reprise.but || null; if (o.reprise.choisi >= 0) P.balade.choisir(P.balade.liste[o.reprise.choisi]); } }
       if (sim.sons) {
         try { if (root.navigator.audioSession) { root.navigator.audioSession.type = 'playback'; rend(function () { root.navigator.audioSession.type = 'auto'; }); } } catch (x) { /* iPhone plus ancien */ }
         P.sons = sim.sons.creer(); rend(function () { P.sons.detruire(); P.sons = null; });
@@ -1872,7 +1879,7 @@
       else if ((tCarton += dt) > (X && P.phase === 'podium' ? 600 : 60)) { tCarton = 0; if (!X) e.pause(true, 'carton'); else if (!porteLesAutres()) { oubli = true; e.repos(); } }
     }
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
-    var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|treuil|contourne|pousser)$/;
+    var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/, GESTE = /^(balancer|recule|avance|treuil|contourne|pousser)$/;
     function consigne() { var q = M && !P.libre && M.etapes[M.etape]; return q ? q.texte : ''; }
     /* une leçon qui n’a pas parlé du treuil : le proposer là dérouterait */
     function ecole() { return !!M && !P.libre && M.genre === 'ecole' && !TREUIL.test(consigne()); }
@@ -2086,20 +2093,23 @@
     /* ================================================================ se remettre sur ses roues, repartir, ne pas sortir du terrain */
     /* le conseil de la physique, vu d’ici : rien où s’accrocher, ou dix secondes à pousser pour rien, et c’est « Repartir » qui bat */
     var tPied = 0, xPied = 0, zPied = 0, essaie = false,                                                  /* essaie : l’école vient de dire quelle touche toucher ; on laisse le temps de le faire */
-      barre = false, xBarre = 0, zBarre = 0, tCable = 0, xCable = 0, zCable = 0, lCable = 0;             /* barre : un arbre ou un mur est devant ; tCable : depuis quand le câble tire, ou les gaz, sans que rien ne vienne */
+      barre = false, xBarre = 0, zBarre = 0, tCable = 0, xCable = 0, zCable = 0, lCable = 0,             /* barre : un arbre ou un mur est devant ; tCable : depuis quand le câble tire, ou les gaz, sans que rien ne vienne */
+      nPris = 0, pris = false, xPris = 0, zPris = 0;                                                     /* combien de fois déjà planté ici, à huit mètres près */
     function conseil(v) {
       var c = v.conseil;
       if (P.phase !== 'route' || M && M.compte > 0) return null;
       if (tCouche > 1.2) return v.retourne > 0 ? 'couche' : 'selle';
       if (v.retourne) return null;
       if (v.treuil) return tCable > 3.5 ? 'cable' : null;
-      if (C.joueur.pousser) return P.secours && tPied > 10 ? 'vain' : null;
+      if (C.joueur.pousser || X && X.tire) return P.secours && tPied > 10 ? 'vain' : null;      /* à pied, ou au bout du câble d’un ami : dix secondes sans avancer d’un mètre */
       if (!c && !v.moteur.marche && v.eau.profondeur > 0.3) return P.secours ? 'vain' : null;                         /* noyé, et pas de treuil : il ne repartira pas dans l’eau */
       /* la boîte et les ponts : c’est au pilote de choisir en trial, à la consigne quand elle en parle déjà et que la machine avance ; et l’on ne touche à rien avec une machine au bout du câble. Ce que
          souffle la leçon passe devant, tant que l’on n’est pas planté pour de bon */
       if (BOITE.test(c) && (M && M.genre === 'trial' || K.remorque || DEJA.test(consigne()) && tPlante < 3.5) || GESTE.test(c) && (essaie || M && !P.libre && M.souffle && tPlante < 6)) return null;
       if (c === 'treuil' && ecole()) c = 'recule';
       if (c === 'treuil' && !T.ancre) c = v.tangage > 14 ? 'contourne' : P.secours ? 'rien' : null;
+      /* planté pour de bon, et rien d’autre à dire ; ou pour la troisième fois au même endroit : le même conseil ne l’en sortira pas. Jamais pendant qu’il s’en dégage */
+      if (P.secours && (c ? nPris > 2 && GESTE.test(c) && !(M && M.genre === 'trial') : tPlante > 5.5 && abs(v.vitesse) < 0.3)) c = 'vain';
       return c === 'contourne' && M && !P.libre ? 'recule' : c;                                                         /* en mission, le chemin passe par là */
     }
     function surveiller(dt, j) {
@@ -2108,18 +2118,20 @@
       tCouche = v.retourne > 0 || v.pilote.ejecte ? tCouche + dt : 0;                                      /* la machine peut être retombée sur ses roues, et lui par terre */
       if (tCouche > 0) couche = true; else if (couche) { couche = false; H.tait(COUCHE); }         /* de nouveau en route : le conseil n’est plus vrai */
       if (v.treuil || a > 0.9 || tCouche > 0) tPlante = max(0, tPlante - 2 * dt); else if (a < 0.3 && (j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3)) tPlante += dt;
+      if (a > 1.5) tPlante = 0;                                                                              /* reparti : la prochaine prise se compte à neuf, au bout d’une seconde et demie elle aussi */
+      if (tPlante <= 0) pris = false; else if (!pris && tPlante > 1.2) { pris = true; dx = v.x - xPris; dz = v.z - zPris; if (!nPris || dx * dx + dz * dz > 64) { nPris = 0; xPris = v.x; zPris = v.z; } nPris++; }
       /* un arbre ou un mur lui barre la route : le treuil ne ferait que l’y serrer. On s’en souvient jusqu’à ce qu’il ait reculé d’un mètre */
       dx = v.x - xBarre; dz = v.z - zBarre;
-      if (v.bute === 'arbre' || v.bute === 'mur') { barre = true; xBarre = v.x; zBarre = v.z; } else if (barre && dx * dx + dz * dz > 1) barre = false;
+      if (v.conseil !== 'avance' && (v.bute === 'arbre' || v.bute === 'mur')) { barre = true; xBarre = v.x; zBarre = v.z; } else if (barre && dx * dx + dz * dz > 1) barre = false;
       /* le câble est tendu, ou les gaz ouverts, et rien ne vient depuis trois secondes et demie, ni la machine, ni le câble : il ne la sortira pas. Sauf dans la leçon : là, il la sort */
       k = v.treuil ? nb(v.treuil.cable, 0) : 0; dx = v.x - xCable; dz = v.z - zCable;
       if (!v.treuil || M && M.sansSecours) tCable = 0;
       else if (!tCable || dx * dx + dz * dz > 0.09 || abs(k - lCable) > 0.3) { tCable = 0.001; xCable = v.x; zCable = v.z; lCable = k; }
       else if (j.treuil > 0 || j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3) tCable += dt;
       k = !!M && M.genre === 'ecole' && /[Tt]ouchez (?:2RM|4RM|[HL]\b)|[Bb]loquez/.test(consigne()) && !(/^Débloquez/.test(consigne()) && j.mode !== 'bloque'); if (essaie && !k) tPlante = 0; essaie = k; k = k ? 12 : 3;      /* la touche faite, la consigne change, et l’on recompte */
-      P.secours = tCouche > 1.2 || tCable > 3.5 || tPlante > k && !(M && M.sansSecours); if (tPlante > k + 6) tPlante = k + 6;      /* là où l’on apprend le treuil, « Repartir » ne se propose pas : il ne sortirait personne */
-      if (!j.pousser) tPied = 0; else { dx = v.x - xPied; dz = v.z - zPied; if (!tPied || dx * dx + dz * dz > 1) { xPied = v.x; zPied = v.z; tPied = 0; } tPied += dt; }
-      if (v.auSol > 3 && !v.retourne && a > 0.6 && abs(v.tangage) < 22 && abs(v.roulis) < 17 && v.eau.profondeur < 0.3) {
+      P.secours = tCouche > 1.2 || tCable > 3.5 || tPlante > (nPris > 2 ? min(k, 1.2) : k) && !(M && M.sansSecours); if (tPlante > k + 6) tPlante = k + 6;      /* là où l’on apprend le treuil, « Repartir » ne se propose pas : il ne sortirait personne */
+      if (!j.pousser && !(X && X.tire && tPlante > 0)) tPied = 0; else { dx = v.x - xPied; dz = v.z - zPied; if (!tPied || dx * dx + dz * dz > 1) { if (tPied && !j.pousser) tPlante = 0; xPied = v.x; zPied = v.z; tPied = 0; } tPied += dt; }
+      dx = v.x - xPris; dz = v.z - zPris; if (v.auSol > 3 && (nPris < 2 || dx * dx + dz * dz > 64) && !v.retourne && a > 0.6 && abs(v.tangage) < 22 && abs(v.roulis) < 17 && v.eau.profondeur < 0.3) {
         k = (iMi + 23) % 24 * 4; dx = MI[k] - v.x; dz = MI[k + 1] - v.z;
         if (!nMi || dx * dx + dz * dz > 4) { k = iMi * 4; MI[k] = v.x; MI[k + 1] = v.z; MI[k + 2] = v.cap; MI[k + 3] = v.y; iMi = (iMi + 1) % 24; nMi = min(24, nMi + 1); }
       }
@@ -2154,8 +2166,8 @@
       var v = moi.v, ici, q = null, p, r;
       S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5;
       if (!ici) {
-        p = piege(v); p.t = tRoute; r = P.libre || !M ? voisine() : M.reprise;
-        q = p.n > 2 ? r && loinDe(v, r) > 8 && r || miette(25) || miette(12) : p.n ? miette(p.n > 1 ? 25 : 12) : miette(4) || miette(2);
+        p = piege(v); p.t = tRoute; r = P.libre || !M ? voisine() : M.reprise; if (nPris > 2) p.n = max(p.n, 2);      /* pris ici pour la troisième fois : quatre mètres n’y feraient rien */
+        q = p.n > 2 ? r && loinDe(v, r) > 8 && r || miette(25) || miette(12) : p.n ? miette(p.n > 1 ? 25 : 12) || M && !P.libre && miette(12) : miette(4) || miette(2);      /* ses élans ont rempli les miettes : douze mètres, plutôt que la dernière porte */
         q = q || r || miette(4) || miette(2) || (M ? M.reprise : null);
         if (q) { p.la = { x: q.x, z: q.z }; r = q.i ? q : miette(loinDe(v, q)); if (r) { iMi = (iMi + 25 - r.i) % 24; nMi -= r.i - 1; } else nMi = iMi = 0; }      /* les miettes plus fraîches que l’endroit où l’on repart mènent au piège : on les oublie */
       }
@@ -2182,7 +2194,7 @@
       P.fige = attends(170).then(function () {
         if (!vivant) return null;
         fn(); if (!vivant) return null; var v = ici();
-        S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = tCable = 0; P.secours = barre = false; bAvant = 0; T.ancre = null; T.maj(0);
+        S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = tCable = nPris = 0; P.secours = barre = pris = false; bAvant = 0; T.ancre = null; T.maj(0);
         return Promise.race([pret(v.x, v.z), attends(12000)]);                                             /* une seconde d’habitude ; levé trop tôt, la nature finirait de se poser en roulant, par à-coups */
       }).then(function () {
         clearTimeout(mot); if (!vivant) return;
@@ -2207,7 +2219,7 @@
         efface(); o.garde = null; if (M) { M.detruire(); nouvelleMission(); }
         if (S.neuf) S.neuf(); d = depart(); S.fenetre.suivre(d.x, d.z, 60, 0, 0); moi.v = OT.v = naitre(d);      /* un essai neuf part d’un terrain sans ornières */
         if (M) { poser(); for (i = 0; i < M.autres.length; i++) P.machines[k++].v = M.autres[i].v; if (P.charge) P.charge.recharge(M.charge); }
-        if (P.balade) { P.balade.v = moi.v; P.balade.neuf(); } tRoute = 0; pieges.length = 0; pres = false; C.oublie(); K.remorque = null;
+        if (P.balade) { P.balade.v = moi.v; P.balade.neuf(); P.balade.partir(); } tRoute = 0; pieges.length = 0; pres = false; C.oublie(); K.remorque = null;
         nMi = iMi = 0; P.nTrace = 0; pasT = 6; P.phase = 'route'; P.ralenti = 1; P.tFin = 0; P.res = P.note = null; P.noteFaite = false; P.ordres = undefined; P.but = null; tVib = 0;
         K.film(''); K.choisir(K.nom); C.neuf(d.mode, d.gamme); C.cmd.visible(true); P.neutre = P.arret = true; H.visible(true); H.neuf(); if (P.rec) P.rec.neuf(null); G.vider(); if (D.ombresFixes) D.ombresFixes(); references();
       });

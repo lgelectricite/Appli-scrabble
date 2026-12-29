@@ -33,10 +33,12 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 
 ### Ce que le vrai iPhone a montré, et ce qui en est fait
 Rien de tout cela ne se voyait sur une photo prise à l’arrêt : il a fallu rouler, image après image (`tests/outils/banc-quad.js`). Le détail est dans `docs/JEU-QUAD.md`, §§ 5, 6 et 7.
-- Machines qui calaient, gaz à fond, sur un talus ou dans la mare : moteurs et crampons refaits, ponts engagés d’eux-mêmes en Assisté, missions et temps remis d’accord. Une mare ordinaire rend toujours la machine ; seule la fosse de la mission « treuil » retient les deux lourdes.
+- Machines qui calaient, gaz à fond, sur un talus ou dans la mare : moteurs et crampons refaits, ponts engagés d’eux-mêmes en Assisté, missions et temps remis d’accord. Les vrais talus se montent gaz ouverts ; sous la pluie, toujours pour les deux lourdes, plus d’une fois sur deux pour les petites. Une mare ordinaire rend toujours la machine ; seule la fosse de la mission « treuil » retient les deux lourdes.
 - Sol qui clignotait sous les roues qui creusent : l’horloge de Safari n’avance que d’une milliseconde entière, et un seul morceau en attente retirait tout le sol fin.
 - Netteté perdue pour de bon : un iPhone en économie d’énergie, ou chaud, n’affiche que 30 images par seconde quoi que l’on dessine ; le jeu baissait la finesse sans rien y gagner. Une baisse se juge maintenant sur ce qu’elle rapporte.
-- Pris, renversé, perdu, et l’écran muet : chaque cas a sa phrase et sa sortie, sans nommer une touche que la machine n’a pas (le Grillon et la Sauterelle n’ont que deux roues motrices, et pas de treuil).
+- Machines plus fortes, donc plus vite dehors : l’aide juge maintenant où l’on sera dans huit dixièmes de seconde, virage compris, et lève le pouce ou freine à temps ; dans un dévers, guidon poussé vers l’amont, elle ralentit et la machine remonte ; sur une piste de montagne, elle se méfie du côté du vide.
+- Pris, renversé, perdu, et l’écran muet : chaque cas a sa phrase et sa sortie, à tous les niveaux d’aide, sans nommer une touche que la machine n’a pas (le Grillon et la Sauterelle n’ont que deux roues motrices, et pas de treuil) ; pris une troisième fois au même endroit, c’est « Repartir » qui bat.
+- Départ d’une sortie libre tourné vers un cul-de-sac ou un sentier d’un mètre cinquante entre le vide et les arbres : on part par la route prévue, et la flèche montre d’abord un franchissement qui est devant.
 - Boue sans relief, buissons étirés comme de la peinture, troncs au travers du quad, ombres d’arbre qui changent de dessin, eau qui grésille, caméra qui colle, saute ou tourne toute seule dans les bois : refaits, regardés en roulant sur les trois terrains.
 
 ### Ce qui reste
@@ -64,6 +66,7 @@ Rien de tout cela ne se voyait sur une photo prise à l’arrêt : il a fallu ro
 - Mémoire d’image : à six machines en qualité haute, 145 Mo sur 160, mais 159,5 sur une carte graphique qui garde les photos du lointain d’un bloc (`RESTES.md`, § 2). Une image de plus ou plus grande se paie donc ailleurs, par une image de moins.
 - Le quad retouche en mémoire des nuanceurs de `monde.js` et de `decor.js`, phrase par phrase : si `main` les change, une retouche peut sauter sans bruit. `tests/test_quad.js` et `test_quad_image.js` le disent ; regarder ensuite l’image, au loin surtout.
 - `js/games/quad.js` doit rester sous 220 000 octets, `js/sim/quad-physique.js` sous 200 000 caractères (deux essais le vérifient) : il n’en reste presque rien. Un ajout s’y paie par une phrase de moins.
+- Une pente lisse ne dit rien d’un vrai talus : au relief laser, 22° de moyenne sont faits de bouts de 30 à 45°, et des machines qui montaient 35° à l’essai calaient dans le jeu. La force se juge sur les vrais terrains, à l’arrêt au pied et gaz ouverts (`talus()` dans `tests/test_quad_physique.js`), à chaque niveau d’aide.
 - Regarder en roulant, avec le mouvement du jeu : une photo posée ne montre ni ce qui clignote, ni ce qui surgit, ni une plante écrasée par les roues, ni une caméra qui tremble.
 - Safari coupe l’image dès qu’une réponse de la carte graphique tarde plus de quinze secondes (mesuré, Mac et iPhone simulé). Le chargement vide donc sa file deux fois par seconde (`quad-jeu.js`, `bar.m`). Une image coupée pendant le chargement arrête tout,
   même si le téléphone la rend aussitôt : elle revient vide.

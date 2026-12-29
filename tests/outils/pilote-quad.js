@@ -162,8 +162,10 @@
       if (e !== 2 && e !== 3) return false;
       P.C.agir(P.v, P.j, 1 / 60); P.j.mode = '4rm'; P.j.gamme = 'L'; P.j.arriere = false; P.j.gaz = P.v.vitesse < 1.2 ? 0.28 : 0; P.j.freins = 0; return true;
     },
-    'ponts-croises': function (P, dt) {                                      /* au pas, ouvert, jusqu’à ce qu’une roue tourne dans le vide ; le temps de lire ; puis bloqué, sans reculer */
-      var e = P.M.etape; P.force = e < 2 || e === 2 && (P.tm = (P.tm || 0) + dt) < 2.6 || e > 3 ? '4rm' : 'bloque'; P.forceG = 'L'; P.patient = e < 3 || e === 3 && (P.tn = (P.tn || 0) + dt) < 8; P.vmax = e < 1 ? 2 : e < 4 ? 1.3 : 4; P.pousse = e === 3 ? 0.45 : 0; return false;
+    'ponts-croises': function (P, dt) {                                      /* au pas, ouvert : on s’arrête dans les bosses, et l’on essaie de repartir ; une roue tourne dans le vide ; le temps de lire ; puis bloqué, un filet de gaz */
+      var e = P.M.etape, v = P.v, j = P.j; P.force = e < 3 || e === 3 && (P.tm = (P.tm || 0) + dt) < 2.6 || e > 4 ? '4rm' : 'bloque'; P.forceG = 'L'; P.patient = e < 4; P.vmax = e < 1 ? 2 : e < 5 ? 1.3 : 4;
+      if (e !== 4 || v.retourne > 0 || P.phase !== 'rouler' || (P.tn = (P.tn || 0) + dt) > 12) return false;
+      P.C.agir(v, j, dt, 1.3); j.mode = 'bloque'; j.gamme = 'L'; j.freins = 0; j.gaz = v.vitesse < 1.5 ? 0.45 : 0; return true;
     },
     'treuil': function (P, dt) {
       var e = P.M.etape, j = P.j, v = P.v, a; P.patient = e < 4; P.force = 'bloque'; P.forceG = e < 4 ? 'L' : null; if (e > 3) P.force = '4rm';
@@ -198,7 +200,7 @@
   function carte(id) { var f = path.join(CARTES, id + '-fin.bin'); return LUES[id] || (LUES[id] = QS.decoder({ relief: tampon(path.join(CARTES, id + '-relief.bin')), sol: tampon(path.join(CARTES, id + '-sol.bin')), fin: fs.existsSync(f) ? tampon(f) : undefined, id: id }, {})); }
   function monde(id, options) { return carte(id).then(function (c) { var o = { formes: formes() }, k; for (k in options || {}) o[k] = options[k]; return QS.creer(c, o); }); }
   function fiche(id) { return typeof id === 'string' ? QM.DEFS[id] : QM.DEFS[(id.libre || id).parcours]; }
-  function mondeDe(id, ciel) { var D = fiche(id), q = QM.sol(id) || {}; return monde(D.carte, { humidite: q.humidite || HUMIDE[ciel || D.ciel || 'beau'], degage: q.degage, bourbiers: q.bourbiers }); }
+  function mondeDe(id, ciel) { var D = fiche(id), q = QM.sol(id) || {}; return monde(D.carte, { humidite: q.humidite || HUMIDE[ciel || D.ciel || 'beau'], gras: q.gras, degage: q.degage, bourbiers: q.bourbiers }); }
 
   /* comme dans le jeu : avant pas(), chacun est repoussé par ceux qui le touchent */
   function contacts(v, autres) {

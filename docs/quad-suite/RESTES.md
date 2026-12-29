@@ -37,7 +37,9 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
   Si tous les téléphones ne font que 5 à 10 images par seconde, les chocs secouent un peu plus.
   Poussé par le flanc, freins serrés, gaz à fond, le petit quad se couche une fois sur dix devant le buggy, une fois sur cent devant un autre quad ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
   En « Réaliste », sans frein, si l’on s’est arrêté contre l’ombre d’un ami, son retour écarte notre machine en douceur (2 km/h d’ordinaire, 4 au pire). Dans la caillasse, un ami qui revient au milieu de notre machine peut rester accroché à elle, et osciller, tant que personne ne redonne des gaz.
-- Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
+- Missions : dans « Ponts croisés », arrêté dans les bosses comme la leçon le demande, différentiels ouverts, on y reste pris, gaz à fond compris, en assisté et en normal ; en réaliste, à fond, on s’en arrache encore une fois sur deux ou trois.
+  Sans s’y arrêter, gaz à fond en courte, on passe encore sans le blocage : 2 essais sur 15 en assisté, 1 en normal, 11 en réaliste. L’écran le dit, et fait comparer sur la seconde série.
+  En course, 7 arrivées sur 9 valent trois étoiles en normal, 6 sur 9 en réaliste, et il faut « Repartir » au moins une fois dans plus d’une partie sur trois (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
 ## 3. Défauts des pièces communes
