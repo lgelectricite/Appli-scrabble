@@ -2295,6 +2295,7 @@
       var tH = [0, 1].map(function () { return texDonnees(pres.H, 641, 641, THREE.RedFormat, THREE.FloatType, false); }), cote = 0;
       var aFaire = [], chez = false, vu = { x: 0, z: 0 }, au = { x: 0, z: 0 }, la = { x: 0, z: 0 }, lum = new V3(), lumP = new V3(), faitLoin = -1e9, faitPres = -1e9;      // vu, au, la : coins de ce qui est publié (près, loin, villes) ; lum, lumP : lumière des ombres (loin, près)
       tV.minFilter = THREE.LinearMipmapLinearFilter; tV.generateMipmaps = true;
+      var dR = new Uint16Array(513 * 513), tR = texDonnees(dR, 513, 513, THREE.RedFormat, THREE.HalfFloatType, true); U.mReliefLoin = { value: tR };
       U.mOmbreLoin.value = tL; U.uVilles.value = tV;
 
       /* tout ce qui précède, vu depuis l'origine du moment */
@@ -2330,7 +2331,7 @@
           ajoute(1, function () { loin.partir(O.x + cam.x, O.z + cam.z); }); ajoute(513, loin.suite);
         }
         if (veutLoin || autre) {
-          ajoute(1, function () { if (!autre && !loin.change) return; lum.copy(U.uLumDir.value); aFaire.splice(1, 0, t1(balayage(loin.H, 513, 513, 1, 513, 512, SL, function (o, v) { dL[o] = demi(v); })), t1({ n: 1, f: function () { tL.needsUpdate = true; au.x = loin.x0; au.z = loin.z0; R.placer(); } })); });
+          ajoute(1, function () { if (!autre && !loin.change) return; lum.copy(U.uLumDir.value); aFaire.splice(1, 0, t1(balayage(loin.H, 513, 513, 1, 513, 512, SL, function (o, v) { dL[o] = demi(v); dR[o] = demi(loin.H[o]); })), t1({ n: 1, f: function () { tR.needsUpdate = true; tL.needsUpdate = true; au.x = loin.x0; au.z = loin.z0; R.placer(); } })); });
         }
         if (autre && zone.etat) R.ombrerZone();
         if (veutPres) { faitPres = t; ajoute(1, function () { pres.partir(O.x + cam.x, O.z + cam.z); }); ajoute(641, pres.suite); }

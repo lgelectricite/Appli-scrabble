@@ -1826,7 +1826,7 @@
     var uPortee = A.europe && UM.mNuagesP, NB = Math.round(q.nuages * (uPortee ? 2.6 : 1)), LOIN = 34000, plongee = 0, portee = PORTEE, lente = 0, manque = 1e9, VP = new THREE.Matrix4();
     A.texNuage = A.texNuage || plancheVolutes(A);
     /* un nuage : cellule, place dans l’espace du bruit des ombres (il suit donc son ombre au sol), forme, bouffées */
-    var liste = [], libre = [], parCle = new Map(), i;
+    var liste = [], libre = [], parCle = new Map(), hauts = new Map(), i;
     for (i = 0; i < NB; i++) { liste.push({ on: false, cle: 0, qx: 0, qz: 0, x: 0, y: 0, z: 0, R: 0, H: 0, k: 0, vise: 0, n: 0, p: new Float32Array(NP * 6), d: 0 }); libre.push(i); }
     var cen = new Float32Array(MAXP * 4), rel = new Float32Array(MAXP * 4), nua = new Float32Array(MAXP * 4), cle = new Float32Array(MAXP), ordre = new Uint16Array(MAXP), oc = new Float32Array(MAXP * 4), or = new Float32Array(MAXP * 4), on = new Float32Array(MAXP * 4), nOrdre = 0;
     for (i = 0; i < MAXP; i++) ordre[i] = i;
@@ -1865,11 +1865,11 @@
         }
         if (!t) { for (k = 1; k < place.length; k++) place[k] += place[k - 1]; t = new Int8Array(place[place.length - 1] * 4); }
       }
-      uL = { mGrain: UM.mGrain, mCourbe: UM.mCourbe, uCase: { value: new Int32Array(2) }, uPart: { value: new THREE.Vector2() }, uVue: { value: new THREE.Vector4() }, uBase: { value: new THREE.Vector4() } };
+      uL = { mReliefLoin: UM.mReliefLoin, mOmbreLoinR: UM.mOmbreLoinR, mGrain: UM.mGrain, mCourbe: UM.mCourbe, uCase: { value: new Int32Array(2) }, uPart: { value: new THREE.Vector2() }, uVue: { value: new THREE.Vector4() }, uBase: { value: new THREE.Vector4() } };
       for (k in uN) uL[k] = uN[k];
       var gl = A.instances(base, [['iL', t, 4, 1]], t.length / 4);
       /* un panneau sur deux est retourné, pour varier les formes : la carte graphique le prend pour une face arrière, d'où les deux faces */
-      loin = new THREE.Mesh(gl, A.nuanceur({ side: THREE.DoubleSide, u: uL, vs: ['attribute vec4 iL; uniform sampler2D mGrain; uniform vec2 mCourbe; uniform ivec2 uCase; uniform vec2 uPart; uniform vec4 uVue; uniform vec4 uBase; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;',
+      loin = new THREE.Mesh(gl, A.nuanceur({ side: THREE.DoubleSide, u: uL, vs: ['uniform highp sampler2D mReliefLoin; uniform vec4 mOmbreLoinR; float relief(vec2 p) { return textureLod(mReliefLoin, ((p - mOmbreLoinR.xy) * mOmbreLoinR.z + .5) / mOmbreLoinR.w, 0.).r; } attribute vec4 iL; uniform sampler2D mGrain; uniform vec2 mCourbe; uniform ivec2 uCase; uniform vec2 uPart; uniform vec4 uVue; uniform vec4 uBase; varying vec2 vQ; flat varying vec4 vM; varying vec3 vP; varying vec3 vO; flat varying vec3 vL; flat varying vec3 vH; flat varying vec4 vB; varying vec3 vT; varying vec3 vC;',
         /* les tirages de decor.js (hache, suite) : la même cellule donne le même nuage que de près */
         'float hache(ivec2 p) { uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return float((h ^ (h >> 16u)) >> 8u) / 16777216.; }',
         'uint etat; float tire() { etat += 0x6D2B79F5u; uint t = (etat ^ (etat >> 15u)) * (1u | etat); t = (t + (t ^ (t >> 7u)) * (61u | t)) ^ t; return float((t ^ (t >> 14u)) >> 8u) / 16777216.; }',
@@ -1880,6 +1880,7 @@
         '  v = mix(v, .5 + 1.15 * (.6 * dBruit(vec2(c) / 2.7 + 40.) + .4 * dBruit(vec2(c) / 13. + 7.) - .5), .75 * k);',       // le bruit des ombres revient tous les 9 km : de loin, on le verrait
         '  float sur = v - uVue.y - .05 * (hache(c) - .3); if (sur < 0.) return; al *= smoothstep(0., .05 * min(1., k * 12.) + 1e-5, sur); if (al < .004) return;',       // et en fondu, d’autant plus court qu’il décide moins
         '  etat = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u); float s = smoothstep(uVue.y - .02, uVue.y + .22, v), R = mix(260., 900., pow(s, .8)) * (.8 + .5 * tire()), H = R * mix(.45, 1.05, tire() * (.4 + .6 * s)), ex = .75 + .5 * tire(), an = tire() * 6.28, y = uBase.x + (tire() - .5) * 90.;',
+        '  y = max(y, 280. + relief(r + dCam.xz));',
         '  float un = max(uBase.z, smoothstep(38000., 50000., D)), e = tire() * 6.28; vec3 o = vec3(0., .24 * H, 0.); vec2 t = vec2(mix(.80, .98, un), mix(.52, .62, un)) * R;',
         '  if (iL.z > .5) { al *= 1. - un; if (al < .004) return; e += iL.z * 2.4; o = iL.z > 1.5 ? vec3(cos(e) * .24 * R, .66 * H, sin(e) * .24 * R) : vec3(cos(e) * .55 * R, .20 * H, sin(e) * .55 * R); t = vec2(iL.z > 1.5 ? .44 : .50) * R; }',
         '  float cb = max(D - mCourbe.x, 0.); vec3 ce = vec3(r.x, y - dCam.y - cb * cb * mCourbe.y, r.y) + o, z = -normalize(ce), x = normalize(cross(vec3(0., 1., 0.), z)), w = cross(z, x); if (h > .5) x = -x;',
@@ -1923,9 +1924,9 @@
         if (i !== undefined) { liste[i].vu = true; return; }
         if (!libre.length && vu && cachees.length) rendre(cachees.pop());
         if (!libre.length) { if (vu) manque = Math.min(manque, Math.sqrt(Math.pow(jx * pas - qx, 2) + Math.pow(jz * pas - qz, 2)) * ech); return; }
-        i = libre.pop(); n = liste[i]; n.on = true; n.cle = k; n.qx = jx * pas; n.qz = jz * pas; n.vu = true; parCle.set(k, i); former(n, x, z, v); if (tout) n.k = 1;
+        i = libre.pop(); n = liste[i]; n.on = true; n.cle = k; n.qx = jx * pas; n.qz = jz * pas; n.vu = true; parCle.set(k, i); former(n, x, z, v); if (tout) { n.k = 1; n.yy = hauts.get(k); }
       }
-      for (i = 0; i < NB; i++) { n = liste[i]; if (n.on) { n.vu = false; if (uPortee && ailleurs(n.qx, n.qz)) cachees.push(i); } }
+      for (i = 0; i < NB; i++) { n = liste[i]; if (n.on) { n.vu = false; if (uPortee && (n.d > portee || ailleurs(n.qx, n.qz))) cachees.push(i); } } cachees.sort(function (a, b) { return liste[a].d - liste[b].d; });
       manque = 1e9;
       for (r = 0; r <= R; r++) for (a = -r; a <= r; a++) for (b = -r; b <= r; b += (Math.abs(a) === r ? 1 : 2 * r || 1)) {
         var x = c0 + a, z = c1 + b, h = hache(x + 5000, z - 3000), jx = x + .2 + .6 * h, jz = z + .2 + .6 * (h * 7.13 % 1), v = champ(jx * pas, jz * pas), actif = couv > .02 && (plein > .5 || v > seuil + .05 * (hache(x, z) - .3));
@@ -1974,10 +1975,10 @@
         '  gl_FragColor = vec4(uTeinte * (1. + .10 * (n - .5) + .10 * vU.y), a);', FIN_OPACITE, '}'].join('\n') }));
     voile.frustumCulled = false; voile.renderOrder = 900; voile.visible = false; A.ajouter(voile);
 
-    var api = { total: 0, image: 0 }, densite = 0;
+    var api = { total: 0, image: 0 }, densite = 0, pl = 0;
     api.meteo = function () {
       var n = A.met.nuages; couv = lisse(.03, .14, n); plein = lisse(.66, .80, n); seuil = UM.mNuagesB ? UM.mNuagesB.value.x : melange(.70, .36, n); seuil += .035;
-      for (var i = 0; i < NB; i++) if (liste[i].on) { liste[i].on = false; libre.push(i); } parCle.clear(); sale = true; api.image = 0;
+      hauts.clear(); for (var i = 0; i < NB; i++) if (liste[i].on) { hauts.set(liste[i].cle, liste[i].yy); liste[i].on = false; libre.push(i); } parCle.clear(); sale = true; api.image = 0;
     };
     api.maj = function (dt, camera, tout) {
       var nu = UM.mNuages && UM.mNuages.value, i, j, n, k, o, c = A.cam, dx, dy, dz, D, np = 0, v, dn = 0;
@@ -1994,7 +1995,7 @@
         baseLoin += tout || !loin.visible ? A.met.base - baseLoin : borne(A.met.base - baseLoin, -20 * dt, 20 * dt);       // le plafond change : ils glissent, comme ceux de près
         /* la portée va et vient de un à quatre kilomètres dès que l’avion tourne : ce qui choisit les nuages du lointain ne la suit que de loin, sinon ils s’allument et s’éteignent par dizaines */
         lente += tout || !loin.visible ? portee - lente : borne(portee - lente, -150 * dt, 150 * dt);
-        v = plongee * (1 - plein) * couv;
+        pl += tout ? plein - pl : borne(plein - pl, -.25 * dt, .25 * dt); v = plongee * (1 - pl) * couv;
         if ((loin.visible = v > .01)) {
           dx = (c.x / ech + dec[0]) * CEL; dz = (c.z / ech + dec[1]) * CEL; i = Math.floor(dx); j = Math.floor(dz);
           uL.uCase.value[0] = i; uL.uCase.value[1] = j; uL.uPart.value.set(dx - i, dz - j); uL.uVue.value.set(ech / CEL, seuil, portee, v); uL.uBase.value.set(baseLoin, AULOIN, A.qualite === 'eco' ? 1 : 0, lente);
@@ -2006,7 +2007,7 @@
         n = liste[i]; if (!n.on) continue;
         n.x = (n.qx - dec[0]) * ech; n.z = (n.qz - dec[1]) * ech; dx = n.x - c.x; dz = n.z - c.z; D = n.d = Math.sqrt(dx * dx + dz * dz);
         if (n.sol === undefined || (api.image + i) % 60 === 0 || n.cleSol !== n.cle) { n.cleSol = n.cle; n.sol = Math.max(M.hauteur(n.x, n.z), M.hauteur(n.x + n.R * .6, n.z), M.hauteur(n.x - n.R * .6, n.z), M.hauteur(n.x, n.z + n.R * .6), M.hauteur(n.x, n.z - n.R * .6)); }
-        var y0 = Math.max(n.y, n.sol + 280); n.yy = n.yy === undefined || n.k <= 0 ? y0 : n.yy + borne(y0 - n.yy, -20 * dt, 20 * dt);
+        var y0 = Math.max(n.y, n.sol + 280); n.yy = n.yy === undefined || n.k <= 0 || tout ? y0 : n.yy + borne(y0 - n.yy, -20 * dt, 20 * dt);
         if (n.yy + 1.5 * n.H > sommet) sommet = n.yy + 1.5 * n.H; if (n.yy - 60 < pied) pied = n.yy - 60;
         /* un nuage tout proche qui arrive : c’est la caméra qui vient de tourner vers lui, il ne traîne pas */
         n.k = tout ? n.vise : borne(n.k + (n.vise ? dt : -dt) * (plongee || uPortee && D < .8 * portee ? 1.2 : .35), 0, 1); v = n.k * lisse(portee, portee * .86, D); if (plein > .5) v *= lisse(bord, bord * .55, D); if (v <= .003 || uPortee && D > 3000 && ailleurs(n.qx, n.qz)) continue;
@@ -2034,8 +2035,8 @@
         g.instanceCount = np; A.envoi(g.attributes.iC, np * 4); A.envoi(g.attributes.iR, np * 4); A.envoi(g.attributes.iN, np * 4);
       }
       /* couche continue */
-      if (plein > .01) {
-        var b = A.met.base, h = b + EPAIS; uS.uCouv.value = lisse(.66, .86, A.met.nuages); uS.uDerive.value.set(dec[0] * ech % 1500000, dec[1] * ech % 1500000);
+      if (plein > .01 || uPortee && uS.uCouv.value > .002) {
+        var b = A.met.base, h = b + EPAIS; k = lisse(.66, .86, A.met.nuages); uS.uCouv.value += uPortee && !tout ? borne(k - uS.uCouv.value, -.06 * dt, .06 * dt) : k - uS.uCouv.value; uS.uDerive.value.set(dec[0] * ech % 1500000, dec[1] * ech % 1500000);
         dessous.material.uniforms.uAlt.value = b; dessus.material.uniforms.uAlt.value = h; dessous.visible = c.y < b + 60; dessus.visible = c.y > h - 60;
         dn = Math.max(dn, uS.uCouv.value * lisse(b - 70, b + 50, c.y) * lisse(h + 70, h - 50, c.y) * 1.2);
       } else dessous.visible = dessus.visible = false;

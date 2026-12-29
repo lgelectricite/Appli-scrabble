@@ -155,6 +155,28 @@ async function titres([vue, tour, gaucher]) {
   H.neuf(); H.el.classList.remove('titree'); document.querySelector('.av-titre').classList.remove('on'); fige.remove(); return [noms.length, mal];
 }
 
+/* L’avion et son but immobiles, par fort vent de travers, un peu partout près des touches « Volets » : d’une image à l’autre, le nom de la piste et l’échelle de pente ne bougent pas non plus.
+   La place d’une image se jugeait sur le décalage de la précédente, et le nom sautait de l’une à l’autre */
+function immobile([gaucher]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, a = P.a, cam = j.K.cam, W = document.getElementById('sim-plein'), g0 = P.cible, v0 = { x: a.v.x, y: a.v.y, z: a.v.z }, s0 = a.vsol, guide = H.guide, ils = Object.assign({}, P.ils);
+  j.R.gaucher = gaucher; j.cmd.regler({ gaucher }); j.bord.tableau.regler({ gaucher }); H.place(); GG.sim.test.camera('poursuite'); a.auSol = false; P.alarme = P.conseil = null; j.bord.tableau.ouvrir(null); H.neuf(); H.el.classList.remove('titree'); j.K.intro = 0; j.cmd.montrer('aerofreins', false);
+  Object.assign(P.ils, { actif: true, montre: true, glisse: true, loc: 0, pente: 0, nom: '22', freq: '110,70', dme: 12300 });
+  for (let i = 0; i < 12; i++) { j.K.maj(0.02); j.bord.maj(0.1); H.image(0.1); H.textes(); }
+  cam.updateMatrixWorld(); const c = cam.matrixWorld.elements, tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect;
+  const vers = (x, y) => { const u = (2 * x / j.e.l - 1) * th, v = (1 - 2 * y / j.e.h) * tv; return [0, 1, 2].map(k => c[k] * u + c[4 + k] * v - c[8 + k]); };
+  const T = [...W.querySelectorAll('[data-id="volets+"], [data-id="volets-"]')].map(e => e.getBoundingClientRect()), bord = gaucher ? Math.max(...T.map(r => r.right)) : Math.min(...T.map(r => r.left)), haut = Math.min(...T.map(r => r.top)), bas = Math.max(...T.map(r => r.bottom));
+  const e = W.querySelector('.av-cible span'), gs = W.querySelector('.av-gs'), lit = () => e.style.opacity + ' ' + e.style.transform, q = { n: 0, texte: 0, echelle: 0, ex: [] };
+  H.guide = () => ({ barres: { x: 0, y: 0 } });
+  for (let y = haut - 60; y < bas + 20; y += 8) for (let x = bord - 90; x <= bord + 90; x += 12) for (let dx = -40; dx <= 40; dx += 20) for (let dy = -40; dy <= 40; dy += 20) {
+    const d = vers(x, y), w = vers(x + dx, y + dy), n = Math.hypot(...w);
+    P.cible = Object.assign({}, g0, { on: true, type: 'piste', txt: 'Piste 22', dist: 12300, x: c[12] + d[0] * 12000, y: c[13] + d[1] * 12000, z: c[14] + d[2] * 12000 }); a.v.x = w[0] / n * 70; a.v.y = w[1] / n * 70; a.v.z = w[2] / n * 70; a.vsol = 70;
+    for (let i = 0; i < 5; i++) H.image(0.41);
+    const t = lit(), g = gs.style.left; H.image(0.41); q.n++;
+    if (lit() !== t) { q.texte++; if (q.ex.length < 2) q.ex.push('but ' + Math.round(x) + ',' + Math.round(y) + ' vecteur ' + Math.round(x + dx) + ',' + Math.round(y + dy) + ' : « ' + t + ' » puis « ' + lit() + ' »'); }
+    if (gs.style.left !== g) q.echelle++;
+  }
+  H.guide = guide; Object.assign(P.ils, ils); Object.assign(a.v, v0); a.vsol = s0; P.cible = g0; H.neuf(); return q;
+}
 /*
  * dans la page, boucle arrêtée, moteur en feu : le but fait le tour de l’avion. Son étiquette, sa flèche et la distance ne passent ni sur le bandeau de panne, ni sur les touches de l’aile.
  * Ce tour saute de quatre degrés en quatre degrés et dépend de l’attitude de l’avion : le but repasse donc autour des touches, posé point par point sur l’écran.
@@ -424,6 +446,7 @@ async function reperes([penche, gaucher, assiste]) {
       for (const vue of ['poursuite', 'pilote']) for (const gaucher of [false, true]) { const r = await p.evaluate(but, [gaucher, vue]); Object.assign(q.mal, r.mal); q.vus = q.vus.map((n, i) => n + r.vus[i]); q.tus += r.tus; q.lus += r.lus; q.loin = Math.max(q.loin, Math.round(r.loin)); }
       check(l + ' × ' + h + ', moteur en feu : le but peut être n’importe où, son étiquette et sa flèche ne passent ni sur le bandeau de panne, ni sur les touches de l’aile (' + q.vus.join(' et ') + ' fois lues)', !Object.keys(q.mal).length && q.vus[0] > 100 && q.vus[1] > 1000, q);
       check(l + ' × ' + h + ' : tout contre les touches « Volets », le but garde son nom, à côté de son cadre', q.tus < q.lus / 50 && q.lus > 200 && q.loin < 12, [q.tus, q.lus, q.loin]);
+      for (const gaucher of [false, true]) { const s = await p.evaluate(immobile, [gaucher]); check(l + ' × ' + h + (gaucher ? ', gaucher' : '') + ' : l’avion et son but immobiles, le nom de la piste et l’échelle de pente aussi', !s.texte && !s.echelle && s.n > 1000, s); }
     }
   }
   await browser.close();

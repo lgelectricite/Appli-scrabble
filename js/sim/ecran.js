@@ -97,16 +97,17 @@
   function auPlus(q, max) { return max && rang(q) > rang(max) ? max : q; }
 
   /* ce que l'on a appris de ce téléphone : { max (il peinait), memoire (il a coupé) }. Une lenteur s'oublie en une semaine (il faisait
-     peut-être chaud ce jour-là), une coupure en un mois */
+     peut-être chaud ce jour-là), une coupure en un mois. regle : ce qu'on disait « trop lent » avant la version 82 ne compte plus, un iPhone
+     bridé à 30 images par seconde y passait pour l'être */
   function appris(gpu) {
     var v = lis(CLE), t = Date.now(), a = { max: null, memoire: null };
     if (!v || v.gpu !== gpu) return a;
-    if (rang(v.max) !== -1 && t - v.quand < 7 * JOUR) { a.max = v.max; a.quand = v.quand; }
+    if (v.regle === 2 && rang(v.max) !== -1 && t - v.quand < 7 * JOUR) { a.max = v.max; a.quand = v.quand; }
     if (rang(v.memoire) !== -1 && t - v.coupe < 30 * JOUR) { a.memoire = v.memoire; a.coupe = v.coupe; }
     return a;
   }
   function apprend(gpu, cle, q) {
-    var a = appris(gpu); a.gpu = gpu; a[cle] = q; a[cle === 'max' ? 'quand' : 'coupe'] = Date.now();
+    var a = appris(gpu); a.gpu = gpu; a.regle = 2; a[cle] = q; a[cle === 'max' ? 'quand' : 'coupe'] = Date.now();
     ecris(CLE, a);
   }
   function oublie() { try { localStorage.removeItem(CLE); } catch (e) {} }
@@ -233,58 +234,80 @@
 
   /* ================================================================
    * Résolution dynamique : on mesure par fenêtres d'une quarantaine
-   * d'images. Trop lent : on baisse vite. Large marge pendant plusieurs
-   * fenêtres : on remonte doucement. Une remontée suivie d'une rechute
-   * fixe un plafond pour un moment (pas de yoyo). Si baisser ne change
-   * rien (téléphone bridé à 30 images/s, processeur à la peine), on rend
-   * la netteté et on cesse d'insister : une demi-minute, puis quatre fois
-   * plus à chaque essai inutile au même rythme. Et si ce rythme est bien
-   * plus lent qu'une bride, c'est le processeur qui peine : .lent le dit,
-   * et la prochaine partie s'ouvre un cran plus léger.
+   * d'images, et la netteté ne se juge que par comparaison. Trop lent :
+   * on baisse, le temps de deux fenêtres ; si rien n'y gagne (iPhone
+   * bridé à 30 images/s par l'économie d'énergie ou la chaleur, images
+   * qui sautent, processeur à la peine), on la rend, et l'on n'insiste
+   * plus : une demi-minute, puis le double à chaque essai inutile. Si
+   * cela y gagne, on remonte voir une fois avant d'y croire : un creux
+   * passager ferait croire la même chose. Fluide : on essaie de temps en
+   * temps un peu plus net, et on le garde si cela ne coûte rien.
+   * .lent : ce téléphone peine pour de bon, la prochaine partie s'ouvre
+   * un cran plus léger ; une bride à 30 images/s n'en est pas une preuve.
+   *   tour      le rythme visé : 16,7 ms, ou 33,3 s'il ne sait pas mieux
+   *   etape     0 rien, 1 essai plus bas, 2 retour en haut, 3 essai plus haut
+   *   H, B      la netteté de départ, celle du bas ; mH, mB leurs images (ms)
+   *   ordinaire une image d'ordinaire, à la netteté du moment (ms)
    * ================================================================ */
+  var TOUR = 1000 / 60;
   function Regulateur(min, max) {
     this.min = min; this.max = max; this.plafond = max;
-    this.v = Math.max(min, Math.min(max, max * 0.9));
-    this.somme = 0; this.n = 0; this.temps = 0;
-    this.aise = 0; this.lent = 0; this.dernierHaut = -99; this.gel = 0; this.finPlafond = 0;
-    this.baisses = 0; this.avant = 0; this.vAvant = 0;
-    this.rythme = 0; this.attente = 30000;
+    this.v = Math.max(min, Math.min(max, max * 0.9)); this.lent = 0;
+    this.temps = 0; this.n = 0; this.somme = 0; this.vives = 0; this.trente = 0; this.passe = 0;
+    this.tour = TOUR; this.etape = 0; this.k = 0; this.a = 0; this.ordinaire = 0; this.lourdes = 0; this.tiedes = 0;
+    this.H = 0; this.B = 0; this.mH = 0; this.mB = 0;
+    this.repos = 0; this.attente = 30000; this.monte = 6000; this.attenteHaut = 30000;
   }
   /* dt en millisecondes ; renvoie true si l'échelle a changé */
   Regulateur.prototype.image = function (dt) {
-    if (dt <= 0 || dt > 400) return false; // un accroc (chargement, notification) ne compte pas
-    this.somme += dt; this.n++; this.temps += dt;
+    if (!(dt > 0) || dt > 400) return false; // un accroc (chargement, notification) ne compte pas
+    this.temps += dt;
+    if (this.passe > 0) { this.passe--; return false; } // changer de netteté coûte une image ou deux : elles non plus
+    this.n++; this.somme += dt; if (dt < 25) this.vives++; if (dt < 38) this.trente++;
     if (this.n < 40 && this.somme < 900) return false;
-    var m = this.somme / this.n, avantV = this.v;
-    this.somme = 0; this.n = 0;
-    if (m < 20) { this.rythme = 0; this.attente = 30000; }
-    else if (this.rythme && this.temps < this.gel && m > this.rythme * 1.25) this.gel = this.temps; // nettement plus lent qu'au dernier essai : autre chose pèse
-    if (this.temps < this.gel) return false;
-    if (this.plafond < this.max && this.temps > this.finPlafond) this.plafond = this.max;
-    if (m > 20.8) {
-      this.aise = 0;
-      if (this.baisses && m > this.avant * 0.94) {
-        if (this.baisses >= 2) { // baisser n'aide pas : ce n'est pas la carte graphique
-          this.attente = this.rythme && Math.abs(m / this.rythme - 1) < 0.1 ? this.attente * 4 : 30000;
-          this.rythme = m; this.v = this.vAvant; this.baisses = 0; this.gel = this.temps + this.attente;
-          if (m > 36) this.lent += 4;
-          return this.v !== avantV;
-        }
-      } else this.baisses = 0;
-      if (!this.baisses) { this.avant = m; this.vAvant = this.v; }
-      if (this.temps - this.dernierHaut < 7000) { this.plafond = Math.max(this.min, this.v * 0.93); this.finPlafond = this.temps + 45000; }
-      if (this.v > this.min) this.baisses++;
-      this.v = Math.max(this.min, this.v * (m > 30 ? 0.8 : 0.9));
-      if (avantV <= this.min + 1e-6 && m > 36) this.lent++; else if (m < 30) this.lent = 0;
-    } else {
-      this.baisses = 0; this.lent = 0;
-      if (m < 17.7) this.aise++; else this.aise = 0;
-      if (this.aise >= 5 && this.v < this.plafond) {
-        this.v = Math.min(this.plafond, this.v * 1.08);
-        this.aise = 2; this.dernierHaut = this.temps;
+    var m = this.somme / this.n, vives = this.vives / this.n, trente = this.trente / this.n, avant = this.v;
+    this.n = this.somme = this.vives = this.trente = 0;
+    if (this.tour > TOUR && vives > 0.3) { this.tour = TOUR; this.attente = 30000; this.repos = this.temps; } // des images plus vives : la bride est levée
+    if (this.etape) { this.k++; this.a += m; if (this.k > 1) this.conclut(this.a / 2, vives, trente); }
+    else this.surveille(m, trente);
+    if (Math.abs(this.v - avant) < 0.004) { this.v = avant; return false; }
+    this.passe = 2; return true;
+  };
+  Regulateur.prototype.essaie = function (etape, v) { this.etape = etape; this.k = this.a = 0; this.v = v; };
+  Regulateur.prototype.surveille = function (m, trente) {
+    var T = this.tour, v = this.v, tiede;
+    this.ordinaire = this.ordinaire ? 0.6 * this.ordinaire + 0.4 * m : m;
+    this.tiedes = m > 1.12 * T ? this.tiedes + 1 : 0; tiede = this.tiedes > 7; // un peu lent, mais depuis longtemps
+    if (m > 1.25 * T || tiede) {
+      this.lourdes++;
+      if (v <= this.min + 1e-6) { if (m > 36 && trente < 0.5) this.lent++; }
+      else if (this.temps >= this.repos && (this.lourdes > 1 || tiede || m > 1.8 * T)) {
+        this.mH = this.lourdes > 1 || tiede ? this.ordinaire : m; this.H = v; this.tiedes = 0;
+        this.B = Math.max(this.min, Math.min(0.9 * v, Math.max(0.7 * v, v * Math.sqrt(0.92 * T / this.mH)))); // ce qu'il faudrait si tout venait des points
+        this.essaie(1, this.B);
       }
+    } else {
+      this.lourdes = 0; this.lent = 0;
+      if (v < this.plafond - 1e-6 && this.temps >= this.monte) { this.mH = this.ordinaire; this.H = v; this.essaie(3, Math.min(this.plafond, v * 1.12)); }
     }
-    return Math.abs(this.v - avantV) > 0.004;
+  };
+  Regulateur.prototype.reste = function (v, m) { this.etape = 0; this.lourdes = 0; this.v = v; this.ordinaire = m; };
+  Regulateur.prototype.conclut = function (m, vives, trente) {
+    var T = this.tour, trop = this.mH - T;
+    if (this.etape === 1) {
+      this.mB = m;
+      if (this.mH - m < 0.35 * trop) { // baisser n'aide pas : ce n'est pas la carte graphique
+        this.reste(this.H, 0);
+        if (T === TOUR && vives < 0.1 && trente > 0.5) this.tour = 2 * TOUR;
+        else { this.repos = this.temps + this.attente; this.attente = Math.min(240000, 2 * this.attente); }
+        if (this.mH > 38 && trente < 0.5) this.lent += 4;
+      } else if (this.mH > 2 * T && m < 0.75 * this.mH) { this.reste(this.B, m); this.monte = this.temps + this.attenteHaut; } // sans conteste
+      else this.essaie(2, this.H);
+    } else if (this.etape === 2) {
+      if (m - this.mB > 0.35 * trop) { this.reste(this.B, this.mB); this.monte = this.temps + this.attenteHaut; }
+      else { this.reste(this.H, m); this.repos = this.temps + 5000; }
+    } else if (m - this.mH < 0.07 * T) { this.reste(this.v, m); this.monte = this.temps + 5000; this.attenteHaut = Math.max(30000, this.attenteHaut / 2); }
+    else { this.reste(this.H, 0); this.monte = this.temps + this.attenteHaut; this.attenteHaut = Math.min(240000, 2 * this.attenteHaut); }
   };
 
   /* ================================================================
@@ -538,6 +561,7 @@
       var max = Math.max(0.5, Math.min(N.max, dpr, Math.sqrt(N.points / Math.max(1, e.l * e.h)))), min = Math.min(N.min, max);
       if (!regul) { regul = new Regulateur(min, max); if (opts.echelleFixe) regul.v = regul.min = regul.max = opts.echelleFixe; }
       else if (!opts.echelleFixe) {
+        if (regul.etape) regul.reste(regul.H, 0); // téléphone tourné au milieu d'un essai : on le reprendra
         regul.plafond = regul.plafond >= regul.max ? max : Math.min(regul.plafond, max);
         regul.min = min; regul.max = max;
         regul.v = Math.max(min, Math.min(regul.plafond, regul.v));
@@ -622,7 +646,10 @@
     function arrete() { if (image) cancelAnimationFrame(image); image = 0; }
     function relance() { if (!image && fn && ouvert && !e.enPause && !mort) { dernier = 0; image = requestAnimationFrame(tic); } }
     var aPart = 0; // images encore laissées de côté ; après, trois de plus : la première image de retour coûte cher
-    e.sansMesure = function (oui) { aPart = oui ? 1e9 : aPart ? 3 : 0; };
+    e.sansMesure = function (oui) {
+      aPart = oui ? 1e9 : aPart ? 3 : 0;
+      if (oui && regul && regul.etape) { regul.reste(regul.H, 0); e.echelle = regul.v; if (e.renderer) e.renderer.setPixelRatio(e.echelle); } // pas d'image baissée pour un essai que l'on ne mesure plus
+    };
     /* appelés par n.lire() (js/sim/inclinaison.js) à chaque image */
     e.tenir = function (oui) { if (ori && ori.tenu !== !!oui) { ori.tenir(oui); mesurePlusTard(); } };
     e.gravite = function (x, y) { if (ori && ori.gravite(x, y, horloge())) mesure(); };

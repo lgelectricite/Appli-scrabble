@@ -554,6 +554,8 @@
   function Squelette(THREE) {
     this.T = THREE; this.os = []; this.noms = {}; this.ajoute('corps', -1, [0, 0, 0], [1, 0, 0]);
   }
+  /* où en est la jambe n° j du train : comme les autres (t), sauf si elle est en panne (r : ce que chacune sait faire, js/sim/avion-systemes.js) */
+  function jambe(r, j, t) { return r ? min(t, nb(r[j], 1)) : t; }
   Squelette.prototype.ajoute = function (nom, parent, pivot, axe) {
     pivot = pivot || [0, 0, 0]; var a = norme(axe || [1, 0, 0]), p = typeof parent === 'string' ? this.noms[parent] : parent === undefined ? 0 : parent;
     var o = { nom: nom, parent: p, px: pivot[0], py: pivot[1], pz: pivot[2], ax: a[0], ay: a[1], az: a[2], angle: 0, tx: 0, ty: 0, tz: 0, e: 1, m: new Float64Array(12) };
@@ -1451,12 +1453,12 @@
           .peau(M, [-1.65, -1.58, -1.3, -0.95, -0.6, 0, 0.6, 0.9, 1.2, 1.55, 1.8], function (z, tt, s, u) { zS.uv(z, s > 0 ? tt : 2 - tt, u); }, { x: 1.2 * c, y: -0.42, dz: w.z });
         tour(M, [[0, 0.001], [0, 0.56]], [1.525 * c, -0.43, w.z], [-c, 0, 0], 16, P.sombre);
       });
-      K.rentrer = function (t, os) {
+      K.rentrer = function (t, os, r) {
         var pt = lisse(0, 0.3, t), jt = lisse(0.2, 1, t), i, j, a, l;
         for (i = 0; i < K.portes.length; i++) os[K.portes[i].os].angle = K.portes[i].k * pt;
-        os[r0].angle = -(1 - jt) * 93 * RAD;
+        os[r0].angle = -(1 - jambe(r, 0, jt)) * 93 * RAD;
         for (i = 0; i < 2; i++) {
-          j = jambes[i]; a = mel(j.a1, j.a0, jt); l = mel(j.L1, j.L, jt);
+          j = jambes[i]; a = jambe(r, i + 1, jt); l = mel(j.L1, j.L, a); a = mel(j.a1, j.a0, a);
           os[j.b].angle = j.c * (a - j.a0); os[j.t].tx = j.D[0] * (l - j.L); os[j.t].ty = j.D[1] * (l - j.L) + os[j.pd].ty * 0.8;
           os[j.pd].tx = j.p[0] + j.c * cos(a) * l - j.x; os[j.pd].ty += j.p[1] + sin(a) * l - j.y;
         }
@@ -1621,7 +1623,7 @@
        * Jambes principales. L'aile n'a là que trente centimètres d'épaisseur : en se couchant, la jambe avance un peu (AV) vers le plus épais, remonte (MO), et s'allonge (AL) pour poser ses roues
        * sous le plancher de la cabine. Rentrée, rien n'en dépasse : ni dessus, ni dessous, où sa trappe ferme le logement.
        */
-      var jb = [], pb = [0.2, 1.8], tB0 = 0.002, tB1 = 0.215, YP = -1.17, AV = 0.3, MO = 0.1, AL = 0.8, COU = 80, trappe = function (Q, u) { zB.uv(4.8, -0.6, u); };
+      var jb = [], pb = [0.2, 1.8], tB0 = 0.002, tB1 = 0.215, YP = -1.17, AV = 0.3, MO = 0.06, AL = 0.8, COU = 80, trappe = function (Q, u) { zB.uv(4.8, -0.6, u); };
       boite(M, [0, -1.72, 1.0], [3.1, 0.9, 1.5], P.sombre, { sansDessous: true });
       [1, 2].forEach(function (i) {
         var w = R[i], c = w.x < 0 ? -1 : 1, y = w.y + w.rayon, p = [w.x, YP, w.z], b = S.ajoute('bras' + i, 0, p, [0, 0, 1]), j = S.ajoute('jambe' + i, 'bras' + i, [w.x, y, w.z], [0, 1, 0]);
@@ -1633,11 +1635,11 @@
         K.train.push({ jambe: j, roue: M.os, rayon: w.rayon }); M.os = 0;
         M.os = S.ajoute('porteV' + i, 0); S.charniere(M.os, Kv.porte(M, pb[0], pb[1], tB0, tB1, c, function (z, t, cc, u) { zT.uv((z - pb[0]) / (pb[1] - pb[0]), t / tB1, u); }, { r: 3, c: 5, dec: 0.015 })[0]); K.portes.push({ os: M.os, k: -c * 82 * RAD, ventre: true }); M.os = 0;
       });
-      K.rentrer = function (t, os) {
+      K.rentrer = function (t, os, r) {
         var i, pt = lisse(0, 0.22, t), jt = lisse(0.2, 0.86, t), pv = pt * (1 - lisse(0.88, 1, t) * 0.97);
         for (i = 0; i < K.portes.length; i++) os[K.portes[i].os].angle = K.portes[i].k * (K.portes[i].ventre ? pv : pt);
-        os[r0].angle = (1 - jt) * 97 * RAD;
-        for (i = 0; i < 2; i++) { var J = jb[i], o = os[J.b], r = 1 - jt; o.angle = -J.c * r * COU * RAD; o.tx = J.c * r * 0.1; o.ty = r * MO; o.tz = -r * AV; os[J.j].ty -= r * AL; J.suivre(os); }
+        os[r0].angle = (1 - jambe(r, 0, jt)) * 97 * RAD;
+        for (i = 0; i < 2; i++) { var J = jb[i], o = os[J.b], q = 1 - jambe(r, i + 1, jt); o.angle = -J.c * q * COU * RAD; o.tx = J.c * q * 0.1; o.ty = q * MO; o.tz = -q * AV; os[J.j].ty -= q * AL; J.suivre(os); }
       };
 
       K.gouvernes.push({ os: ail.os[0], de: 'aileron', k: -20 * RAD }, { os: ail.os[1], de: 'aileron', k: 20 * RAD },
@@ -1828,12 +1830,12 @@
         bras.push({ b: b, k: corps_ ? 98 * RAD : -c * 78 * RAD, suivre: corps_ ? 0 : contrefiche(M, S, 'bielle' + nn, b, [X - 1.7 * c, ph - 0.15, Z + 0.02], [X, y + 1.35, Z + 0.02], 0.09, 7, P.blanc) }); M.os = 0;
         M.os = S.ajoute('porteV' + k, 0); S.charniere(M.os, Kv.porte(M, pV[corps_][0], pV[corps_][1], tV[corps_][0], tV[corps_][1], c, function (z, t, cc, u) { zT.uv((z - pV[corps_][0]) / (pV[corps_][1] - pV[corps_][0]), t / tV[corps_][1], u); }, { r: 3, c: 5, dec: 0.02 })[corps_ ? 1 : 0]); K.portes.push({ os: M.os, k: (corps_ ? 1 : -1) * c * 80 * RAD, ventre: true }); M.os = 0;
       });
-      K.rentrer = function (t, os) {
+      K.rentrer = function (t, os, r) {
         var i, w, pt = lisse(0, 0.2, t), jt = lisse(0.18, 0.86, t), pv = pt * (1 - lisse(0.88, 1, t) * 0.97);
         for (i = 0; i < K.portes.length; i++) os[K.portes[i].os].angle = K.portes[i].k * (K.portes[i].ventre ? pv : pt);
-        os[r0].angle = (1 - jt) * 97 * RAD;
-        for (i = 0; i < 4; i++) { os[bras[i].b].angle = (1 - jt) * bras[i].k; if (bras[i].suivre) bras[i].suivre(os); }
-        for (i = 1; i < K.train.length; i++) { w = K.train[i]; if (w.bogie) os[w.bogie].angle = 0.21 * (1 - lisse(0.004, 0.09, w.tasse || 0)) * jt; }
+        os[r0].angle = (1 - jambe(r, 0, jt)) * 97 * RAD;
+        for (i = 0; i < 4; i++) { os[bras[i].b].angle = (1 - jambe(r, 1 + i % 2, jt)) * bras[i].k; if (bras[i].suivre) bras[i].suivre(os); }
+        for (i = 1; i < K.train.length; i++) { w = K.train[i]; if (w.bogie) os[w.bogie].angle = 0.21 * (1 - lisse(0.004, 0.09, w.tasse || 0)) * jambe(r, w.de, jt); }
       };
 
       K.gouvernes.push({ os: ail.os[0], de: 'aileron', k: -20 * RAD, tombe: 5 * RAD }, { os: ail.os[1], de: 'aileron', k: 20 * RAD, tombe: 5 * RAD });
@@ -3001,7 +3003,7 @@
         if (e.auSol !== false && r && r.contact) w.tourne = nb(e.vitesseRoue, nb(e.vsol, vit)) / w.rayon; else w.tourne = (w.tourne || 0) * (1 - min(1, dt * 0.5));
         os[w.roue].angle = (os[w.roue].angle - w.tourne * dt) % (2 * PI);
       }
-      if (K.rentrer) K.rentrer(train, os, dt);
+      if (K.rentrer) K.rentrer(train, os, e.effets && e.effets.train && e.effets.train.jambes);
       /* hélices et soufflantes */
       var tours = nb(e.tours, regime * 2400), om, fl, tourne = false, ang = uni.uAngle.value;
       for (i = 0; i < K.helices.length; i++) {

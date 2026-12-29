@@ -200,6 +200,11 @@ l’encoche. Une barre collée en bas (`position: sticky; bottom: 0`, dernière 
 et garde la marge de l’iPhone dans son propre rembourrage : elle reste au bord en fin de page. Ce qui doit défiler dans `#sim-plein` porte
 `touch-action: pan-x pan-y` : téléphone verrouillé, l’image est tournée et le doigt part de côté.
 
+**La netteté se juge par comparaison (version 82).** Un iPhone en économie d'énergie, ou qui chauffe, ne donne que 30 images par seconde, quoi que l'on
+dessine, et il lui en manque souvent. Jugé sur une seule mesure, il finissait au plus flou et passait une semaine pour trop lent. `Regulateur` (js/sim/ecran.js)
+baisse donc pour voir, le temps de deux fenêtres ; si rien n'y gagne, il rend la netteté et vise 33,3 ms ; si cela y gagne, il remonte vérifier une fois avant
+d'y croire ; et, fluide, il essaie de temps en temps un peu plus net. Huit sortes de téléphones simulés le vérifient dans tests/test_inclinaison.js.
+
 **Budget et finesse.** `e.qualite` est le budget (textures, ombres), `e.finesse` la netteté. Un iPhone en « Auto » prend le budget `normale` et la
 finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure-2`) : trop lent, un cran de moins pendant sept
 jours ; image coupée faute de mémoire, un cran de moins pendant trente jours, même sur « Max » ; rechoisir sa qualité dans le menu efface tout.
@@ -284,7 +289,7 @@ var v = GG.sim.modeles.creer(id, { THREE, monde, qualite }) → { groupe, cockpi
 ```
 Modèle extérieur : gouvernes, hélice (disque flou), train qui rentre, amortisseurs, volets, feux, ombre. Cockpit : tableau de bord
 complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, cap, régime, volets, ILS), casquette, montants, manche animé.
-Rentré, le train d’un avion de ligne ne se voit plus, ni dessus ni dessous. L’aile n’a là que trente centimètres d’épaisseur : une pièce raide fixée à une jambe qui se
+Rentré, le train d’un avion de ligne ne se voit plus, ni dessus ni dessous, volets rentrés ou aux crans de décollage. Une jambe en panne (`effets.train.jambes`) est dessinée où elle est. L’aile n’a là que trente centimètres d’épaisseur : une pièce raide fixée à une jambe qui se
 couche remonte d’un mètre au travers. La contrefiche a donc son propre os (`contrefiche()`), raccourcit et reste accrochée des deux côtés ; la trappe de la jambe, couleur de
 l’aile, ferme le logement. Un volet est d’un seul tenant, même là où un bec s’arrête en son milieu. Le bord de l’ombre portée sur la tôle est dosé d’un point de la carte
 d’ombres à l’autre (`TENTE`), sinon il avance en dents de scie. Essais : test_avion_modeles.js.
