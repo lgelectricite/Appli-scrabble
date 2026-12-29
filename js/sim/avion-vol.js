@@ -636,12 +636,12 @@
       var vn = -(vx * so.nx + vy * so.ny + vz * so.nz);
       plat = so.ny > 0.98 && so.type !== 'foret';
       if (d[3] === 'helice' && S.avant && (e -= 0.12) <= 0) continue;                              /* roulette écrasée à fond : les pales passent au ras */
-      if (I.incassable && plat && vn < 14 && S.contact) { /* rien ne casse : il s’appuie, et glisse */ }
-      else if (vn > 7 || (S.V > 25 && (d[3] === 'nez') && !S.contact)) { casser(a, so.ny > 0.96 ? 'L’avion a percuté le sol' : 'L’avion a percuté le relief'); return; }
+      var solide = I.incassable && plat && vn < 14 && (S.contact || a.train > 0.97 && S.r11 > 0.7);
+      if (!solide && (vn > 7 || (S.V > 25 && (d[3] === 'nez') && !S.contact))) { casser(a, so.ny > 0.96 ? 'L’avion a percuté le sol' : 'L’avion a percuté le relief'); return; }
       if (d[3] === 'ventre' && P.coque && !so.piste && S.vSol < 6) { /* la coque s’échoue doucement */ }
       else if (a.effets && min(a.effets.train.jambes[0], a.effets.train.jambes[1], a.effets.train.jambes[2]) < 0.5 && so.ny > 0.98 && a.v.y > -3.2 && vn < 8 && so.type !== 'foret') a.frotte = true;
       else if (plat && vn < RACLE[d[3]] && I.tRacle < 1.5) { racle = true; if (!I.racle) evenement(a, { t: 'racle', ou: d[3] }); I.racle = 0.6; }
-      else if (S.vSol > 7 || vn > 2.5) { casser(a, P.trainRentrant && a.train < 0.97 && d[3] !== 'aile' ? CAUSES.ventre : d[3] === 'ventre' ? 'Atterrissage trop dur : le train a cédé' : CAUSES[d[3]]); return; }
+      else if (!solide && (S.vSol > 7 || vn > 2.5)) { casser(a, P.trainRentrant && a.train < 0.97 && d[3] !== 'aile' ? CAUSES.ventre : d[3] === 'ventre' ? 'Atterrissage trop dur : le train a cédé' : CAUSES[d[3]]); return; }
       var kp = a.masse * G / 0.10, N = max(0, kp * min(e, 0.6) + 0.5 * sqrt(kp * a.masse) * vn), vh = sqrt(vx * vx + vz * vz) + 0.3;
       var mu = a.frotte || racle || I.incassable ? 0.2 : 0.5;                                                         /* la tôle glisse sur le bitume */
       pousse(-mu * N * vx / vh, N, -mu * N * vz / vh, rx, ry, rz);
@@ -948,6 +948,8 @@
     if (S.X < 0.64 && V > 10 && !pose) { if (!I.decr) { I.decr = true; evenement(a, { t: 'decroche' }); } } else if (S.X > 0.85) I.decr = false;
   }
 
+  /* la manette ne compte que si un moteur la suit : en vol plané, laissée haute, elle ne remet pas les gaz */
+  function gazVrais(a, P, I) { if (!I.marche || !(a.carburant > 0)) return 0; for (var i = 0, n = P.moteur.x.length; i < n; i++) if (!I.panne[i] && (!a.effets || !a.effets.moteurs[i] || a.effets.moteurs[i].marche)) return I.c.gaz; return 0; }
   function moteurVivant(a) { var E = a.effets, i; if (!E) return true; for (i = 0; i < E.moteurs.length; i++) if (E.moteurs[i].marche) return true; return false; }
 
   /* la coque improvisée : l’eau porte le ventre, freine fort, redresse l’assiette et les ailes */
@@ -1071,7 +1073,7 @@
     I.auto = vers(I.auto, secours ? borne(0.28 + 0.04 * (max(P.vitesses.vref, 1.22 * S.vs) - S.vi), 0, 0.65) : 0, h * (secours ? 0.5 : 1));
 
     /* près du sol : l’arrondi. La vitesse de descente permise fond avec la hauteur. */
-    var posee = prepare && !solide && c.gaz < 0.2 && ax.piste && ax.avant < 0 && haut < A.arrondi * 4 && tg > -0.1, finit = posee ? lisse(1.6, 1, ax.reste / (V * V / 5 + 250)) : 0;          /* la piste s’use : il se pose plus franchement */
+    var posee = prepare && !solide && c.gaz < 0.2 && S.vi < 1.5 * P.vitesses.vref && ax.piste && ax.avant < 0 && haut < A.arrondi * 4 && tg > -0.1, finit = posee ? lisse(1.6, 1, ax.reste / (V * V / 5 + 250)) : 0;          /* la piste s’use : il se pose plus franchement */
     var toucher = A.touche * max(0.4 + 0.6 * lisse(1.32, 1.1, S.vi / S.vs), 2 * finit), plancher = false, hPrevu = max(0, haut + min(0, vz - pSol) * 0.65 / A.kGamma), vMin = -(toucher + hPrevu / A.arrondi) + pSol;
     if (haut < (secours ? A.automanette : 80) && !I.figP) {
       var vC = V * sin(gT);
@@ -1305,9 +1307,9 @@
    * Rend des g, en part de ce que la main sait demander (comme I.mB). Le pilote automatique, lui, ne passe pas par ici (c.direct).
    */
   function arrondir(a, P, K, I) {
-    var c = I.c, R = P.reel.arrondi, haut = max(0, S.h), f = I.mB, vz = a.v.y - I.penteSol, v = S.vi / S.vs, part, gMain, e, x;
+    var c = I.c, gz = gazVrais(a, P, I), R = P.reel.arrondi, haut = max(0, S.h), f = I.mB, vz = a.v.y - (I.surPiste ? I.penteSol : min(0, I.penteSol)), v = S.vi / S.vs, part, gMain, e, x;
     if (haut > 80 || a.train < 0.9 && !c.train && !(S.mer && (P.coque || c.amerrir))) return 0;
-    part = lisse(0.75, 0.5, c.gaz) * lisse(0.7, 0.45, abs(S.phi)) * lisse(80, 50, haut) * lisse(2.4, 2.1, v);
+    part = lisse(0.75, 0.5, gz) * lisse(0.7, 0.45, abs(S.phi)) * lisse(80, 50, haut) * lisse(2.4, 2.1, v);
     if (!(part > 0)) return 0;
     gMain = P.reel.main.haut * min(1, S.V / P.reel.main.vite);
     /* la descente permise fond avec la hauteur, celle où l’avion sera quand il aura répondu ; qui pousse en demande plus */
@@ -1315,7 +1317,7 @@
     if (e > 0) return part * min(1.3 * e / G / gMain, 0.6) * lisse(1.02, 1.12, v);
     if (f > 0 && haut < 30) {
       x = 4 * max(0, vz + 0.5 + 0.05 * haut) / G / gMain + (haut < 6 ? f * lisse(K.tgQueue - 3.5 * RAD, K.tgQueue - 1.5 * RAD, S.theta - I.pl) : 0) + f * lisse(1, 3, haut) * lisse(1.22, 1.08, v);
-      return -part * lisse(0.35, 0.25, c.gaz) * lisse(30, 22, haut) * lisse(2.0, 1.75, v) * min(f, x);
+      return -part * lisse(0.5, 0.38, gz) * lisse(30, 22, haut) * lisse(2.0, 1.75, v) * min(f, x);
     }
     return 0;
   }
@@ -1351,7 +1353,7 @@
     /* manche libre : trop cabré, trop piqué ou trop lent, le nez revient doucement ; trop vite, il se relève, sauf si l’avion monte déjà */
     if (libre > 0) qC += libre * (-0.4 * max(0, S.theta - 0.30) + 0.4 * max(0, -0.22 - S.theta) - 0.5 * max(0, al - table5(K.alLibre, a.volets)) + gV * min(0.25, 4 * max(0, S.vi / vitesseLimite(P, S.sig) - 0.95)) * lisse(0.026, -0.03, S.gamma));
     /* incidence permise : juste sous le décrochage ; à fond seulement, l’avion décroche */
-    var alM = table5(K.alProt, a.volets) + (table5(K.haut, a.volets) + 0.06 - table5(K.alProt, a.volets)) * lisse(0.75, 1, x);
+    var alM = table5(K.alProt, a.volets) + (table5(K.haut, a.volets) + 0.06 - table5(K.alProt, a.volets)) * lisse(0.75, 1, I.fA ? min(x, mancheInverse(I.mB - I.fA, Q.centre)) : x);
     qC = borne(qC, gV * (S.nz - S.r11) + Q.kAlpha * (K.bas * 0.8 - al), gV * (S.nz - S.r11) + Q.kAlpha * (alM - al));
     if (vol) I.trim += (borne(I.de, -0.5, max(tMax, 0.02)) - I.trim) * min(1, h / 2.5);          /* le compensateur suit tout seul */
     return (It * raideur(a, I, Q.kQ) * (borne(qC, -0.6, 0.6) - S.qq) - S.M0) / max(S.Mde, 0.02 * S.q0 * K.c + 1);

@@ -1320,15 +1320,18 @@
     }
 
     /* en réaliste, personne ne pilote à votre place : juste les rappels qu’un collègue ferait d’un mot. En vol libre aussi, quand on vient vers une piste */
+    var redit = '';          /* le rappel de l’image d’avant : il a un cran de marge pour partir, sinon il clignote avec les rafales */
     function rappels(ty, figes, vref) {
       var a = P.a, q = pisteA, n = fiche.crans.length, bas = fiche.assiste.arrondi * 3;          /* bas : la hauteur où l’on commence à arrondir */
       if (a.flotte) { if (eauLente()) conseil('gaz-eau', 'Plus de gaz'); return; }
-      if (a.auSol || a.panne || !P.piste || !q.finale || !(ty === 'atterrir' || mission.libre && q.vers === q.s && a.vz < 0.5 && c.gaz < 0.9) || q.d > F.approche * 0.8) return;
+      var av = redit; redit = '';
+      if (a.auSol || a.panne || /^(decrochage|cisaillement)$/.test(P.alarme) || !P.piste || !q.finale || !(ty === 'atterrir' || mission.libre && q.vers === q.s && a.vz < (av ? 1.5 : 0.5) && c.gaz < 0.9) || q.d > F.approche * 0.8) return;
       if (fiche.trainRentrant && !c.train) conseil('sors-train', 'Le train');
-      else if (n > 1 && !figes && c.volets < fiche.crans[n - 1 > 2 ? n - 2 : n - 1] - 0.05 && a.vi < VT.vfe) conseil('sors-volets', 'Les volets');
-      else if (q.d > q.s.vise * 2 && a.hauteur > bas) { if (a.vi > vref * 1.22 && a.hauteur < 250 && c.gaz > 0.12) conseil('reduis', 'Trop vite' + ESP + ': réduisez les gaz'); }
-      else if (a.hauteur < bas * 1.6 && c.gaz > 0.25) conseil('coupe', 'Gaz au ralenti');
+      else if (a.hauteur > bas * 1.6 && n > 1 && !figes && c.volets < fiche.crans[n - 1 > 2 ? n - 2 : n - 1] - 0.05 && a.vi < VT.vfe * (av === 'sors-volets' ? 1.04 : 1)) conseil('sors-volets', 'Les volets');
+      else if (q.d > q.s.vise) { if (a.hauteur > bas && a.vi > vref * (av === 'reduis' ? 1.15 : 1.22) && a.hauteur < 250 && c.gaz > 0.12) conseil('reduis', 'Trop vite' + ESP + ': réduisez les gaz'); }
+      else if (a.hauteur < bas * 1.6 && c.gaz > 0.25 && c.gaz < 0.9) conseil('coupe', 'Gaz au ralenti');
       else if (a.hauteur < bas && a.vz < -1) conseil('arrondi', 'Relevez doucement le nez');
+      redit = P.conseil ? P.conseil.id : '';
     }
     /* posé sur l’eau pour la remplir, mais trop lent pour que l’écope débite (elle ne prend rien sous VT.ecope[0]) */
     function eauLente() {
@@ -2587,7 +2590,7 @@
   }
 
   function htmlAccident(P, film, dire) {
-    var demi = P.peutRevenir(), peut = !demi && P.reprisePossible(), casse = P.mission.incassable === false && (/^(Trop de g|Survitesse)/.test(P.cause || '') || !!P.choc);
+    var demi = P.peutRevenir(), peut = !demi && P.reprisePossible(), casse = P.mission.incassable === false && (/^(Trop de g|Survitesse)/.test(P.cause || '') || !!P.choc && P.choc.vz < 14 && !/relief/.test(P.cause));
     return '<div class="av-carte-fin av-choc"><small>' + esc(P.mission.nom) + '</small><h2>' + esc(P.cause || 'Accident') + '</h2><p>' + esc((dire || String)(consolation(P))) + '</p><div class="sim-panneau-boutons' + (peut && (casse || film) ? ' deux-rangs' : '') + '">' +
       (demi ? bouton('revenir', 'Faire demi-tour', 'jeu') : '') + (peut ? bouton('passage', P.repriseEnFinale && P.repriseEnFinale() ? 'Reprendre en finale' : 'Reprendre au dernier passage', 'jeu') : '') + bouton('recommencer', 'Recommencer', peut || demi ? '' : 'jeu') + (casse ? bouton('solide', 'Voler sans rupture') : '') + (film ? bouton('film', 'Revoir') : '') + bouton('quitter', 'Quitter') + '</div></div>';
   }
@@ -2597,6 +2600,7 @@
       bouton('continuer', 'Continuer le vol', 'jeu') + bouton('revenir', 'Faire demi-tour') + bouton('quitter', 'Quitter') + '</div></div>';
   }
   /* le train a cédé : à quelle vitesse, et ce qu’il tient. On sait alors de combien on s’est trompé */
+  function chocDePiste(P) { return !!(P.choc && P.choc.vz < 14 && P.piste && P.piste.finale); }          /* un atterrissage raté, pas une montagne ni un piqué */
   function chiffreChoc(P) { return P.choc ? 'Touché à ' + virgule(P.choc.vz, 1) + ESP + 'm/s, le train tient jusqu’à ' + virgule(P.choc.tient, 1) + '. ' : ''; }
   function consolation(P) {
     var t = P.cause || '', UR = GG.sim.urgences, C = P.mission.conseils, q;
@@ -2606,7 +2610,7 @@
     if (P.etape && P.etape.type === 'ecoper' && /mer|eau|retourn/i.test(t)) return 'Tout le monde est sain et sauf. Effleurez l’eau presque à plat, et gardez des gaz\u00a0: il faut plus de 120\u00a0km/h pour remplir les soutes.';
     if (/à côté de la piste|autre piste/.test(t)) return 'L’avion est entier, c’est l’essentiel. Alignez-vous plus tôt, et regardez le bout de la piste.';
     if (/l’Europe|région/.test(t)) return 'L’avion va très bien, mais la carte s’arrête là. ' + (P.peutRevenir() ? 'Faites demi-tour\u00a0: le vol continue.' : 'Gardez la côte en vue, et repartez.');
-    if (/a cédé/.test(t) || P.choc) return 'Tout le monde est sain et sauf. ' + chiffreChoc(P) + (P.assiste ? 'Au-dessus de la piste, gaz au ralenti\u00a0: l’avion se pose tout seul.' : 'Vers ' + (P.F.crans ? 'vingt' : 'cinq') + ' mètres du sol, gaz au ralenti, et relevez doucement le nez.');
+    if (/a cédé/.test(t) || chocDePiste(P)) return 'Tout le monde est sain et sauf. ' + chiffreChoc(P) + (P.assiste ? 'Au-dessus de la piste, gaz au ralenti\u00a0: l’avion se pose tout seul.' : 'Vers ' + (P.F.crans ? 'vingt' : 'cinq') + ' mètres du sol, gaz au ralenti, et relevez doucement le nez.');
     if (/^(Le feu|La fumée|L’équipage)/.test(t)) return 'Tout le monde est sain et sauf. Déroulez la liste d’urgence dès la première alarme, puis posez-vous au plus vite.';
     if (/(touché|heurté) le sol/.test(t)) return 'Tout le monde est sain et sauf. Près du sol, gardez les ailes à plat, et le nez ni trop haut ni trop bas.';
     if (/percuté le sol/.test(t)) return 'Tout le monde est sain et sauf. Près du sol, descendez moins vite\u00a0: redressez plus tôt, et gardez un peu de gaz jusqu’à la piste.';

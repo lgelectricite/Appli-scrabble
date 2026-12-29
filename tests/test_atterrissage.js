@@ -122,6 +122,17 @@ if (require.main === module) {
   { const l = [0, 3, 6, 9, 12].map(d => geste('comete', 15, d)), seul = l[0], beau = Math.min.apply(null, l.slice(1)); check('le joueur compte encore : un bel arrondi est bien plus doux que l’aide seule', seul > 1.5 && beau < seul * 0.7, f(seul, 2) + ' m/s sans rien faire, ' + f(beau, 2) + ' au mieux'); }
   { const v = geste('comete', 15, -8), v0 = geste('comete', 15, 0); check('… et qui pousse descend : l’aide ne retient pas l’avion contre la main', v > v0 + 1.2, f(v0, 1) + ' m/s sans toucher, ' + (v > 90 ? 'cassé' : f(v, 1) + ' m/s') + ' en poussant de 8°'); }
 
+  {
+    /* gaz oubliés au réglage de la finale, et main tenue sans plus rien corriger : l’aide ne fait ni décrocher l’avion, ni remonter puis retomber (relecture du 29/12/2026) */
+    const l = []; [['comete', [25, 15], [6, 9]], ['zenith', [30, 15], [5, 8]]].forEach(([id, hs, ds]) => hs.forEach(h => ds.forEach(d => l.push([id, h, d, geste(id, h, d, { gaz: true })])))); const pire = l.reduce((a, b) => b[3] > a[3] ? b : a);
+    check('avions de ligne, gaz oubliés au réglage de la finale, téléphone tenu de 5 à 9° : entiers', pire[3] < 7, 'au pire ' + (pire[3] > 90 ? 'cassé' : f(pire[3]) + ' m/s') + ', ' + pire.slice(0, 3).join(' '));
+    const tenu = (id, h, main, vite, pente) => { const P = V.AVIONS[id], a = arrondi(V.creer(id, { y: V.preparer(id).hRepos + h + 20, vitesse: P.vitesses.vref * vite, pente, volets: 1, train: true, assistance: 'realiste', graine: 1 }), true); let tire = false; return voler(a, plat(), 30, (b, c) => { if (b.hauteur < h) tire = true; if (tire) c.gaz = 0.34; c.tangage = tire ? main : borne((pente - b.pente) * 0.25 - b.w.x * DEG * 0.12, -0.4, 0.4); return !b.casse && !b.auSol; }).some(e => e.t === 'decroche') ? id + ' dès ' + h + ' m, main ' + main + ', ' + vite + ' × vref, ' + pente + '°' : ''; };
+    const m = []; ['comete', 'zenith'].forEach(id => [35, 25, 15].forEach(h => [0.45, 0.6].forEach(x => [1.12, 1.2].forEach(v => [-3, -7].forEach(q => m.push(tenu(id, h, x, v, q))))))); const p = m.filter(Boolean);
+    const plane = (id, manette) => { const P = V.AVIONS[id], a = arrondi(V.creer(id, { y: V.preparer(id).hRepos + 60, vitesse: P.vitesses.vref * 1.15, pente: -5, volets: 1, train: true, assistance: 'realiste', graine: 1 }), true); V.panne(a, true); let vz = 0; voler(a, plat(), 40, (b, c) => { c.gaz = manette; c.tangage = b.auSol ? 0 : b.hauteur < 12 ? 0.15 : borne((-5 - b.pente) * 0.25 - b.w.x * DEG * 0.12, -0.4, 0.4); return !b.casse && !(b.auSol && b.vsol < 25); }).forEach(e => { if (e.t === 'touche') vz = Math.max(vz, e.vz); }); return a.casse ? 99 : vz; };
+    const pl = IDS.map(id => [id, plane(id, 0), plane(id, 1)]); check('moteurs arrêtés, manette oubliée à fond : l’aide est là comme avec la manette en bas', pl.every(k => Math.abs(k[1] - k[2]) < 0.05 && k[2] < 4), pl.map(k => k[0] + ' ' + f(k[1]) + ' et ' + (k[2] > 90 ? 'cassé' : f(k[2]))).join(', '));
+    check('… et main tenue jusqu’à six dixièmes, jamais décrochés par l’aide : seul le joueur, au bout de sa course, lève la protection', !p.length, p.length ? p.length + ' sur ' + m.length + ' : ' + p[0] : m.length + ' finales');
+  }
+
   console.log('--- L’aide ne se mêle que d’un avion qui se pose ---');
   {
     const vole = (id, o, c0, T2) => { const suit = oui => { const a = arrondi(V.creer(id, Object.assign({ cap: 0, assistance: 'realiste', graine: 1 }, o)), oui); voler(a, plat(), T2, (b, c) => { Object.assign(c, c0); return !b.casse; }); return a; }; const a = suit(true), b = suit(false); return Math.abs(a.y - b.y) + Math.abs(a.tangage - b.tangage); };
@@ -133,6 +144,10 @@ if (require.main === module) {
       ['haut en finale', 'comete', { y: 200, vitesse: 74, pente: -3, volets: 1, train: true }, { gaz: 0.3, tangage: -0.05 }, 6]
     ].map(k => [k[0], vole(k[1], k[2], k[3], k[4])]);
     check('remise des gaz, passage rapide, train rentré, pilote automatique, haut en finale : pas un cheveu de différence', r.every(k => k[1] === 0), r.map(k => k[0] + ' ' + f(k[1], 3)).join(', '));
+    /* un talus avant la piste : le sol qui monte vers l’avion n’est pas un avion qui s’enfonce */
+    { const monte = { sol: (x, z) => { const h = z > 700 ? 0 : z > 500 ? (700 - z) / 5 : 40, p = z <= 700 && z > 500; return { y: h, nx: 0, ny: p ? 0.98 : 1, nz: p ? 0.196 : 0, type: z < 400 ? 'piste' : 'herbe', piste: z < 400 ? 'x' : null }; }, vent: null };
+      const passe = oui => { const P = V.AVIONS.comete, a = arrondi(V.creer('comete', { y: V.preparer('comete').hRepos + 40 + 1200 * Math.tan(3 * RAD), z: 1300, cap: 0, vitesse: P.vitesses.vref * 1.05, pente: -3, volets: 1, train: true, assistance: 'realiste', graine: 1 }), oui), l = []; voler(a, monte, 13, (b, c) => { c.tangage = borne((-3 - b.pente) * 0.25 - b.w.x * DEG * 0.12, -0.4, 0.4); if (b.z > 420) l.push(b.y); return !b.casse; }); return l; };
+      const A = passe(true), B = passe(false), e = Math.max.apply(null, A.slice(0, Math.min(A.length, B.length)).map((y, i) => Math.abs(y - B[i]))); check('un talus de 40 m juste avant la piste : l’aide ne cabre pas l’avion', e < 3, f(e) + ' m d’écart au plus'); }
     const a = arrondi(V.creer('comete', { y: 400, vitesse: 90, assistance: 'realiste' }), true); V.replacer(a, { y: 400, vitesse: 90, assistance: 'realiste' });
     check('le choix est gardé quand on recommence', a._.arrondi === true);
   }
@@ -147,6 +162,7 @@ if (require.main === module) {
     });
     const nez = pose('comete', 3.9, { nez: -1 }); check('Comète posée sur le nez, à la vitesse d’une approche normale : la roulette tient', !nez.a.casse, nez.a.casse || 'entière');
     const s = pose('comete', 11, { solide: true, T: 6 }); check('rupture coupée : un toucher à 11 m/s ne casse rien, et l’avion ne repart pas au ciel', !s.a.casse && s.a.y < 12, s.a.casse || 'entier, à ' + f(s.a.y) + ' m');
+    const nu = ['cigale', 'mistral', 'pelican', 'comete', 'zenith'].map(id => pose(id, 5.5, { solide: true, nez: -4, T: 4 }).a.casse).filter(Boolean); check('… ni un toucher sur le nez, à 5,5 m/s, avec les cinq avions', !nu.length, nu.join(', ') || 'entiers');
     const d = V.incassable(V.creer('comete', { y: 200, vitesse: 120, pente: -14, assistance: 'realiste' }), true); voler(d, plat(), 60, (b, c) => { c.gaz = 1; c.tangage = -0.3; c.train = false; return !b.casse; }); check('… mais piquer droit dans le sol, si', /percuté/.test(d.casse || ''), d.casse);
     const penche = (phi, vz) => { const a = V.creer('zenith', { y: V.preparer('zenith').hRepos + 0.8, vitesse: 72, pente: -0.8, volets: 1, train: true, assistance: 'realiste', graine: 1 }); a.q.z = -Math.sin(phi * RAD / 2); a.q.w = Math.cos(phi * RAD / 2); a.q.x = 0.03; a.v.y = -vz; const ev = voler(a, plat(), 3, (b, c) => { c.gaz = 0; c.roulis = borne(-b.roulis * 0.06, -1, 1); return !b.casse; }); return { a, racle: ev.some(e => e.t === 'racle') }; };
     const r = penche(9.5, 1), k = penche(12, 4); check('Zénith penché de 9° au toucher : le réacteur racle la piste, l’avion roule', !r.a.casse && r.racle, r.a.casse || (r.racle ? 'raclé' : 'rien n’a touché')); check('… penché de 12° et à 4 m/s, il casse', !!k.a.casse, k.a.casse || 'entier');

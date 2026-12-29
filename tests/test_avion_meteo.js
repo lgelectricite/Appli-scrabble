@@ -151,7 +151,8 @@ function approche(mode, conduite, o) {
     const rien = approche(mode, 'rien', { force: 17 }), calmeRien = approche(mode, 'rien', { force: 0 });
     check(nom + ', rafale de 17 m/s, on ne fait rien : perdu avant la piste', rien.issue === 'perdu' && rien.z > 300, dire(rien) + ' ; sans rafale, les mêmes commandes figées mènent à ' + f(calmeRien.z, 0) + ' m');
     const fige = approche(mode, 'gaz-figes', { force: 17 });
-    check(nom + ', on tient le plan sans remettre les gaz : perdu aussi', fige.issue === 'perdu', dire(fige));
+    /* le train tient mieux qu’avant (version 85) : l’avion peut rester entier, mais posé dans la nature, un kilomètre et demi trop tôt. À Nice, c’est la mer */
+    check(nom + ', on tient le plan sans remettre les gaz : on n’arrive pas à la piste non plus', fige.issue === 'perdu' || fige.issue === 'posé' && fige.z > 300, dire(fige));
     [14, 17, 20].forEach(F => {
       const r = approche(mode, 'remise', { force: F });
       check(nom + ', rafale de ' + F + ' m/s, gaz remis à l’alerte : sauvé avec de la marge', r.issue === 'sauvé' && r.hmin > 100 && r.preavis > 12, dire(r));
