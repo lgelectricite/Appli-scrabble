@@ -636,7 +636,7 @@
       var vn = -(vx * so.nx + vy * so.ny + vz * so.nz);
       plat = so.ny > 0.98 && so.type !== 'foret';
       if (d[3] === 'helice' && S.avant && (e -= 0.12) <= 0) continue;                              /* roulette écrasée à fond : les pales passent au ras */
-      var solide = I.incassable && plat && vn < 14 && (S.contact || a.train > 0.97 && S.r11 > 0.7);
+      var solide = I.incassable && plat && vn < 14 && (S.contact || a.train > 0.97 && S.r11 > 0.94);
       if (!solide && (vn > 7 || (S.V > 25 && (d[3] === 'nez') && !S.contact))) { casser(a, so.ny > 0.96 ? 'L’avion a percuté le sol' : 'L’avion a percuté le relief'); return; }
       if (d[3] === 'ventre' && P.coque && !so.piste && S.vSol < 6) { /* la coque s’échoue doucement */ }
       else if (a.effets && min(a.effets.train.jambes[0], a.effets.train.jambes[1], a.effets.train.jambes[2]) < 0.5 && so.ny > 0.98 && a.v.y > -3.2 && vn < 8 && so.type !== 'foret') a.frotte = true;
@@ -1073,7 +1073,7 @@
     I.auto = vers(I.auto, secours ? borne(0.28 + 0.04 * (max(P.vitesses.vref, 1.22 * S.vs) - S.vi), 0, 0.65) : 0, h * (secours ? 0.5 : 1));
 
     /* près du sol : l’arrondi. La vitesse de descente permise fond avec la hauteur. */
-    var posee = prepare && !solide && c.gaz < 0.2 && S.vi < 1.5 * P.vitesses.vref && ax.piste && ax.avant < 0 && haut < A.arrondi * 4 && tg > -0.1, finit = posee ? lisse(1.6, 1, ax.reste / (V * V / 5 + 250)) : 0;          /* la piste s’use : il se pose plus franchement */
+    var posee = prepare && !solide && c.gaz < 0.2 && (tg < 0.5 || S.vi < 1.5 * P.vitesses.vref) && ax.piste && ax.avant < 0 && haut < A.arrondi * 4 && tg > -0.1, finit = posee ? lisse(1.6, 1, ax.reste / (V * V / 5 + 250)) : 0;          /* la piste s’use : il se pose plus franchement */
     var toucher = A.touche * max(0.4 + 0.6 * lisse(1.32, 1.1, S.vi / S.vs), 2 * finit), plancher = false, hPrevu = max(0, haut + min(0, vz - pSol) * 0.65 / A.kGamma), vMin = -(toucher + hPrevu / A.arrondi) + pSol;
     if (haut < (secours ? A.automanette : 80) && !I.figP) {
       var vC = V * sin(gT);
@@ -1296,7 +1296,7 @@
   }
 
   /*
-   * L’aide à l’arrondi (« réaliste », se coupe dans les réglages). Poser un avion de ligne à la main demandait un geste juste à un degré de téléphone près :
+   * L’aide à l’arrondi (« réaliste », se coupe dans les réglages). À quinze ou vingt mètres, la Comète ne restait entière que de 3 à 10° de téléphone :
    * en dessous, le train cédait ; au-dessus, l’avion remontait, perdait sa vitesse et retombait (demande du joueur du 29/12/2026 : « impossible d’atterrir sans
    * casser l’avion »). Un vrai pilote a pour lui la vue large, le siège et des centaines d’atterrissages. Le copilote ajoute donc à la main ce qui lui manque :
    *   - l’avion s’enfonce plus vite que sa hauteur ne le permet : il tire un peu plus, juste ce qu’il faut ;
@@ -1307,7 +1307,7 @@
    * Rend des g, en part de ce que la main sait demander (comme I.mB). Le pilote automatique, lui, ne passe pas par ici (c.direct).
    */
   function arrondir(a, P, K, I) {
-    var c = I.c, gz = gazVrais(a, P, I), R = P.reel.arrondi, haut = max(0, S.h), f = I.mB, vz = a.v.y - (I.surPiste ? I.penteSol : min(0, I.penteSol)), v = S.vi / S.vs, part, gMain, e, x;
+    var c = I.c, gz = gazVrais(a, P, I), R = P.reel.arrondi, haut = max(0, S.h), f = I.mB, vz = a.v.y - (I.surPiste || I.penteSol < 0 ? I.penteSol : I.penteSol * lisse(14, 6, haut)), v = S.vi / S.vs, part, gMain, e, x;
     if (haut > 80 || a.train < 0.9 && !c.train && !(S.mer && (P.coque || c.amerrir))) return 0;
     part = lisse(0.75, 0.5, gz) * lisse(0.7, 0.45, abs(S.phi)) * lisse(80, 50, haut) * lisse(2.4, 2.1, v);
     if (!(part > 0)) return 0;

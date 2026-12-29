@@ -60,6 +60,7 @@ check('progression abîmée remise d’aplomb', sale.m.envol.e.join() === '1,0,1
 const regl = x => mod._assainit({ reglages: x }).reglages;
 check('commande : incliner d’office, le choix du joueur gardé, l’ancien réglage repris', regl({}).commande === 'auto' && regl({ inclinaison: false }).commande === 'auto' && regl({ inclinaison: true }).commande === 'incliner' &&
   regl({ inclinaison: true, commande: 'doigt' }).commande === 'doigt' && regl({ commande: 'pieds' }).commande === 'auto' && regl({ essaiFait: true }).essaiFait === true && regl({}).essaiFait === false);
+check('« Aide à l’atterrissage » : mise d’office, coupée si le joueur la coupe, et une progression d’avant l’a', regl({}).arrondi === true && regl({ arrondi: false }).arrondi === false && regl({ arrondi: 'oui' }).arrondi === true);
 
 /* ============ missions : la table ============ */
 console.log('--- Missions ---');

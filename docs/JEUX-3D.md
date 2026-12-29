@@ -347,9 +347,9 @@ d’un dixième il posait le Zénith deux fois plus dur. À soixante images par 
     de la course, 4 de plus par seconde au départ (`assiste.figure`). Les fourchettes, prises sur de vrais avions de même taille, sont gardées par
     `tests/test_avion_vol.js` (« La main en tangage ») et, du téléphone ou du doigt jusqu’au nez, par `tests/test_inclinaison.js`.
   - *Se poser* (demande du joueur du 29/12/2026 : « impossible d’atterrir sans casser l’avion, c’est trop sensible »). La Comète cassait à 4,2 m/s, la vitesse de
-    descente d’une approche normale : sans un arrondi juste à deux degrés de téléphone près, elle cassait toujours. Trois choses ont changé, en « réaliste ».
+    descente d’une approche normale : arrondi commencé à quinze ou vingt mètres, elle ne restait entière que de 3 à 10° de téléphone ; en dessous le train cédait, au-dessus elle remontait et retombait. Trois choses ont changé, en « réaliste ».
     **L’aide à l’atterrissage** (`arrondir`, avion-vol.js ; `reel.arrondi` dans la fiche) : train sorti, gaz réduits, ailes à peu près à plat, sous 80 m et à une vitesse de finale, elle
-    ajoute à la main ce qu’il faut pour que la descente s’adoucisse en approchant du sol, et retire ce qui ferait remonter l’avion ou toucher sa queue. Elle s’ajoute, elle ne
+    ajoute à la main ce qu’il faut pour que la descente s’adoucisse en approchant du sol, et retire ce qui ferait remonter l’avion ou toucher sa queue. Moteurs arrêtés, la manette oubliée haute ne compte pas (`gazVrais`). Elle s’ajoute, elle ne
     prend pas la main : qui pousse descend, qui remet les gaz s’en va, et un bel arrondi reste deux à trois fois plus doux que l’aide seule. Elle se coupe : menu, pause
     (`progression.reglages.arrondi`, vrai par défaut). **Le train tient ce que tient un vrai** (`touche`) : 6,8 m/s pour les avions de ligne, 5,4 à 5,8 pour les autres, 0,9 fois autant pour la
     roulette de nez ; un vrai est certifié à 3 m/s et des avions de ligne ont tenu 6 à 7 m/s. **Ce qui frotte ne casse pas** (`RACLE`) : une aile, un réacteur ou la queue qui touche la piste
