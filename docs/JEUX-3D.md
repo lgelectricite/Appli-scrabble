@@ -281,8 +281,9 @@ GG.sim.vol.pas(a, commandes, milieu, dt)      sous-pas internes fixes (120 Hz), 
 `cap, tangage, roulis` (deg), `alpha, beta` (deg), `g`, `altitude`, `hauteur` (au-dessus du sol), `regime` 0..1, `tours`,
 `volets, train` (position réelle 0..1, mouvement progressif), `decrochage` 0..1, `auSol`, `roues:[{contact, tasse, x,y,z}]`, `gouvernes:{aileron,
 profondeur, direction}`, `carburant`, `eau` (kg, bombardier), `flotte` (sur l’eau), `casse` (null ou cause en français), `evenements` (file vidée
-par le jeu : `{t:'touche', vz, piste, roulis}`, `{t:'decolle'}`, `{t:'casse', cause}`, `{t:'decroche'}`, `{t:'ecope'}`…).
-Aussi : `GG.sim.vol.trimer(id, {altitude, vitesse, pente})` → état équilibré (départs en vol sans à-coup).
+par le jeu : `{t:'touche', vz, piste, roulis}`, `{t:'decolle'}`, `{t:'casse', cause}` (avec `vz` et `tient`, m/s, quand c’est le train qui cède au toucher), `{t:'racle', ou}` (`aile`, `nacelle` ou `queue` a frotté la piste, sans casser), `{t:'decroche'}`, `{t:'ecope'}`…).
+Aussi : `GG.sim.vol.trimer(id, {altitude, vitesse, pente})` → état équilibré (départs en vol sans à-coup) ; `GG.sim.vol.arrondi(a, booléen)` → `a`, l’aide à
+l’atterrissage du « réaliste » (coupée dans le moteur, mise par le jeu ; § 6) ; `GG.sim.vol.incassable(a, booléen)` → `a`. `replacer` garde les deux.
 
 ### 4.8 `GG.sim.modeles` (js/sim/avion-modeles.js)
 ```
@@ -345,6 +346,16 @@ d’un dixième il posait le Zénith deux fois plus dur. À soixante images par 
     ordinaire, plus avec celle de l’arrondi (`vifSol`), qui les cabrait d’un coup : 1,19 g au lieu de 1,29 pour le Zénith. La boucle du Mistral (voltige permise, main au-delà de 0,88) s’engage en tirant de plus en plus : 5 g au bout
     de la course, 4 de plus par seconde au départ (`assiste.figure`). Les fourchettes, prises sur de vrais avions de même taille, sont gardées par
     `tests/test_avion_vol.js` (« La main en tangage ») et, du téléphone ou du doigt jusqu’au nez, par `tests/test_inclinaison.js`.
+  - *Se poser* (demande du joueur du 29/12/2026 : « impossible d’atterrir sans casser l’avion, c’est trop sensible »). La Comète cassait à 4,2 m/s, la vitesse de
+    descente d’une approche normale : sans un arrondi juste à deux degrés de téléphone près, elle cassait toujours. Trois choses ont changé, en « réaliste ».
+    **L’aide à l’atterrissage** (`arrondir`, avion-vol.js ; `reel.arrondi` dans la fiche) : train sorti, gaz réduits, ailes à peu près à plat, sous 80 m et à une vitesse de finale, elle
+    ajoute à la main ce qu’il faut pour que la descente s’adoucisse en approchant du sol, et retire ce qui ferait remonter l’avion ou toucher sa queue. Elle s’ajoute, elle ne
+    prend pas la main : qui pousse descend, qui remet les gaz s’en va, et un bel arrondi reste deux à trois fois plus doux que l’aide seule. Elle se coupe : menu, pause
+    (`progression.reglages.arrondi`, vrai par défaut). **Le train tient ce que tient un vrai** (`touche`) : 6,8 m/s pour les avions de ligne, 5,4 à 5,8 pour les autres, 0,9 fois autant pour la
+    roulette de nez ; un vrai est certifié à 3 m/s et des avions de ligne ont tenu 6 à 7 m/s. **Ce qui frotte ne casse pas** (`RACLE`) : une aile, un réacteur ou la queue qui touche la piste
+    doucement et brièvement racle, le jeu le dit, et l’on continue. En vol libre, l’entrée en finale est gardée comme un passage : un atterrissage raté se refait de là (« Reprendre en finale »),
+    et la carte dit à quelle vitesse on a touché. `tests/test_atterrissage.js` fait poser les cinq avions par des joueurs maladroits.
+    En « assisté », l’avion de ligne ne descend plus plus court que le seuil quand on coupe les gaz trop tôt, et se pose au lieu de flotter jusqu’au bout de la piste quand on continue de tirer.
   - *Le pilote automatique* calcule lui-même son braquage : il envoie `direct: true` et garde la gouverne en direct, sa loi n’a pas bougé. Quand il rend la main, ce
     qu’il tenait passe au compensateur et la main part du neutre ; quand il la reprend, il part du braquage du moment : ni marche, ni à-coup.
   - *« Terrain ! »* regarde où l’avion sera dans quelques secondes s’il garde sa pente (`terrainDevant`, avion-jeu.js) : six secondes en « assisté » et pour le
@@ -357,9 +368,10 @@ d’un dixième il posait le Zénith deux fois plus dur. À soixante images par 
     propres pieds : il envoie `pieds: false`. Posé en crabe, l’avion remet son nez dans l’axe et revient sur la ligne où ses roues ont touché (la piste sert de
     direction si elle est à moins de 11°, 4° en dessous de 110 km/h) ; en marche arrière, rien n’est tenu. Pendant une mise en route au sol, le régime de chaque réacteur
     est celui de `GG.sim.systemes` (`effets.moteurs[i].depart`) : dès que tous sont « en marche », des gaz mis aussitôt poussent partout en même temps.
-  - *Rupture en vol* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
+  - *Rupture* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
     pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences, où la question
-    ne se pose pas). Le sol, lui, casse toujours.
+    ne se pose pas). Coupée, elle passe aussi un toucher trop dur, tant que l’avion arrive sur ses
+    roues, ailes à plat, sur un sol dégagé ; piquer dans le sol, le relief, la mer et les arbres cassent toujours.
   - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul : il le vole
     d’avance, des deux côtés, avec le vent (`volerTour`), garde le plus court de ceux qui passent à 100 m du relief, en montant s’il le faut, et prend la main un peu
     avant le bord quand ce serait trop tard après ; il la rend quand rien ne barre la route pendant 25 secondes. En réaliste, une alarme

@@ -393,12 +393,41 @@ if (!ids.length) {
     check(avion + ', moteurs éteints puis gaz à fond aussitôt : tout droit jusqu’à la rotation', !P.moteursEteints() && P.a.vi >= P.fiche.vitesses.vr && pire < 2 && cap < 1.5, 'écart ' + pire.toFixed(2) + ' m, cap ' + cap.toFixed(2) + '°');
     check(avion + ' : le régime monte sans marche pendant la mise en route (le son le suit)', saut < 0.02 && r > 0.2, 'plus grand saut ' + saut.toFixed(3) + ', ralenti ' + r.toFixed(2));
   });
+  /* vol libre, « réaliste » : une finale à la main, que l’on rate exprès, puis que l’on refait de là où elle a commencé (demande du joueur du 29/12/2026) */
+  {
+    const p = donnees.monde.pistes.find(q => q.id === 'nice-04r'), L = Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z), ux = (p.b.x - p.a.x) / L, uz = (p.b.z - p.a.z) / L, D = 180 / Math.PI, cap = Math.atan2(ux, -uz) * D, tour = d => ((d % 360) + 540) % 360 - 180, borne = (v, a, b) => Math.max(a, Math.min(b, v));
+    const vr = GG.sim.vol.AVIONS.comete.vitesses.vref, neuve = arrondi => { const m = libre('comete', { incassable: false, depart: { x: p.a.x - ux * 9000, y: p.a.y + 492, z: p.a.z - uz * 9000, cap, vitesse: vr * 1.4, pente: -3, gaz: 0.35, volets: 0, train: false }, meteo: { vent: { de: 40, force: 2, rafales: 0.5 } } }); ph.reglerVent(m.meteo.vent); return J.partie({ mission: m, reglages: arrondi === undefined ? { assistance: 'realiste' } : { assistance: 'realiste', arrondi }, monde }); };
+    const finale = (P, rate) => {
+      const dits = [], cartes = []; let touche = null;
+      for (let t = 0; t < 200 && P.phase === 'vol' && !(touche && P.a.vsol < 5); t += 1 / 60) {
+        const a = P.a, le = (a.x - p.a.x) * ux + (a.z - p.a.z) * uz, e = (a.z - p.a.z) * ux - (a.x - p.a.x) * uz, route = tour(Math.atan2(a.v.x, -a.v.z) * D - cap), k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] };
+        if (a.auSol) { k.freins = 0.5; k.roulis = borne(-a.roulis * 0.1, -0.5, 0.5); }
+        else {
+          const but = rate && le > -60 ? -14 : -Math.atan2(a.hauteur, Math.max(300 - le, 150)) * D;
+          k.tangage = a.hauteur < 14 && !rate ? 0.2 : borne((but - a.pente) * 0.15, -0.8, 0.5); k.roulis = borne((borne(-e * 0.3 - route * 3, -12, 12) - a.roulis) * 0.05, -0.5, 0.5); k.gaz = a.hauteur > (rate ? 1 : 16) ? borne(0.35 + ((le < -2700 ? vr * 1.3 : vr) - a.vi) * 0.05, 0, 1) : 0;
+        }
+        if (le > -4000) { P.c.train = true; P.c.volets = 1; }
+        P.pas(1 / 60, k);
+        if (P.conseil && dits[dits.length - 1] !== P.conseil.txt) dits.push(P.conseil.txt);
+        while (P.evenements.length) { const q = P.evenements.shift(); if (q.t === 'touche') touche = q; if (q.t === 'passage') cartes.push(q); }
+      }
+      return { dits, touche, cartes };
+    };
+    const P = neuve(), r = finale(P), fin = P.passages.filter(q => q.finale);
+    check('vol libre en réaliste, la Comète posée à la main : l’aide est là d’office, le toucher est doux', !P.a.casse && P.a._.arrondi === true && !!r.touche && r.touche.vz < 3, r.touche && r.touche.vz.toFixed(1) + ' m/s');
+    check('… un collègue rappelle le train, la vitesse, le nez, une chose à la fois', ['Le train', 'Trop vite\u00a0: réduisez les gaz', 'Relevez doucement le nez'].every(x => r.dits.indexOf(x) >= 0) && r.dits.length < 9, r.dits.join(' / '));
+    check('… et l’entrée en finale est gardée, une fois, sans rien en dire', fin.length === 1 && !r.cartes.length, fin.length + ' passage, ' + r.cartes.length + ' message');
+    const Q = neuve(false); finale(Q, true); const mot = J._consolation(Q), c = Q.choc, enFinale = Q.reprisePossible() && Q.repriseEnFinale();
+    check('aide coupée au menu, descente jamais arrêtée : le train cède, la carte dit à quelle vitesse, et ce qu’il tient', Q.a._.arrondi === false && Q.phase === 'accident' && /cédé/.test(Q.cause) && c && c.vz > c.tient && /^Tout le monde est sain et sauf\. Touché à \d+,\d\u00a0m\/s, le train tient jusqu’à \d,\d\. Vers vingt mètres/.test(mot), Q.cause + ' ; ' + mot);
+    Q.reprendre(); check('… « Reprendre en finale » rend l’avion en l’air, devant la piste, et l’aide comme on l’avait laissée', enFinale && Q.phase === 'vol' && Q.a.hauteur > 150 && Q.a.hauteur < 450 && !Q.choc && Q.a._.arrondi === false, Math.round(Q.a.hauteur) + ' m');
+    Q.arrondir(true); const s = finale(Q); check('… et l’on se pose', !Q.a.casse && !!s.touche && s.touche.vz < 4 && Q.passages.filter(q => q.finale).length === 1, s.touche && s.touche.vz.toFixed(1) + ' m/s');
+  }
   /* réaliste, vent de travers, posé à la main en crabe sans jamais toucher au palonnier : le nez revient dans l’axe, l’avion reste sur la piste */
   {
     const p = donnees.monde.pistes.find(q => q.id === 'nice-04r'), L = Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z), ux = (p.b.x - p.a.x) / L, uz = (p.b.z - p.a.z) / L, D = 180 / Math.PI, cap = Math.atan2(ux, -uz) * D, tour = d => ((d % 360) + 540) % 360 - 180, borne = (v, a, b) => Math.max(a, Math.min(b, v));
     [['comete', 120], ['comete', 300], ['zenith', 120], ['zenith', 300]].forEach(([avion, de]) => {
       const vr = GG.sim.vol.AVIONS[avion].vitesses.vref, P = partie(libre(avion, { depart: { x: p.a.x - ux * 700, y: p.a.y + 52, z: p.a.z - uz * 700, cap, vitesse: vr, pente: -3, gaz: 0.35, volets: 1, train: true }, meteo: { vent: { de, force: 5, rafales: 1.6 } } }), 'realiste');
-      let t = 0, pose = null, pire = 0, nez = 0, e = 0;
+      let t = 0, pose = null, pire = 0, nez = 0, e = 0; P.arrondir(false);          /* c’est le roulage que l’on juge : l’aide à l’arrondi allongerait le vol, et changerait l’endroit du toucher */
       for (; t < 90 && P.phase === 'vol' && (pose === null || P.a.vsol > 10); t += 1 / 60) {
         const a = P.a, k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] }, route = tour(Math.atan2(a.v.x, -a.v.z) * D - cap); e = (a.z - p.a.z) * ux - (a.x - p.a.x) * uz;
         if (!a.auSol && pose === null) { k.tangage = borne(((a.hauteur > 9 ? -3 : -0.6) - a.pente) * 0.12, -0.4, 0.5); k.roulis = borne((borne(-e * 0.5 - route * 3, -12, 12) - a.roulis) * 0.06, -0.6, 0.6); k.gaz = a.hauteur > 8 ? borne(0.35 + (vr - a.vi) * 0.05, 0, 1) : 0; }

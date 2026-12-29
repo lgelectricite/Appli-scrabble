@@ -345,8 +345,8 @@
   /* commande : 'auto' = en inclinant dès que l'appareil a un capteur (le cas normal sur téléphone), 'incliner' et 'doigt' = le choix du joueur.
      Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé.
      fines : le joueur a demandé les photos fines, elles peuvent finir d'arriver toutes seules. */
-  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, directeur: true, qualite: 'auto', compteur: false, fines: false };
-  /* panne : '' (aucune), 'surprise' ou une clé de PANNES ; froid : départ de piste moteurs éteints ; casse : en réaliste, trop de g ou trop de vitesse casse l’avion en vol */
+  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, directeur: true, arrondi: true, qualite: 'auto', compteur: false, fines: false };
+  /* panne : '' (aucune), 'surprise' ou une clé de PANNES ; froid : départ de piste moteurs éteints ; casse : trop de g, trop de vitesse (en réaliste) ou un toucher trop dur casse l’avion */
   /* ou : 'azur' ou 'europe' ; plan : le plan de vol en Europe (voir planValide), null tant qu’on n’en a pas fait */
   var LIBRE = { ou: 'azur', plan: null, avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise', panne: '', froid: false, casse: true };
   var PERMIS = { assistance: ['assiste', 'realiste'], commande: ['auto', 'incliner', 'doigt'], unites: ['metrique', 'aviation'], sensibilite: [0.7, 1, 1.35], qualite: ['auto', 'eco', 'normale', 'haute'] };
@@ -982,12 +982,13 @@
       .map(function (v) { return '<text x="' + cx(v[1]) + '" y="' + cy(v[2]) + '" font-size="' + 14 * u + '" class="az-nom" style="stroke-width:' + 3 * u + '">' + v[0] + '</text>'; }).join('');
     return '<div class="az-minicarte">' + carteSvg(s + noms).replace('viewBox="0 0 ' + CW + ' ' + CH + '"', 'viewBox="' + [ox, oy, l, h].map(Math.round).join(' ') + '"').replace('az-carte-svg', '').replace(/azMer/g, 'azMer2') + '</div>';
   }
-  /* libre : les pages du vol libre ont en plus, en réaliste, le réglage de la rupture en vol */
+  /* en réaliste, l’aide à l’atterrissage ; libre : les pages du vol libre ont en plus le réglage de la rupture */
   function aide(libre) {
     var r = V.prog.reglages.assistance === 'realiste', q = V.prog.libre.casse;
     return '<div class="az-aide">' + segments('assistance', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], V.prog.reglages.assistance) +
       '<p>' + (r ? 'L’avion ne se remet plus à plat dès que vous lâchez. Palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>' +
-      (libre && r ? bascule('casse', 'Rupture en\u00a0vol', q ? 'Trop de g ou trop de vitesse, et l’avion casse.' : 'Coupée\u00a0: ni les g ni la vitesse ne cassent l’avion.', q, 'libre') : '');
+      (r ? bascule('arrondi', 'Aide à l’atterrissage', V.prog.reglages.arrondi ? 'Près de la piste, le copilote adoucit la descente avec vous.' : 'Coupée\u00a0: l’arrondi est à vous seul.', V.prog.reglages.arrondi) : '') +
+      (libre && r ? bascule('casse', 'Rupture', q ? 'Trop de g, trop de vitesse ou un toucher trop dur, et l’avion casse.' : 'Coupée\u00a0: ni les g, ni la vitesse, ni un toucher dur ne cassent l’avion.', q, 'libre') : '');
   }
   function decollage(txt, action) {
     return '<div class="az-bas">' + (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
@@ -2380,7 +2381,7 @@
        GG.sim.avionJeu.lancer({ mission, reglages, donnees, surFin, noter, regler, reprise })
      mission  : un objet de MISSIONS, une urgence de GG.sim.urgences.tirage() ou duJour(), { libre:true, id:'libre', nom, lieu, avion, depart, heure, meteo, froid?, incassable?, demo? }, ou un vol d'Europe (en-tête)
      reprise  : ce que js/sim/avion-jeu.js a noté dans « gg-avion-vol », quand on reprend un vol laissé en route
-     reglages : { assistance, realiste, unites, inverse, sensibilite, commande, inclinaison (booléen : la commande de ce vol), essaiFait, gaucher, directeur, qualite, compteur }
+     reglages : { assistance, realiste, unites, inverse, sensibilite, commande, inclinaison (booléen : la commande de ce vol), essaiFait, gaucher, directeur, qualite, compteur, arrondi (en réaliste, l’aide à l’atterrissage) }
      accord   : la promesse de GG.sim.inclinaison.demander(), faite dans le geste « Décoller » ('ok' | 'refuse' | 'absent') ; null au doigt
      surFin(res) : une fois, quand on quitte l'écran 3D. res : voir le cahier § 4.9, plus, au choix :
                    cause (phrase), affiche:true (bilan déjà montré en 3D), suite:'suivante' (ouvrir la mission suivante)
