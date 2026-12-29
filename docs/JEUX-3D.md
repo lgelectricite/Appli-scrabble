@@ -200,7 +200,7 @@ l’encoche. Une barre collée en bas (`position: sticky; bottom: 0`, dernière 
 et garde la marge de l’iPhone dans son propre rembourrage : elle reste au bord en fin de page. Ce qui doit défiler dans `#sim-plein` porte
 `touch-action: pan-x pan-y` : téléphone verrouillé, l’image est tournée et le doigt part de côté.
 
-**La netteté se juge par comparaison (version 82).** Un iPhone en économie d'énergie, ou qui chauffe, ne donne que 30 images par seconde, quoi que l'on
+**La netteté se juge par comparaison (version 84).** Un iPhone en économie d'énergie, ou qui chauffe, ne donne que 30 images par seconde, quoi que l'on
 dessine, et il lui en manque souvent. Jugé sur une seule mesure, il finissait au plus flou et passait une semaine pour trop lent. `Regulateur` (js/sim/ecran.js)
 baisse donc pour voir, le temps de deux fenêtres ; si rien n'y gagne, il rend la netteté et vise 33,3 ms ; si cela y gagne, il remonte vérifier une fois avant
 d'y croire ; et, fluide, il essaie de temps en temps un peu plus net. Bridé, il essaie aussi, de loin en loin, bien plus léger : la bride levée ne se voit pas
@@ -232,7 +232,7 @@ un tampon qui va du début des indices jusqu’à la fin du morceau. Avec une gr
 4. chaque jeu 3D passe la mesure de `tests/outils/memoire-safari.js` dans sa suite de navigateur : par image, moins de 20 Mo d’indices réécrits et de
    8 Mo de copies.
 
-**Le piège de la netteté dans une branche (en préparant la version 82, la mer clignotait au ras des côtes).** `texture2D` choisit sa finesse en comparant les coordonnées
+**Le piège de la netteté dans une branche (en préparant la version 84, la mer clignotait au ras des côtes).** `texture2D` choisit sa finesse en comparant les coordonnées
 des quatre points d’un même carré. Sous un `if` qui n’est vrai que pour certains d’entre eux (`if ( eau > 0.0 ) … mer( … )`), la carte graphique n’exécute pas la
 branche des autres : leurs coordonnées sont ce qu’un dessin précédent a laissé là, et la couleur change d’une image à l’autre. Sous un tel `if`, on mesure donc
 l’avancée **avant** la branche (`dFdx`, `dFdy`) et l’on lit avec `textureGrad` (la mer : `vagues`, `grains` ; le sol d’Europe : `gx`, `gy`), ou l’on donne la finesse

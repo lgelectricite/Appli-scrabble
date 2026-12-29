@@ -277,8 +277,10 @@ function fabriquee() {
     verifie(m > 300 && n < m * 0.01 && Object.keys(p).length > 4, 'les vraies roches prennent la place des dômes, sans se déformer', m + ' roches de ' + Object.keys(p).length + ' formes, ' + n + ' douteuses');
     S3.fenetre.suivre(X0 + 330, Z0 + 60, 1e9); n = ecarts(S3, r, X0 + 330, Z0 + 60, 28, 6000, h); verifie(n === 0, 'et se sentent pareil dans la fenêtre et au dehors', n + ' écarts');
   }
+  /* le rayon que l’on heurte : celui du tronc ; un jeune chêne pousse à deux, trois ou quatre tiges, et c’est la touffe qui arrête (cahier, § 4) */
+  function rayon(e, ht) { var b = Math.min(1, Math.max(0, (ht - 4.6) / 1.6)); return Math.max(0.06, ESSENCES[e].tronc * ht, e === 3 || e === 4 ? 0.045 * ht * (1 - b * b * (3 - 2 * b)) : 0); }
   for (k = n = m = 0; k < 3000; k++) {
-    x = X0 + 130 * h(); z = Z0 + 256 + 250 * h(); u = 0.5 + 4 * h(); q = S.troncs(x, z, u, liste); for (i = l = 0; i < arbres.length; i++) if (hypot(arbres[i][0] - x, arbres[i][1] - z) < u + max(0.06, ESSENCES[arbres[i][4]].tronc * arbres[i][2])) l++;
+    x = X0 + 130 * h(); z = Z0 + 256 + 250 * h(); u = 0.5 + 4 * h(); q = S.troncs(x, z, u, liste); for (i = l = 0; i < arbres.length; i++) if (hypot(arbres[i][0] - x, arbres[i][1] - z) < u + rayon(arbres[i][4], arbres[i][2])) l++;
     m += l; if (Math.abs(l - q) > 0) n++; for (i = 0; i < q; i++) if (hypot(liste[i].x - x, liste[i].z - z) > u + liste[i].r + 1e-4 || !(liste[i].r > 0.05) || !(liste[i].h > 2)) n++;
   }
   verifie(n < 4 && m > 300, 'S.troncs trouve tous les troncs, et eux seuls', m + ' troncs, ' + n + ' erreurs');
@@ -319,6 +321,15 @@ function fabriquee() {
     S.surPiste(q, e, p); r = S.sonde(p.x + i * Math.cos(p.cap * Math.PI / 180), p.z + i * Math.sin(p.cap * Math.PI / 180), a).t; m++; if (k ? r !== N.goudron : r === N.terre || r === N.herbe || r === N.boue) n++;
   }
   verifie(n === 0, 'aux carrefours, la route passe devant la piste, et la piste devant le chemin de terre', n + ' points mêlés sur ' + m);
+  /* un mètre passé le bord de la piste, le sol a-t-il baissé ? */
+  for (k = n = m = 0; k < S.pistes.length; k++) for (e = 4; e < S.pistes[k].longueur - 4; e += 3) for (i = -1; i <= 1; i += 2) {
+    S.surPiste(k, e, p); u = S.sonde(p.x, p.z, a, 1e9).h; d = i * (p.largeur / 2 + 0.9); v = u - S.sonde(p.x + d * Math.cos(p.cap * Math.PI / 180), p.z + d * Math.sin(p.cap * Math.PI / 180), b, u + 1).h; r = S.vide(p, i, u);
+    if (v < 0.25 ? r !== 0 : v > 0.6 ? r !== 1 : !(r >= 0 && r <= 1)) n++; if (r > 0.5) m++;
+    q = S.abrupt(p, u, 0); if (r > 0 ? !(q > 0 && S.abrupt(p, u, 0.2) > q) : !S.vide(p, -i, u) && q !== 0) n++;
+    /* et si elle penche vers lui, davantage */
+    d = i * 1.2; if (r === 1 && u - S.sonde(p.x + d * Math.cos(p.cap * Math.PI / 180), p.z + d * Math.sin(p.cap * Math.PI / 180), b, u + 1).h > 0.12 && q < 0.4) n++;
+  }
+  verifie(n === 0 && m > 5, 'S.vide : de quel côté de la piste le sol tombe ; S.abrupt : ce qu’il faut s’en méfier, plus encore quand elle descend', m + ' bords sur le vide, ' + n + ' erreurs');
   r = fabriquer(); r.meta.pistes.splice(2, 1); S3 = Sol.creer(r, {}); d = e = 0; S.surPiste(2, 12, p);
   for (i = -3; i <= 3; i++) for (j = -3; j <= 3; j++) { u = i * 0.1; v = j * 0.1; if (S.sonde(X0 + 20 + u, Z0 + 30 + v, a).objet < 0 && S3.sonde(X0 + 20 + u, Z0 + 30 + v, b).objet < 0) d = max(d, Math.abs(a.h - b.h)); e = max(e, Math.abs(S.hauteur(p.x + u, p.z + v) - S3.hauteur(p.x + u, p.z + v))); }
   verifie(d < 0.01 && e > 0.02, 'un bout de piste libre se perd dans le terrain, au lieu de finir net', f(100 * d) + ' cm de trace au bout, ' + f(100 * e) + ' douze mètres plus loin');
@@ -405,10 +416,12 @@ function corrections() {
   verifie(l[2] > 50, 'de la boue là où la carte en met sur l’axe, dans les deux ornières', l[2] + ' points sur 56');
   for (k = -1, m = 0; k <= 1; k += 2) for (e = NaN, s = 140; s < 172; s += 0.125) { S.surPiste(1, s, p); q = p.cap * Math.PI / 180; x = p.x + k * 0.76 * Math.cos(q); z = p.z + k * 0.76 * Math.sin(q); u = S.hauteur(x, z) - S.base(x, z); if (Math.abs(u - e) > m) m = Math.abs(u - e); e = u; }
   verifie(d < 0.21 && g[g.length - 1] < 0.29 && m < 0.06, 'des ornières que l’on franchit, et un bourbier où l’on entre en pente douce', 'neuf fois sur dix moins de ' + f(100 * d) + ' cm de creux, ' + f(100 * g[g.length - 1]) + ' au pire ; marche d’au plus ' + f(100 * m) + ' cm en 12 cm');
-  S.surPiste(1, 60, q = {}); t = { x: q.x, z: q.z, r: 2, L: 7, cap: q.cap }; S2 = Sol.creer(carte, { bourbiers: [t] }); S3 = Sol.creer(carte, { bourbiers: [t] }); S2.fenetre.suivre(t.x, t.z, 1e9);
+  /* la mare ordinaire, puis la fosse des missions */
+  [0, 0.6].forEach(function (fond) {
+  S.surPiste(1, 60, q = {}); t = { x: q.x, z: q.z, r: 2, L: 7, cap: q.cap }; if (fond) t.fond = fond; S2 = Sol.creer(carte, { bourbiers: [t] }); S3 = Sol.creer(carte, { bourbiers: [t] }); S2.fenetre.suivre(t.x, t.z, 1e9);
   l = [0, 0, 0, 0]; for (k = 0; k < 6000; k++) { u = 9 * (2 * h() - 1); v = 9 * (2 * h() - 1); r = t.cap * Math.PI / 180; e = hypot((u * Math.cos(r) + v * Math.sin(r)) / 2, (u * Math.sin(r) - v * Math.cos(r)) / 3.5); S2.sonde(t.x + u, t.z + v, a); S.sonde(t.x + u, t.z + v, b); if (e < 0.6) { l[0]++; if (a.t === N.boue) l[1]++; } else if (e > 2.1) { l[2]++; if (a.objet < 0 && b.objet < 0 && (a.h !== b.h || a.t !== b.t)) l[3]++; } }
   n = ecarts(S2, S3, t.x, t.z, 8, 4000, h); S2.rochesDe(Math.floor((t.x - X0) / 32), Math.floor((t.z - Z0) / 32)).forEach(function (o) { if (hypot(o.x - t.x, o.z - t.z) < 2.5) n++; });
-  verifie(n === 0 && l[1] > 0.95 * l[0] && l[3] === 0, 'un bourbier voulu : de la boue là où on le demande, rien de changé autour', f(100 * l[1] / l[0], 0) + ' % de boue dedans, ' + l[3] + ' points changés dehors');
+  verifie(n === 0 && l[1] > 0.95 * l[0] && l[3] === 0, 'un bourbier voulu' + (fond ? ', profond' : '') + ' : de la boue là où on le demande, rien de changé autour', f(100 * l[1] / l[0], 0) + ' % de boue dedans, ' + l[3] + ' points changés dehors');
   /* on y roule vingt-quatre fois du dehors au milieu : toute l'épaisseur au large, un gros tiers au bord, et pas de marche en chemin */
   l = [9, 0, 0]; [0, 1].forEach(function (long) {
     var ux = long ? Math.sin(r) : Math.cos(r), uz = long ? -Math.cos(r) : Math.sin(r), R = long ? 3.5 : 2, avant = [], dessus = [], w = [];
@@ -417,7 +430,8 @@ function corrections() {
     for (k = 4; k < avant.length; k++) { w[k] = avant[k] - S2.hauteur(t.x + ux * k / 8, t.z + uz * k / 8); if (dessus[k] === N.boue) i = k; if (k > 4) l[2] = max(l[2], Math.abs(w[k] - w[k - 1])); }
     l[0] = Math.min(l[0], w[4]); l[1] = max(l[1], w[i]);
   });
-  verifie(l[0] > 0.4 && l[1] < 0.22 && l[2] < 0.12, 'la vase finit en mince : on en sort par une pente, pas contre un mur', f(100 * l[0], 0) + ' cm au milieu, ' + f(100 * l[1], 0) + ' au plus au bord, ' + f(100 * l[2], 0) + ' au plus d’un pas de 12 cm à l’autre');
+  verifie(l[0] > 0.8 * (fond || Sol.NATURES[N.boue].fond) && l[0] < 1.05 * (fond || Sol.NATURES[N.boue].fond) && l[1] < 0.22 && l[2] < 0.12, 'la vase finit en mince' + (fond ? ', même profonde' : '') + ' : on en sort par une pente, pas contre un mur', f(100 * l[0], 0) + ' cm au milieu, ' + f(100 * l[1], 0) + ' au plus au bord, ' + f(100 * l[2], 0) + ' au plus d’un pas de 12 cm à l’autre');
+  });
 
   /* ---------------- la roche nue suit la photo */
   function parts(S, x0, x1, z0, z1) { var n = [0, 0, 0], k; for (k = 0; k < 2500; k++) { S.sonde(X0 + x0 + (x1 - x0) * h(), Z0 + z0 + (z1 - z0) * h(), a); if (a.objet >= 0) continue; n[0]++; if (a.t < 3) n[1]++; else if (a.t === N.herbe) n[2]++; } return [n[1] / n[0], n[2] / max(1, n[0] - n[1])]; }
@@ -590,14 +604,14 @@ function marche(S, q, s0, s1) {
 }
 /* la physique dit-elle au sol d’où elle regarde ? */
 function avecY() { if (!Physique) return false; if (/sonde\([^;]*, SO, hy\)/.test(fs.readFileSync(path.join(RACINE, 'js', 'sim', 'quad-physique.js'), 'utf8'))) return true; console.log('       (quad-physique.js ne donne pas encore « y » à ses sondes : pas d’essai de conduite sur les ponts)'); return false; }
-/* le Sanglier va droit de (t0, d0) à (t1, d1), dans le repère du pont (t le long, d à droite), à l’allure vit ; yo : l’altitude où on le pose, s’il passe dessous */
+/* le Sanglier va droit de (t0, d0) à (t1, d1), dans le repère du pont (t le long, d à droite), à l’allure vit, conduit comme en « Normal » (le corps suit, les gaz ne le retournent pas au départ) ; yo : l’altitude où on le pose, s’il passe dessous */
 function traverser(S, p, t0, d0, t1, d1, vit, yo) {
   var lg = hypot(p.x2 - p.x1, p.z2 - p.z1), u = (p.x2 - p.x1) / lg, w = (p.z2 - p.z1) / lg, x0 = p.x1 + u * t0 - w * d0, z0 = p.z1 + w * t0 + u * d0, x1 = p.x1 + u * t1 - w * d1, z1 = p.z1 + w * t1 + u * d1, L = hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L,
-    cap = (Math.atan2(ux, -uz) * 180 / Math.PI + 360) % 360, v = Physique.creer('sanglier', S, { x: x0, z: z0, y: yo, cap: cap, vitesse: 0, graine: 1 }), dt = 1 / 60, r = { culees: 0, ecart: 0, haut: -1e9, fini: false, trace: [] }, n, s, e, c, d, vy = v.v.y, t,
+    cap = (Math.atan2(ux, -uz) * 180 / Math.PI + 360) % 360, v = Physique.creer('sanglier', S, { x: x0, z: z0, y: yo, cap: cap, vitesse: 0, graine: 1 }), dt = 1 / 60, r = { culees: 0, ecart: 0, haut: -1e9, fini: false, trace: [] }, n, s, e, c, d, vy = v.v.y, t, o = null,
     j = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '4rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: false };
   for (n = 0; n < 3600; n++) {
     s = (v.x - x0) * ux + (v.z - z0) * uz; e = (v.z - z0) * ux - (v.x - x0) * uz; if (s > L) { r.fini = true; break; } c = ((v.cap - cap) % 360 + 540) % 360 - 180; d = vit - v.vitesse;
-    j.direction = max(-1, Math.min(1, -(e * 0.35 + c * 0.045))); j.gaz = d < -0.7 ? 0 : max(0, Math.min(1, 0.25 + d * 0.35)); j.freins = d < -1 ? Math.min(1, -d * 0.2) : 0; Physique.pas(v, j, dt);
+    j.direction = max(-1, Math.min(1, -(e * 0.35 + c * 0.045))); j.gaz = d < -0.7 ? 0 : max(0, Math.min(1, 0.25 + d * 0.35)); j.freins = d < -1 ? Math.min(1, -d * 0.2) : 0; o = Physique.aider(v, j, { niveau: 'normal' }, dt, o); Physique.pas(v, o, dt);
     t = (v.x - p.x1) * u + (v.z - p.z1) * w; if (n > 60 && (Math.abs(t) < 3 || Math.abs(t - lg) < 3)) r.culees = max(r.culees, Math.abs(v.v.y - vy) / dt); vy = v.v.y; r.ecart = max(r.ecart, Math.abs(e)); r.haut = max(r.haut, v.y); r.trace.push(v.x, v.y, v.z);
   }
   return r;

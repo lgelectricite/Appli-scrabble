@@ -115,7 +115,7 @@ node tests/test_quad.js             #  5 s   missions, progression, chacun son t
 node tests/test_quad_relief.js      #  6 s   les trois terrains : lecture du relief laser, écarts, pistes, fichiers abîmés refusés
 node tests/test_quad_sol.js         # 40 s   le sol sous les roues : fenêtre fine, ornières, roches et plantes, pistes, départs, temps
 node tests/test_quad_maisons.js     #  8 s   les maisons du bord des pistes : murs, toits, ouvertures, voisines, descentes, réserve de faces, temps de construction
-node tests/test_quad_physique.js    # 60 s   conduite : 4 roues motrices, blocages, pentes, boue, treuil, chocs, quatre machines
+node tests/test_quad_physique.js    # 2 min  conduite : 4 roues motrices, blocages, pentes, boue, treuil, chocs, quatre machines
 node tests/test_quad_missions.js    # 10 s   textes, lieux et règles des missions ; « tout » les fait jouer par un conducteur simulé (2 min sur quatre cœurs)
 node tests/test_quad_ensemble.js    # 40 s   « Rouler ensemble » : jusqu’à six téléphones sur un réseau imité (retards, coupures, veille), contacts et câbles ; avec « ws », un vrai relais local en plus
 node tests/test_quad_jeu.js         # 90 s   les sorties libres : chaque franchissement se franchit pour de bon, au conducteur simulé ; à plusieurs, les six places de chaque départ, et « Rejoindre »
@@ -212,6 +212,7 @@ node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale
 node tests/browser/test_quad_pistes.js [barnabe] [esterel] [esteron]      # le même compte, haute finesse comprise, le long des 132 km de pistes ; long : à demander aux machines de GitHub ([navigateur: quad_pistes quad_pistes_haute])
 node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      # la même chose en « haute »
 node tests/outils/tour-quad.js <dossier> [mission …]      # pas un essai, l’œil : les missions jouées à l’image par le conducteur simulé, quatre photos de chacune, à regarder ; deux à dix minutes par mission
+node tests/outils/banc-quad.js <dossier> [port]            # pas un essai non plus : une partie ouverte, où l’on joue de petits scripts (rouler, photographier, filmer, compter ce qui clignote) ; mode d’emploi en tête du fichier
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui

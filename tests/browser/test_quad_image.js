@@ -177,24 +177,31 @@ async function terrain(b, carte, vieille) {
   /*
    * Les arbres lointains que quad-decor.js laisse de côté (elaguer) sont bien ceux que le nuanceur efface : tout autour, et sans les plantes proches qui les cachent, la même image avec eux ; une autre s’il en manquait la moitié.
    * Un carré vide compte s’il a été rangé d’ici ; sinon c’est que l’horizon le cache, depuis un autre endroit, et ses arbres n’ont pas à paraître.
+   * La machine est reposée au bord de la carte, frein serré : où elle s’arrête après avoir roulé dépend de son moteur, et d’un creux on ne verrait aucun arbre.
+   * Et si une crête les cache tous (Estérel : selon ce qui est déjà chargé, de 0 à 47 points à voir), l’épreuve ne dirait rien : on va au lieu d’avant, jusqu’à en voir. Aucun lieu visité n’a droit à un écart.
    */
-  const loin = await p.evaluate(() => {
-    const P = GG.sim.test.jeu(), R = P.e.renderer, gl = R.getContext(), L = gl.drawingBufferWidth, H = gl.drawingBufferHeight, cam = P.K.cam, Y = new THREE.Vector3(0, 1, 0); let s = P.moi.m.groupe; while (s.parent) s = s.parent;
-    const pres = s.getObjectByName('nature'), ici = f => Math.abs(f.x + P.S.x0 - cam.position.x) + Math.abs(f.y - cam.position.y) + Math.abs(f.z + P.S.z0 - cam.position.z) < 25, somme = t => t.reduce((x, y) => x + y, 0);
-    const l = s.getObjectByName('decor').children.filter(q => q.name === 'arbres' && q.userData.rang && (q.visible || !q.geometry.instanceCount && ici(q.userData.rang)));
-    const n = l.map(q => q.geometry.instanceCount), tous = l.map(q => q.userData.rang.n), o = { dessines: somme(n), semes: somme(tous), ecart: 0, moitie: 0 };
-    const voir = t => {
-      l.forEach((q, i) => { const g = q.geometry; g.instanceCount = t[i]; q.visible = t[i] > 0; for (const x of [g.attributes.iA, g.attributes.iB]) { x.updateRanges[0].count = Math.max(4, t[i] * 4); x.needsUpdate = true; } });
-      R.render(s, cam); const px = new Uint8Array(L * H * 4); gl.readPixels(0, 0, L, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return new Uint32Array(px.buffer);
-    };
-    pres.visible = false;
-    for (let k = 0; k < 4; k++) {
-      cam.rotateOnWorldAxis(Y, Math.PI / 2); const a = voir(n), ecart = t => a.reduce((x, y, i) => x + (y !== t[i]), 0);
-      if (!o.moitie) o.moitie = ecart(voir(n.map(x => x >> 1))); o.ecart += ecart(voir(tous));
-    }
-    pres.visible = true; return o;
-  });
-  check('  ses arbres lointains : ' + loin.dessines + ' dessinés sur ' + loin.semes + ' semés, la même image (' + loin.ecart + ' points d’écart ; ' + loin.moitie + ' s’il en manquait la moitié)', loin.ecart === 0 && loin.moitie > 0 && loin.dessines < loin.semes, loin);
+  const loin = { dessines: 0, semes: 0, ecart: 0, moitie: 0, lieux: [] };
+  for (const lieu of L.l.slice().reverse()) {
+    const q = await p.evaluate(async ([x, z, cap]) => {
+      const T = GG.sim.test; T.geler(false); await T.aller(x, z, cap); T.geler(true); T.commander(() => ({ direction: 0, gaz: 0, freins: 1 })); for (let i = 0; i < 6; i++) { T.avancer(0.1, true); window.__image(0.1); }
+      const P = T.jeu(), R = P.e.renderer, gl = R.getContext(), L = gl.drawingBufferWidth, H = gl.drawingBufferHeight, cam = P.K.cam, Y = new THREE.Vector3(0, 1, 0); let s = P.moi.m.groupe; while (s.parent) s = s.parent;
+      const pres = s.getObjectByName('nature'), ici = f => Math.abs(f.x + P.S.x0 - cam.position.x) + Math.abs(f.y - cam.position.y) + Math.abs(f.z + P.S.z0 - cam.position.z) < 25, somme = t => t.reduce((x, y) => x + y, 0);
+      const l = s.getObjectByName('decor').children.filter(q => q.name === 'arbres' && q.userData.rang && (q.visible || !q.geometry.instanceCount && ici(q.userData.rang)));
+      const n = l.map(q => q.geometry.instanceCount), tous = l.map(q => q.userData.rang.n), o = { dessines: somme(n), semes: somme(tous), ecart: 0, moitie: 0 };
+      const voir = t => {
+        l.forEach((q, i) => { const g = q.geometry; g.instanceCount = t[i]; q.visible = t[i] > 0; for (const x of [g.attributes.iA, g.attributes.iB]) { x.updateRanges[0].count = Math.max(4, t[i] * 4); x.needsUpdate = true; } });
+        R.render(s, cam); const px = new Uint8Array(L * H * 4); gl.readPixels(0, 0, L, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return new Uint32Array(px.buffer);
+      };
+      pres.visible = false;
+      for (let k = 0; k < 4; k++) {
+        cam.rotateOnWorldAxis(Y, Math.PI / 2); const a = voir(n), ecart = t => a.reduce((x, y, i) => x + (y !== t[i]), 0);
+        if (!o.moitie) o.moitie = ecart(voir(n.map(x => x >> 1))); o.ecart += ecart(voir(tous));
+      }
+      pres.visible = true; return o;
+    }, lieu.slice(1));
+    loin.lieux.push(lieu[0]); loin.ecart += q.ecart; loin.moitie = q.moitie; loin.dessines = q.dessines; loin.semes = q.semes; if (q.moitie || q.ecart) break;
+  }
+  check('  les arbres lointains, ' + loin.lieux[loin.lieux.length - 1] + ' : ' + loin.dessines + ' dessinés sur ' + loin.semes + ' semés, la même image (' + loin.ecart + ' points d’écart ; ' + loin.moitie + ' s’il en manquait la moitié)', loin.ecart === 0 && loin.moitie > 0 && loin.dessines < loin.semes, loin);
   if (PARTOUT) {
     const o = await partout(p, +PARTOUT[1] || 1, +PARTOUT[2] || 1);
     check((PARTOUT[2] ? 'les pistes, part ' + PARTOUT[1] + ' sur ' + PARTOUT[2] + ', ' : 'toutes les pistes, ') + Math.round(o.metres / 100) / 10 + ' km : ' + o.appels + ' appels et ' + o.triangles + ' triangles au pire, ' + o.moyenne + ' en moyenne, ' + o.trop + ' images de trop sur ' + o.images, o.images > 500 && o.trop === 0 && o.appels <= 180, o.hauts.slice(0, 8));

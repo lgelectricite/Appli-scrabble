@@ -3,8 +3,8 @@
  *   node tests/test_quad_jeu.js [barnabe] [esterel] [esteron]      sans rien : les trois ; une demi-minute par terrain.  MACHINE=tarasque : avec une autre, pour voir
  *
  * Une ligne tient s’il existe une façon de la passer qui marche à coup sûr : au pas en courte, au trot ou lancé, sur la ligne, et 60 cm à gauche ou à droite ; dans les deux
- * sens, ou dans le seul qu’annonce la table (FRANCHIS, dans js/games/quad.js). La mare, elle, se passe lancé, arrête celui qui y entre au pas, et a de quoi accrocher le
- * treuil des deux côtés.
+ * sens, ou dans le seul qu’annonce la table (FRANCHIS, dans js/games/quad.js). La mare, elle, se passe lancé, rend celui qui y entre au pas dès qu’il ouvre les gaz, et a de
+ * quoi accrocher le treuil des deux côtés.
  *
  * Et les départs à plusieurs (docs/JEU-QUAD.md, § 8.3) : six places par départ, jamais dans un tronc, l’eau ou une pente ; « Rejoindre » pose toujours tout près, tourné vers l’ami.
  * Et l’œil du pilote (§ 6.5) : de vrais tonneaux sur le sol de l’Estérel, une vraie marche arrière.
@@ -113,7 +113,8 @@ function oeil(S) {
   };
   for (const [id, x, z, cap] of L) {
     const q = machine(id, x, z, cap), non = t => mal.push(id + ' ' + Math.round(x) + ' : ' + t); if (q.m.dit !== 'pilote') non('pas dans son œil au départ');
-    q.j.gaz = 0.2; while (q.t < 10) q.tour(); if (!q.tombe) non('il n’est pas tombé : l’essai ne prouve rien'); if (q.bouge > 2) non(q.bouge + ' changements de vue'); if (q.bas < 0.15) non('objectif à ' + q.bas.toFixed(2) + ' m du sol'); if ((q.v.pilote.ejecte || q.v.retourne > 0) && q.dedans) non('encore dans son œil, par terre');
+    /* s’il a passé là où il tombait, on le renverse : c’est la caméra que l’on essaie, pas son adresse */
+    q.j.gaz = 0.2; while (q.t < 5) q.tour(); if (!q.tombe) { q.v._s.vy = 4.2; q.v._s.wz = 3.9; dits.push('renversé'); } while (q.t < 11) q.tour(); if (!q.tombe) non('il n’est pas tombé : l’essai ne prouve rien'); if (q.bouge > 2) non(q.bouge + ' changements de vue'); if (q.bas < 0.15) non('objectif à ' + q.bas.toFixed(2) + ' m du sol'); if ((q.v.pilote.ejecte || q.v.retourne > 0) && q.dedans) non('encore dans son œil, par terre');
     dits.push(id + ' ' + q.bouge + ', ' + q.bas.toFixed(1) + ' m'); QP.redresser(q.v); q.K.saut(); q.voir(); if (!q.dedans || q.m.dit !== 'pilote') non('relevé, il n’est pas dans son casque');
   }
   check('un tonneau dans l’œil du pilote : la vue sort, ne clignote pas, ne passe jamais sous terre ; relevé, il est aussitôt dans son casque', !mal.length, (mal.length ? mal : dits).join(' ; '));
@@ -139,12 +140,100 @@ function pente() {
   check('en pause au milieu des autres, elle tient dans la pente, jusqu’à 45 %, nez en bas comme en l’air', !mal.length, mal.length ? mal.slice(0, 5).join(' ; ') : 'au pire ' + (100 * Math.max(...dits)).toFixed(0) + ' cm en vingt secondes');
 }
 
+/*
+ * La netteté de l’image, sur des téléphones de toutes sortes (docs/JEU-QUAD.md, § 7). Le mien : tour, le pas de son écran (16,7 ms ; 33,3 en économie d’énergie, ou quand il a chaud) ;
+ * carte et tete, ce que coûtent une image à la carte graphique, selon la netteté, et au processeur ; saute, sa chance de manquer un tour, qui change toutes les quelques secondes.
+ */
+function nettete() {
+  const E = de('js/sim/ecran.js'), N = J._nettete, B = 1000 / 60, alea = g => () => { g = g + 0x6D2B79F5 | 0; let t = Math.imul(g ^ g >>> 15, 1 | g); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const joue = (tel, min, sec, graine) => {
+    const h = alea(graine), r = new E._Regulateur(min, 2), o = { chg: 0, flou: 0, bas: 0, lent: 0, peine: 0, ips: 0 }; let t = 0, pret = 0, n = 0, sort = 0, chance = 0; r.image = N.regle(() => { if (!o.peine) o.peine = t / 1000; });
+    while (t < sec * 1000) {
+      if (t > sort) { sort = t + 1500 + 5000 * h(); chance = (tel.saute || 0) * h(); } const T = typeof tel.tour === 'function' ? tel.tour(t) : tel.tour; pret = Math.max(pret, t - T) + Math.max(tel.tete || 4, tel.carte ? tel.carte(r.v) : 3);
+      const suit = Math.max(t + T, Math.ceil(pret / T - 1e-6) * T) + (h() < chance ? B * Math.ceil(1.5 * h()) : 0), dt = suit - t; t = suit; n++; if (r.image(dt)) o.chg++; if (r.v < 1.4) o.flou += dt / 1000; if (r.v < min + 1e-6) o.bas += dt / 1000; if (!o.lent && r.lent >= 8) o.lent = t / 1000; if (t > sec * 750) o.ips += 4 / sec;
+    }
+    o.v = r.v; return o;
+  }, plusieurs = (tel, min, sec) => [1, 2, 3, 4, 5, 6, 7, 8].map(g => joue(tel, min, sec, g * 7919)), pire = (l, k) => Math.max.apply(null, l.map(o => o[k])), dit = l => 'netteté ' + Math.min.apply(null, l.map(o => o.v)).toFixed(2) + ' au moins à la fin, floue ' + pire(l, 'flou').toFixed(0) + ' s au pire, ' + pire(l, 'chg') + ' changements';
+  console.log('la netteté de l’image');
+  let l = plusieurs({ tour: 2 * B }, 1, 1200); check('téléphone bridé à 30 images par seconde (économie d’énergie, ou il a chaud), vingt minutes : l’image reste nette, et ne respire pas', pire(l, 'flou') < 5 && pire(l, 'chg') <= 14 && !pire(l, 'lent') && !pire(l, 'peine'), dit(l));
+  l = plusieurs({ tour: 2 * B, saute: 0.6 }, 1, 600); check('… et il manque des images, jusqu’à six sur dix : jamais coincée au plus flou', pire(l, 'bas') < 20 && pire(l, 'flou') < 45 && l.every(o => o.v > 1.6), dit(l));
+  l = plusieurs({ tour: B, tete: 45 }, 1, 600); check('processeur à la peine (45 ms) : l’herbe et le lointain s’allègent en moins d’une minute, sans flouter, et le téléphone ne passe pas pour trop lent', l.every(o => o.peine > 0 && o.peine < 60) && pire(l, 'flou') < 5 && !pire(l, 'lent'), 'dit à ' + pire(l, 'peine').toFixed(0) + ' s, ' + dit(l));
+  l = plusieurs({ tour: B, carte: v => 4 * v * v }, 1, 120); check('puce rapide : toute la netteté, 60 images par seconde', l.every(o => o.v === 2 && o.ips > 58), dit(l));
+  l = plusieurs({ tour: B, carte: v => 16 * v * v }, 0.75, 600); check('puce graphique modeste : la netteté descend jusqu’à la fluidité, et s’y tient', l.every(o => 16 * o.v * o.v < 20 && o.ips > 52) && pire(l, 'chg') < 16, dit(l) + ', ' + l[0].ips.toFixed(0) + ' images par seconde');
+  l = plusieurs({ tour: B, carte: v => 60 * v * v }, 1, 600); check('puce trop lente : au plus léger, et la partie suivante s’ouvrira un cran en dessous', l.every(o => o.v < 1.02 && o.lent > 0 && o.lent < 90), 'dit à ' + pire(l, 'lent').toFixed(0) + ' s, ' + dit(l));
+  l = plusieurs({ tour: 2 * B, carte: v => 9.5 * v * v }, 1, 600); check('bridé, et l’image la plus nette un peu trop lourde : juste ce qu’il faut de moins', l.every(o => o.v > 1.5 && o.ips > 27), dit(l));
+  l = plusieurs({ tour: t => t < 18e4 ? 2 * B : B, carte: v => 5 * v * v }, 1, 900); check('la bride levée au bout de trois minutes : de nouveau 60 images par seconde', l.every(o => o.ips > 55), l.map(o => o.ips.toFixed(0)).join(', ') + ' images par seconde');
+  /* il se pose sur la partie qui s’ouvre, et rend à l’écran commun, pour l’avion et la voiture, ce qui est à lui */
+  const c = E._Regulateur.prototype, avant = c.image, a = new E._Regulateur(1, 2); let rends = N.pose(() => { }); a.image(16); const pris = a.image !== avant && c.image === avant && new E._Regulateur(1, 2).image === avant; rends(); rends = N.pose(() => { }); rends();
+  check('le réglage est celui de cette partie seule : les autres jeux 3D gardent le leur', pris && c.image === avant);
+  const garde = globalThis.localStorage, boite = { 'gg-sim-mesure-2': JSON.stringify({ gpu: 'Apple GPU', max: 'normale', quand: Date.now(), memoire: 'normale', coupe: Date.now() }) }, lu = () => JSON.parse(boite['gg-sim-mesure-2']);
+  globalThis.localStorage = { getItem: k => k in boite ? boite[k] : null, setItem: (k, v) => { boite[k] = String(v); }, removeItem: k => { delete boite[k]; } }; N.pardonne(); const une = lu(); E._apprend('Apple GPU', 'max', 'eco'); N.pardonne(); const deux = lu(); globalThis.localStorage = garde;
+  check('un iPhone passé pour trop lent à cause de sa bride est pardonné, une fois ; une image coupée faute de mémoire compte toujours', !une.max && une.memoire === 'normale' && deux.max === 'eco' && deux.memoire === 'normale', JSON.stringify([une.max, une.memoire, deux.max, deux.memoire]));
+}
+
+/* les sorties libres : la flèche ne montre jamais derrière au départ, le chemin est libre et large du côté où l’on regarde, et qui file tout droit dans le décor n’est jamais laissé sans un mot */
+function departs(id, S) {
+  const mal = [], muets = [], l = J._defis(id), vers = (d, faits) => J._vers(S, d, faits), loin = (d, q) => Math.hypot(S.x0 + q[1] - d.x, S.z0 + q[2] - d.z), angle = (d, cap, x, z) => Math.abs(((Math.atan2(x - d.x, d.z - z) / D - cap) % 360 + 540) % 360 - 180); let tourne = 0;
+  /* ce que montre la flèche, à peine assis sur la machine */
+  const fleche = (d, faits) => { const cap = vers(d, faits), v = { x: d.x, z: d.z, cap, vitesse: 0, auSol: 4, retourne: 0, roulis: 0, tangage: 0, evenements: [], eau: { profondeur: 0 }, moteur: { marche: true } }, B = J._balade({ sol: S, H: { toast: () => { } }, v, faits }); B.partir(); B.maj(1 / 60); return angle(d, cap, B.defi.x, B.defi.z); };
+  S.departs.forEach(d => {
+    const cap = vers(d, ''), pres = l.slice().sort((a, b) => loin(d, a) - loin(d, b)); tourne += cap !== d.cap ? 1 : 0;
+    if (cap !== d.cap && cap !== (d.cap + 180) % 360) mal.push(d.id + ' : cap ' + cap); if (fleche(d, '') > 90.5) mal.push(d.id + ' : la flèche à ' + fleche(d, '').toFixed(0) + '°');
+    if (fleche(d, l.map(q => q === pres[0] ? '1' : '0').join('')) > 90.5) mal.push(d.id + ', le premier déjà trouvé'); if (vers(d, l.map(() => '1').join('')) !== d.cap) mal.push(d.id + ', tous trouvés');
+    if (!O.QM.libre(S, d.x + Math.sin(cap * D) * 3, d.z - Math.cos(cap * D) * 3, 0.9)) mal.push(d.id + ' : un arbre ou une pierre à trois mètres devant');
+    /* retourné vers un but lointain, « Le Hameau » s’ouvrait sur un sentier de 1,5 m au bord du vide, et « Le Petit Plan » sur un cul-de-sac : la route prévue est la bonne, sauf si le but est tout près */
+    if (cap !== d.cap && loin(d, pres[0]) > 400 && l.some(q => angle(d, d.cap, S.x0 + q[1], S.z0 + q[2]) < 90)) mal.push(d.id + ' : tourné vers un but à ' + loin(d, pres[0]).toFixed(0) + ' m');
+  });
+  check('au départ, la route prévue, ou l’autre sens pour un but tout près ; la flèche ne montre jamais derrière', !mal.length, mal.length ? mal.slice(0, 6).join(' ; ') : S.departs.length + ' départs, ' + tourne + ' tournés vers le premier franchissement à trouver');
+  /*
+   * « Recommencer », après avoir roulé jusqu’à celui qui est le plus près : de nouveau au départ, la flèche en montre un devant, comme la première fois (elle gardait celui que l’on suivait, dans le dos).
+   * Et une fois un autre franchi, elle mène au plus proche : celui du départ gardait son avantage, et l’on y revenait, des centaines de mètres plus loin
+   */
+  const dos = [], detour = [];
+  S.departs.forEach(d => {
+    const cap = vers(d, ''), v = { x: d.x, z: d.z, cap, vitesse: 0, auSol: 4, retourne: 0, roulis: 0, tangage: 0, evenements: [], eau: { profondeur: 0 }, moteur: { marche: true } }, B = J._balade({ sol: S, H: { toast: () => { } }, v, faits: '' }), dist = q => Math.hypot(q.x - v.x, q.z - v.z), reste = () => B.liste.filter(q => !q.fait).sort((a, b) => dist(a) - dist(b));
+    const va = (q, bord) => { const x = v.x, z = v.z, L = dist(q), m = Math.max(0, L - bord), n = Math.max(1, Math.ceil(m / 3)); v.vitesse = 6; for (let i = 1; i <= n; i++) { v.x = x + (q.x - x) * m / L * i / n; v.z = z + (q.z - z) * m / L * i / n; B.maj(0.5); } };
+    B.partir(); B.maj(1 / 60); const un = B.defi, autre = reste().filter(q => q !== un)[0], pres = reste()[0]; va(pres, pres.r + 25); v.x = d.x; v.z = d.z; v.vitesse = 0; B.neuf(); B.partir(); B.maj(1 / 60); if (angle(d, cap, B.defi.x, B.defi.z) > 90.5) dos.push(d.id + ' : ' + B.defi.nom);
+    va(autre, autre.r + 25); v.x = autre.x; v.z = autre.z; autre.fait = true; B.maj(0.5); B.maj(0.5); const p = reste()[0]; if (dist(B.defi) > dist(p) / 0.85 + 1) detour.push(d.id + ' : ' + B.defi.nom + ' à ' + dist(B.defi).toFixed(0) + ' m, ' + p.nom + ' à ' + dist(p).toFixed(0));
+  });
+  check('… après « Recommencer » non plus ; et un autre franchi, elle mène au plus proche', !dos.length && !detour.length, dos.concat(detour).join(' ; '));
+  let plantes = 0; const R = { niveau: 'assiste', boite: 'auto' };
+  for (const d of S.departs.slice(0, 2)) for (let c = 0; c < 360; c += 45) {
+    S.fenetre.suivre(d.x, d.z, 1e9, 0, 0); const v = QP.creer(VEH, S, { x: d.x, z: d.z, cap: (d.cap + c) % 360 }), j = { direction: 0, gaz: 1, freins: 0, mode: '4rm', gamme: 'H', treuil: 0 }; let x = v.x, z = v.z, t0 = 0, muet = 0, o = null, compte = false;
+    for (let t = 0; t < 14; t += 1 / 60) {
+      o = QP.aider(v, j, R, 1 / 60, o); QP.pas(v, o, 1 / 60); S.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z); if (v.retourne > 0 || v.pilote.ejecte) break;
+      if (Math.hypot(v.x - x, v.z - z) > 1) { x = v.x; z = v.z; t0 = t; } if (t - t0 > 4.5) { if (!compte) { compte = true; plantes++; } if (!v.conseil) muet += 1 / 60; }
+    }
+    if (muet > 1.5) muets.push(d.id + ' vers ' + (d.cap + c) % 360 + '° : ' + muet.toFixed(1) + ' s sans un mot, nez à ' + v.tangage.toFixed(0) + '°');
+  }
+  check('tout droit dans le décor, gaz à fond : planté, il est toujours conseillé', !muets.length, muets.length ? muets.join(' ; ') : plantes + ' fois planté sur 16');
+  /*
+   * Le buggy pris de biais contre un jeune tronc : ses roues ne tournent même plus ; quarante-six secondes sans un mot, avant que le conseil ne compte aussi le temps passé sur place.
+   * Plus fort, il s’en dégage parfois seul, pour un centimètre de plus ou de moins : c’est permis, et il file alors à travers champs, ce qui ne regarde plus cet essai (à vingt mètres, le tronc est passé).
+   * D’où trois départs, à vingt centimètres à gauche, au milieu, et à trente à droite. Il en reste toujours un où il est pris ; et sans ce compte, l’écran se tait trente-deux secondes dans le premier.
+   * À un millimètre près, 3,2 à 3,8 s de silence, deux fois sur quarante : cinq permises.
+   */
+  const d = id === 'esteron' && S.departs.filter(q => q.id === 'gravieres')[0];
+  if (d) {
+    const places = []; let pire = 0;
+    for (const cote of [-0.2, 0, 0.3]) {
+      if (S.neuf) S.neuf(); S.fenetre.suivre(d.x, d.z, 1e9, 0, 0); const v = QP.creer('tarasque', S, { x: d.x, z: d.z + cote, cap: 87 }), j = { direction: 0, gaz: 1, freins: 0, mode: '4rm', gamme: 'H', treuil: 0 }; let x = v.x, z = v.z, t0 = 0, o = null, suite = 0, place = 0;
+      for (let t = 0; t < 40 && Math.hypot(v.x - d.x, v.z - d.z) < 20; t += 1 / 60) {
+        o = QP.aider(v, j, R, 1 / 60, o); QP.pas(v, o, 1 / 60); S.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z); if (Math.hypot(v.x - x, v.z - z) > 1) { x = v.x; z = v.z; t0 = t; }
+        if (t - t0 > 4.5) place += 1 / 60; if (t - t0 > 4.5 && !v.conseil) { suite += 1 / 60; pire = Math.max(pire, suite); } else suite = 0;
+      }
+      places.push(place);
+    }
+    check('… et le buggy, contre un jeune tronc, qu’il y reste pris ou s’en dégage seul : jamais plus de cinq secondes sans un mot', Math.max(...places) > 10 && pire < 5, pire.toFixed(1) + ' s au plus ; sur place ' + places.map(p => p.toFixed(0)).join(', ') + ' s');
+  }
+}
+
 (async () => {
-  sons(); roues(); mains(); pente();
+  sons(); roues(); mains(); pente(); nettete();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));
-    await ensemble(id, S); if (id === 'esterel') oeil(S);
+    await ensemble(id, S); if (id === 'esterel') oeil(S); departs(id, S);
     for (let n = 0; n < l.length; n++) {
       const q = l[n], x = S.x0 + q[1], z = S.z0 + q[2], r = q[3], dits = []; let bon = true;
       for (const cap of q[5] ? [q[4]] : [q[4], q[4] + 180]) {
@@ -158,7 +247,7 @@ function pente() {
       }
       check(q[0], bon, dits.join(' ; '));
       if (q[6]) {
-        const lent = passe(S, n, x, z, r, q[4], ['2rm', 'H', 1.5]); check('… au pas et en deux roues, on s’y plante', !/ s$/.test(lent), lent);
+        const lent = passe(S, n, x, z, r, q[4], ['2rm', 'H', 1.5]); check('… au pas et en deux roues, on en sort aussi, sans treuil', / s$/.test(lent), lent);      /* demandé par le propriétaire, 27 décembre : une mare rend toujours la machine */
         const s = Math.sin(q[4] * D), u = -Math.cos(q[4] * D), k = S.troncs(x, z, 13.5, T); let devant = 0, derriere = 0;
         for (let i = 0; i < k; i++) { const a = (T[i].x - x) * s + (T[i].z - z) * u; if (T[i].r < 0.05) continue; if (a > 4) devant++; if (a < -4) derriere++; }
         check('… avec un arbre pour le treuil des deux côtés', devant > 0 && derriere > 0, devant + ' et ' + derriere);

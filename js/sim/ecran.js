@@ -97,7 +97,7 @@
   function auPlus(q, max) { return max && rang(q) > rang(max) ? max : q; }
 
   /* ce que l'on a appris de ce téléphone : { max (il peinait), memoire (il a coupé) }. Une lenteur s'oublie en une semaine (il faisait
-     peut-être chaud ce jour-là), une coupure en un mois. regle : ce qu'on disait « trop lent » avant la version 82 ne compte plus, un iPhone
+     peut-être chaud ce jour-là), une coupure en un mois. regle : ce qu'on disait « trop lent » avant la version 84 ne compte plus, un iPhone
      bridé à 30 images par seconde y passait pour l'être */
   function appris(gpu) {
     var v = lis(CLE), t = Date.now(), a = { max: null, memoire: null };
