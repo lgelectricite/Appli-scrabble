@@ -92,7 +92,7 @@ M.forEach(m => {
 });
 check('table complète et cohérente', !mal.length, mal);
 const textes = [];
-(function ramasse(o) { if (typeof o === 'string') textes.push(o); else if (o && typeof o === 'object') Object.keys(o).forEach(k => ramasse(o[k])); })([M, mod.CHAPITRES, mod.AVIONS, mod.DEPARTS, mod.regles, mod.desc]);
+(function ramasse(o) { if (typeof o === 'string') textes.push(o); else if (o && typeof o === 'object') Object.keys(o).forEach(k => ramasse(o[k])); })([M, mod.CHAPITRES, mod.AVIONS, mod.VOYAGES, mod.regles, mod.desc]);
 const moches = textes.filter(t => /'/.test(t) || /[^\u00a0\u202f\s\d]? [;:!?»]/.test(t.replace(/<[^>]*>/g, '')) || /« /.test(t));
 check('textes : apostrophes typographiques, espaces insécables', !moches.length, moches.slice(0, 5));
 
@@ -122,7 +122,7 @@ console.log('--- Progression, carnet, urgences ---');
 const ANCIEN = { m: { envol: { e: [1, 1, 0], s: 900, t: 140, r: 0, n: 2 }, bercail: { e: [1, 0, 1], s: 2000, t: 190, r: 1, n: 1 } }, reglages: { commande: 'doigt', qualite: 'eco', unites: 'aviation' }, libre: { avion: 'mistral', depart: 'monaco', heure: 10, ciel: 'brume', vent: 'calme' }, vus: {}, vols: 7 };
 let ap = mod._assainit(JSON.parse(JSON.stringify(ANCIEN)));
 check('une progression d’avant les urgences est gardée telle quelle', ap.m.envol.e.join() === '1,1,0' && ap.m.bercail.s === 2000 && ap.vols === 7 && ap.reglages.unites === 'aviation' && ap.reglages.commande === 'doigt' && ap.reglages.directeur === true &&
-  ap.libre.avion === 'mistral' && ap.libre.depart === 'monaco' && ap.libre.heure === 10 && ap.libre.ciel === 'brume' && ap.libre.panne === '' && ap.libre.froid === false && ap.libre.casse === true && ap.carnet.vols === 7 && ap.carnet.secondes === 0 && ap.honneur === '' && ap.tirage.niveau === 2, ap);
+  ap.libre.avion === 'mistral' && ap.libre.heure === 10 && ap.libre.ciel === 'brume' && ap.libre.plan === null && !('depart' in ap.libre) && !('ou' in ap.libre) && !('panne' in ap.libre) && ap.libre.froid === false && ap.libre.casse === true && ap.carnet.vols === 7 && ap.carnet.secondes === 0 && ap.honneur === '' && ap.tirage.niveau === 2 && ap.tirage.panne === '', ap);
 ap.m.toux = { e: [1, 1, 1], s: 5, t: 9, r: 0, n: 1 };
 check('relue deux fois, elle ne bouge plus ; les étoiles des missions 16 à 33 sont gardées', JSON.stringify(mod._assainit(JSON.parse(JSON.stringify(ap)))) === JSON.stringify(ap) && ap.m.toux.e.join() === '1,1,1');
 { // le fichier des urgences absent (mise à jour à moitié arrivée) : le menu tient debout et n’efface rien
@@ -180,28 +180,28 @@ check('un avion inventé ne passe pas', mod._resultat({ issue: 'quitte', libre: 
 }
 
 /* ============ ce que le menu remet au simulateur ============ */
-const libre = o => { const q = mod._vide(); Object.assign(q.libre, o); return mod._libre(q); }, louche = [];
-Object.keys(mod.AVIONS).forEach(a => mod.DEPARTS.filter(d => d.avions.indexOf(a) !== -1).forEach(d => {
-  const m = libre({ avion: a, depart: d.id, ciel: 'orage', heure: 22.5, froid: true });
-  if (!(m.libre && m.avion === a && m.meteo.type === 'orage' && m.meteo.vent && m.heure === 22.5 && !!m.froid === !!d.depart.piste && (d.depart.piste || m.depart.vitesse > 40))) louche.push(a + ' ' + d.id);
-}));
-check('vol libre : cinq avions, tous leurs départs, l’heure, le temps, moteurs éteints seulement sur une piste', !louche.length && mod.DEPARTS.filter(d => d.avions.indexOf('zenith') !== -1).length >= 6, louche);
 /* rupture en vol : réglage du vol libre seulement, absent des missions et des urgences (la question ne s’y pose pas) */
-check('rupture en vol : coupée ou non, le choix part avec tout vol libre, panne choisie comprise', libre({}).incassable === false && libre({ casse: false }).incassable === true && libre({ avion: 'comete', panne: 'surprise' }).incassable === false && libre({ avion: 'comete', panne: 'surprise', casse: false }).incassable === true);
 check('rupture en vol : ni les missions ni les urgences ne la connaissent', mod.MISSIONS.every(m => m.incassable === undefined) && [1, 2, 3, 4, 5].every(n => UR.tirage({ niveau: n, graine: n }).incassable === undefined) && UR.duJour(new Date(2026, 11, 24)).incassable === undefined);
 {
   const q = mod._vide(); q.libre.casse = false; const r = mod._assainit(JSON.parse(JSON.stringify(q)));
   check('rupture en vol : coupée, elle le reste d’un jour à l’autre ; une valeur abîmée la remet', r.libre.casse === false && mod._assainit({ libre: { casse: 'x' } }).libre.casse === true && mod._vide().libre.casse === true);
 }
-const mt = libre({ heure: -1 }); check('« Maintenant » : l’heure du téléphone', mt.heure >= 0 && mt.heure < 24 && Math.abs(mt.heure - new Date().getHours() - new Date().getMinutes() / 60) < 0.05);
-const ratees = []; let nPannes = 0, approche = 0;
-Object.keys(mod.AVIONS).forEach(a => mod._pannesDe(a).concat('surprise').forEach(x => {
-  nPannes++; const m = libre({ avion: a, panne: x, heure: 22.5, ciel: 'beau' });
-  if (!(m.tirage && !m.libre && m.avion === a && (x === 'surprise' || m.sensation === x) && m.objectifs.length === 3 && m.depart)) ratees.push(a + ' ' + x);
-  if (m.heure >= 20.5 || m.heure < 6) approche++;
-}));
-check('pannes au choix : ' + nPannes + ' combinaisons avion et panne, toutes jouables, de nuit quand c’est possible', !ratees.length && nPannes > 60 && approche > nPannes / 3, [ratees, approche]);
-check('chaque panne du générateur a son nom dans le menu', (() => { const v = new Set(); Object.keys(mod.AVIONS).forEach(a => mod._pannesDe(a).forEach(x => v.add(x))); return UR.SENSATIONS.every(x => v.has(x)); })(), UR.SENSATIONS);
+/* l’onglet Urgences : la panne se laisse au hasard, ou se choisit parmi celles que l’avion peut vivre à cette difficulté */
+{
+  const NIV = [1, 2, 3, 4, 5], tire = o => { const q = mod._vide(); Object.assign(q.tirage, o); return mod._assainit(JSON.parse(JSON.stringify(q))); }, liste = h => (h.match(/data-c="panne" data-v="[a-z]+"/g) || []).map(t => t.slice(23, -1)), ratees = [], noms = new Set(); let n = 0;
+  Object.keys(mod.AVIONS).concat('').forEach(a => NIV.forEach(k => {
+    const l = liste(mod._html(tire({ avion: a, niveau: k }), 'urgences', null, { pannes: true })), vrai = [...new Set(NIV.flatMap(q => UR.sensationsDe(q, a || null)))];
+    if (l.length !== vrai.length || !vrai.every(x => l.indexOf(x) !== -1)) ratees.push('liste ' + a + ' ' + k);
+    l.forEach(x => { n++; noms.add(x); const q = tire({ avion: a, niveau: k }), m = mod._tire(q, 'panne', x), pres = NIV.filter(j => UR.sensationsDe(j, a || null).indexOf(x) !== -1).map(j => Math.abs(j - k)); if (!(m.tirage && !m.libre && (!a || m.avion === a) && m.niveau === q.tirage.niveau && Math.abs(m.niveau - k) === Math.min(...pres) && m.sensation === x && m.objectifs.length === 3 && m.depart && m.incassable === undefined)) ratees.push(a + ' ' + k + ' ' + x + ' → ' + m.sensation); });
+  }));
+  check('pannes au choix : ' + n + ' combinaisons d’avion, de difficulté et de panne, et c’est toujours celle demandée', !ratees.length && n > 200, ratees);
+  check('chaque panne du générateur a son nom dans le menu', UR.SENSATIONS.every(x => noms.has(x)), UR.SENSATIONS.filter(x => !noms.has(x)));
+  const ferme = mod._html(tire({}), 'urgences', null, { pannes: false }), choisi = mod._html(tire({ avion: 'comete', niveau: 3, panne: 'feu' }), 'urgences', null, { pannes: false }), perdue = tire({ avion: 'cigale', niveau: 1, panne: 'feu' }), h = mod._html(perdue, 'urgences', null, { pannes: false });
+  check('sans rien toucher, une surprise ; la panne choisie se voit, et « Des oiseaux » se choisit aussi', !liste(ferme).length && /Tirer une urgence/.test(ferme) && /class="on" aria-pressed="true" data-a="tirage" data-c="panne" data-v="feu"/.test(choisi) && /Voir cette urgence/.test(choisi) && mod._tire(tire({ avion: 'comete', niveau: 3, panne: 'surprise' })).sensation === 'surprise');
+  check('une panne que cet avion ne peut pas avoir ne reste pas cochée', UR.sensationsDe(1, 'cigale').indexOf('feu') === -1 && perdue.tirage.panne === '' && /Tirer une urgence/.test(h) && mod._assainit({ tirage: { panne: 'lune' } }).tirage.panne === '', perdue.tirage);
+  const q = tire({ avion: 'comete', niveau: 1 }), dit = () => q.tirage.niveau + q.tirage.panne; mod._tire(q, 'panne', 'feu'); const monte = dit(); mod._tire(q, 'niveau', '4'); const reste = dit(); mod._tire(q, 'niveau', '1'); const lache = dit(); mod._tire(q, 'panne', 'vitre'); mod._tire(q, 'avion', 'cigale'); const suit = dit(); mod._tire(q, 'panne', ''); const rien = dit();
+  check('la panne choisie amène sa difficulté ; une difficulté plus douce la retire ; un autre avion la garde s’il peut l’avoir', [monte, reste, lache, suit, rien].join() === '3feu,4feu,1,1vitre,1', [monte, reste, lache, suit, rien]);
+}
 check('la démonstration arrive toute seule', (d => d.libre && d.demo === 'finale' && !d.depart && d.avion === 'comete')(mod._demo(mod._vide())));
 
 /* ============ ce qu’il reste à télécharger, dit juste ============ */
@@ -258,7 +258,7 @@ const V = { cigale: [50, 45], mistral: [80, 65], pelican: [65, 45], comete: [90,
 const piste = id => monde.pistes.find(q => q.id === id);
 const soucis = []; let garde = 1e9, nAnneaux = 0;
 /* les missions 16 à 33 ont leur propre contrôle de terrain dans tests/test_avion_urgences.js */
-M.filter(m => m.n <= 15).concat(mod.DEPARTS.map(q => ({ id: 'libre-' + q.id, avion: 'comete', depart: q.depart, etapes: [], libre: true }))).forEach(m => {
+M.filter(m => m.n <= 15).forEach(m => {
   const dit = (c, t) => { if (!c) soucis.push(m.id + ' : ' + t); };
   const dep = m.depart; let pos;
   if (dep.piste) {
@@ -268,7 +268,7 @@ M.filter(m => m.n <= 15).concat(mod.DEPARTS.map(q => ({ id: 'libre-' + q.id, avi
     pos = { x: fin.x, z: fin.z, cap: q.noms.indexOf(dep.sens) === 0 ? q.cap : (q.cap + 180) % 360 };
   } else {
     dit(dep.y - sol(dep.x, dep.z) > 60, 'départ trop bas');
-    dit(m.libre || dep.vitesse > 40, 'vitesse de départ');
+    dit(dep.vitesse > 40, 'vitesse de départ');
     pos = { x: dep.x, z: dep.z, cap: dep.cap };
   }
   m.etapes.forEach(e => {

@@ -306,10 +306,12 @@ async function reperes([penche, gaucher, assiste]) {
 
   await p.goto(URL);
   await p.evaluate(() => localStorage.setItem('gg-avion', JSON.stringify({ m: { envol: { e: 3 }, tour: { e: 3 } }, reglages: { qualite: 'eco', commande: 'doigt', unites: 'aviation' }, libre: {}, vus: {} })));
-  await p.click('.game-tile[data-g="avion"]'); await p.click('[data-a="onglet"][data-v="libre"]');
-  await p.click('[data-a="libre"][data-c="avion"][data-v="comete"]'); await p.click('[data-a="libre"][data-c="depart"][data-v="promenade"]'); await p.click('[data-a="decoller"]');
-  await p.waitForFunction(() => document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'));
-  if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.click('[data-a="decoller"]'); }
+  await p.click('.game-tile[data-g="avion"]'); await p.waitForSelector('.az-onglets');
+  /* en vol libre au-dessus de Nice, sans passer par le menu : aucune consigne de mission, rien de l’Europe à télécharger */
+  await p.evaluate(async () => {
+    const donnees = await GG.sim.charge.jeu('avion', {}), mission = { libre: true, id: 'libre', nom: 'Vol libre', lieu: 'En vol, baie des Anges', avion: 'comete', depart: { x: 3600, y: 450, z: 600, cap: 35 }, heure: 18.75, meteo: { nuages: 0.2, vent: { de: 60, force: 3, rafales: 0 } } };
+    await GG.sim.avionJeu.lancer({ mission, donnees, accord: 'ok', reglages: { qualite: 'eco', commande: 'doigt', unites: 'aviation', assistance: 'assiste', inclinaison: false, sensibilite: 1, essaiFait: true, vibrations: false }, noter: () => ({ etoiles: 0, gagnees: 0 }), regler: () => {}, surFin: () => {} });
+  });
   await p.waitForFunction(() => window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat());
   /* une image dessinée, puis plus de 3D : seuls les boutons et les textes nous intéressent */
   await p.evaluate(() => { GG.sim.test.avancer(3, true); const j = GG.sim.test.jeu(); j.dessiner(1 / 30); j.e.renderer.render = function () {}; });

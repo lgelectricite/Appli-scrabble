@@ -27,10 +27,10 @@ GG.sim.charge.scripts = () => Promise.resolve([]);
 const P = mod._plan, X = P.X, E = P.E, copie = o => JSON.parse(JSON.stringify(o)), propre = copie({ X, E });
 let graine = 7; const hasard = () => { graine = (graine * 1103515245 + 12345) & 0x7fffffff; return graine / 0x7fffffff; };
 const pige = l => l[Math.floor(hasard() * l.length)];
-/* une progression toute neuve, en Europe ; q : ce que l’on change au vol libre */
+/* une progression toute neuve ; q : ce que l’on change au vol libre */
 function neuf(q) {
   Object.assign(X, copie(propre.X), { etat: 'la' }); Object.assign(E, copie(propre.E)); laBase = B;
-  const p = mod._vide(); p.libre.ou = 'europe'; Object.assign(p.libre, q || {});
+  const p = mod._vide(); Object.assign(p.libre, q || {});
   mod._html(p, 'plan');                                              // le menu a maintenant cette progression en main
   return p;
 }
@@ -54,11 +54,10 @@ for (let k = 0; k < 20000; k++) {
   if (!sain || JSON.stringify(mod._planValide(JSON.parse(t))) !== t) tordus.push([o, a]);
 }
 check('20 000 plans abîmés : ' + gardes + ' gardés, tous sains, et relus deux fois ils ne bougent plus', gardes > 3000 && !tordus.length, tordus[0]);
-const vieux = mod._assainit({ libre: { avion: 'mistral', depart: 'monaco', heure: 10 } }).libre, voisin = mod._assainit({ libre: { ou: 'lune', plan: 'Rome' } }).libre, tout = mod._assainit({ libre: { ou: 'europe', plan: copie(bon) } });
-check('un vol libre d’avant l’Europe reste sur la Côte d’Azur, sans plan', vieux.ou === 'azur' && vieux.plan === null && vieux.avion === 'mistral' && vieux.depart === 'monaco' && voisin.ou === 'azur' && voisin.plan === null);
-check('l’Europe et son plan se gardent d’une fois sur l’autre', tout.libre.ou === 'europe' && JSON.stringify(tout.libre.plan) === JSON.stringify(bon) && JSON.stringify(mod._assainit(copie(tout))) === JSON.stringify(tout));
-const azur = mod._libre(mod._vide());
-check('sur la Côte d’Azur, rien ne change : pas un mot de l’Europe dans la mission', !azur.europe && !azur.plan && !azur.navigation && azur.id === 'libre' && azur.lieu === 'En vol, baie des Anges' && azur.depart.y === 450, azur);
+const vieux = mod._assainit({ libre: { ou: 'azur', avion: 'mistral', depart: 'monaco', heure: 10, panne: 'surprise' } }).libre, garde86 = mod._assainit({ libre: { ou: 'azur', avion: 'comete', plan: copie(bon) } }).libre, voisin = mod._assainit({ libre: { ou: 'lune', plan: 'Rome' } }).libre, tout = mod._assainit({ libre: { ou: 'europe', plan: copie(bon) } });
+check('qui volait sur la Côte d’Azur garde son avion, son heure et son plan ; le reste s’oublie', vieux.avion === 'mistral' && vieux.heure === 10 && vieux.plan === null && JSON.stringify(garde86.plan) === JSON.stringify(bon) && voisin.plan === null && [vieux, garde86, voisin].every(l => Object.keys(l).sort().join() === 'avion,casse,ciel,froid,heure,plan,vent'), [vieux, garde86, voisin]);
+check('le plan se garde d’une fois sur l’autre', JSON.stringify(tout.libre.plan) === JSON.stringify(bon) && JSON.stringify(mod._assainit(copie(tout))) === JSON.stringify(tout));
+check('sans plan, pas de vol', mod._libre(neuf()) === null);
 
 /* ============ les voyages tout prêts ============ */
 console.log('--- Les voyages tout prêts ---');
@@ -75,7 +74,7 @@ V.forEach(v => {
   l.ciel = 'reelle'; P.voyage(v); dit(l.ciel === 'reelle', 'le vrai temps doit rester choisi');
   dits.push(v.id + ' ' + kmDe(r).toFixed(0) + ' km ' + minDe(r).toFixed(0) + ' min');
 });
-check('dix voyages, deux par avion, identifiants et trajets tous différents', V.length === 10 && Object.keys(mod.AVIONS).every(k => V.filter(v => v.avion === k).length === 2) && new Set(V.map(v => v.id)).size === 10 && new Set(V.map(v => v.de + v.vers)).size === 10);
+check('onze voyages, au moins deux par avion, identifiants et trajets tous différents, la Côte d’Azur en tête', V.length === 11 && Object.keys(mod.AVIONS).every(k => V.filter(v => v.avion === k).length >= 2) && new Set(V.map(v => v.id)).size === 11 && new Set(V.map(v => v.de + v.vers)).size === 11 && V[0].de === 'LFMN' && V[0].vers === 'LFMD');
 check('tous se volent, par tous les vents et sans une alerte, à 15 % près de ce qu’ils annoncent (' + dits.join(' ; ') + ')', !soucis.length, soucis);
 
 /* ============ les gestes ============ */
@@ -300,9 +299,9 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
     p = neuf(); laBase = null; const h = voit('vol refusé, sans la base ' + vol, p, 'libre', { erreur: raison, europe: { etat: 'manque', manque: 3.6e6, erreur: '' } }), i = h.indexOf('role="alert">' + raison + '</p>'); laBase = B; localStorage.removeItem('gg-avion-vol');
     if (i < 0 || h.indexOf(raison, i + 99) > 0 || h.lastIndexOf(vol ? '<section class="az-conseil az-reprise">' : '<div class="az-bas">', i) < 0 || h.indexOf(vol ? 'data-a="reprend"' : 'data-a="eu-prend"', i) < 0 || vol && h.indexOf('</section>') < i) muets.push('sans la base ' + vol);
   });
-  ['europe', 'azur'].forEach(ou => {      // un autre vol attend : la raison ne se dit pas deux fois
-    localStorage.setItem('gg-avion-vol', garde); p = neuf({ ou }); if (ou === 'europe') cas.vol(); else laBase = null; const h = voit('vol refusé, un autre attend, ' + ou, p, 'libre', { erreur: raison }); laBase = B; localStorage.removeItem('gg-avion-vol');
-    if (h.split(raison).length !== 2 || !/data-a="reprend"/.test(h)) muets.push('un autre vol attend, ' + ou);
+  ['avec', 'sans'].forEach(base => {      // un autre vol attend : la raison ne se dit pas deux fois
+    localStorage.setItem('gg-avion-vol', garde); p = neuf(); if (base === 'avec') cas.vol(); else laBase = null; const h = voit('vol refusé, un autre attend, ' + base + ' la base', p, 'libre', { erreur: raison }); laBase = B; localStorage.removeItem('gg-avion-vol');
+    if (h.split(raison).length !== 2 || !/data-a="reprend"/.test(h)) muets.push('un autre vol attend, ' + base + ' la base');
   });
   check('un vol qui n’a pas pu partir : la raison se lit une fois, juste au-dessus de la touche, quel que soit le plan du menu', !muets.length, muets);
 }
@@ -311,8 +310,8 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
   check('distance, durée et carburant du vol, en kilomètres ou en milles', t.indexOf(Math.round(v.longueur / 1000).toString().replace(/\B(?=(\d{3})+$)/g, '\u202f') + '\u00a0km') > 0 && /1\u00a0h\u00a0\d\d/.test(t) && t.indexOf('⛽\u00a0' + (v.consomme / 1000).toFixed(1).replace('.', ',') + '\u00a0t') > 0 && nm.indexOf(Math.round(v.longueur / 1852) + '\u00a0NM') > 0, [t, nm]);
   p = neuf({ avion: 'comete', froid: true }); cas.vol(); const froid = mod._html(p, 'plan'); p.libre.froid = false; const chaud = mod._html(p, 'plan'); p.libre.froid = true; p.libre.plan.debut = 'vol'; const vol = mod._html(p, 'plan');
   check('moteurs éteints ou en marche : la page le dit', /moteurs éteints/.test(froid) && !/en marche/.test(froid) && /en marche/.test(chaud) && !/éteints/.test(chaud) && !/éteints|en marche/.test(vol));
-  const vents = ou => { p = neuf({ ou, ciel: 'beau' }); return (mod._html(p, 'libre').match(/data-c="vent"[^>]*>[^<]*/g) || []).map(t => t.replace(/.*>/, '')); }, europe = vents('europe'), azur = vents('azur');
-  check('le mistral ne souffle qu’en Provence', azur.indexOf('Mistral') >= 0 && europe.indexOf('Mistral') < 0 && europe.indexOf('Fort') >= 0 && europe.length === azur.length, [azur, europe]);
+  p = neuf({ ciel: 'beau' }); const vents = (mod._html(p, 'libre').match(/data-c="vent"[^>]*>[^<]*/g) || []).map(t => t.replace(/.*>/, ''));
+  check('le vent le plus fort s’appelle « Fort » : le mistral ne souffle qu’en Provence', vents.length === 4 && vents[3] === 'Fort', vents);
 }
 { // un téléphone qui ne lit pas les photos les plus fines : c’est dit une fois, là où l’Europe s’obtient et là où elle se range
   const phrase = /Ce téléphone ne lit pas les photos les plus fines/g, ou = flou => { p = neuf(); laBase = null; const h = voit('invitation', p, 'libre', { europe: { etat: 'manque', manque: 3.6e6, flou } }); laBase = B; return [h, voit('place', p, 'reglages', { europe: { flou, place: { octets: 3.5e6, plafond: 1.5e8 } } })].map(t => (t.match(phrase) || []).length).join(); };
@@ -332,7 +331,7 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
     return mod.AVIONS[k].fiche.length;
   });
   check('les fiches disent la vérité du simulateur (' + fiches.reduce((a, b) => a + b, 0) + ' chiffres)', fiches.length === 5 && !faux.length, faux);
-  const T = unites => { p = neuf({ ou: 'azur', avion: 'comete' }); p.reglages.unites = unites; const h = mod._html(p, 'libre'); return (h.match(/Montée<\/small><b>([^<]*)/) || [])[1]; };
+  const T = unites => { p = neuf({ avion: 'comete' }); p.reglages.unites = unites; const h = mod._html(p, 'libre'); return (h.match(/Montée<\/small><b>([^<]*)/) || [])[1]; };
   check('la montée se lit dans les unités du joueur', T('metrique') === '25\u00a0m/s' && T('aviation') === '4\u202f900\u00a0ft/min', [T('metrique'), T('aviation')]);
 }
 { // les réglages
@@ -389,7 +388,14 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
   check('un vol sans destination se reprend aussi, et dit où il est', /<b>Vol libre<\/b><p>Comète · près de Lyon<\/p>/.test(pres) && /Reprendre ce vol/.test(pres), pres.match(/az-reprise.{0,160}/));
   check('… sans position lisible, ou l’Europe pas encore dépliée, il vous attend', [promene('x', null), promene(0, 0, { passages: null }), promene(0, 0, { passages: [] }), (laBase = null, localStorage.setItem('gg-avion-vol', vol({ cible: { europe: true, avion: 'comete', nom: 'Vol libre' }, reste: null })), mod._html(p, 'libre'))].every(t => /Comète · un vol vous attend/.test(t))); laBase = B;
   check('… et jamais s’il est abîmé', [null, '', '{', 'null', '5', '[]', '{"v":1}', vol({ v: 2 }), vol({ cible: null }), vol({ cible: { avion: 'zenith' } }), vol({ cible: { europe: true, avion: 'fusee' } }), vol({ quand: 'hier' })].every(t => !voir(t)));
-  p = neuf(); p.libre.ou = 'azur'; localStorage.setItem('gg-avion-vol', vol()); check('… même quand le vol libre est resté sur la Côte d’Azur', /data-a="reprend"/.test(voit('reprise, Côte d’Azur', p, 'libre'))); localStorage.removeItem('gg-avion-vol');
+}
+{ // la page Vol libre : l’Europe, et rien d’autre à choisir ; ce que l’on aimait de l’ancienne page y est encore
+  p = neuf({ avion: 'comete' }); const la = mod._html(p, 'libre'); laBase = null; const pas = mod._html(p, 'libre', null, { europe: { etat: 'manque', manque: 3.6e6 } }); laBase = B; p.libre.avion = 'zenith'; const grand = mod._html(p, 'libre');
+  check('Vol libre s’ouvre droit sur la carte d’Europe : plus de « Côte d’Azur » à choisir', [la, pas].every(h => !/data-c="(ou|depart|panne)"/.test(h) && !/Côte d’Azur/.test(h.replace(/<[^>]*>/g, ' '))) && /data-a="plan"/.test(la) && /data-a="eu-prend"/.test(pas));
+  check('… « Il se pose tout seul » et la fiche de l’avion y sont', /data-a="demo".*La Comète arrive à Nice/.test(la) && /data-a="demo"/.test(pas) && /data-a="demo".*Le Zénith arrive à Nice/.test(grand) && /Sa fiche technique<\/summary><p class="az-brief">[^<]{30}/.test(la) && (la.match(/ sur 5"/g) || []).length >= 3);
+  const loinDeLa = mod._libre((P.voyage(V[0]), p)); check('… et une balade de Nice à Cannes, au départ de la vraie piste', loinDeLa.nom === 'Nice → Cannes' && loinDeLa.avion === 'cigale' && !P.loin(loinDeLa), loinDeLa.nom);
+  p = neuf({ casse: false, avion: 'cigale' }); P.touche(A('LFMN'), {}); const coupee = mod._libre(p).incassable; p.libre.casse = true; check('la rupture coupée part avec le vol', coupee === true && mod._libre(p).incassable === false);
+  p.libre.heure = -1; const mt = mod._libre(p), n = new Date(), e = Math.abs(mt.heure - n.getHours() - n.getMinutes() / 60); check('« Maintenant » : l’heure du téléphone', mt.heure >= 0 && mt.heure < 24 && (e < 0.05 || e > 23.9), mt.heure);
 }
 { // un enfant qui touche à tout : le moindre bouton des pages, un aéroport, une piste, un endroit de la carte, dans n’importe quel ordre
   const GRANDS = B.aeroports.filter(a => a.genre || a.ligne), AILLEURS = /^(plan|plan-zoom|plan-cadre|plan-efface|plan-ciel|decoller|retour|eu-.*)$/, clair = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'), plaintes = []; let vols = 0, refus = 0, n = 0;

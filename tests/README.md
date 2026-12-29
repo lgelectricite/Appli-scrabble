@@ -186,7 +186,7 @@ node tests/browser/test_v2_reseau.js   # coupures et reprises
 
 # Ciel d’Azur
 node tests/browser/test_avion.js       # au doigt : menu (premier vol, mise à jour, réseau coupé, téléphone plein), vol, pause, accident, bilan,
-                                       # vol libre avec les cinq avions, panne traitée à la console, leviers du poste, film, pilote automatique
+                                       # les cinq avions dehors et au poste, vol libre, panne au choix, panne traitée à la console, leviers du poste, film, pilote automatique
 node tests/browser/test_avion_inclinaison.js  # en inclinant : faux capteur et question d’iOS (GG_CAPTURES=dossier garde les images)
 node tests/browser/test_avion_console.js      # le tableau de commandes tactile
 node tests/browser/test_avion_messages.js     # les messages courts : chaque bouton martelé, une seule ligne, en haut, jamais répétée ; téléphone couché, le titre

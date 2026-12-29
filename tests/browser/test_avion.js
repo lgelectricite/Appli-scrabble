@@ -148,27 +148,37 @@ async function menu(browser) {
   check('urgence surprise : la difficulté et l’avion choisis, une autre à chaque tirage', o.m.tirage && o.m.niveau === 4 && o.m.avion === 'zenith' && t1 !== t2, [o.m.niveau, o.m.avion]);
   await p.click('[data-a="retour"]');
 
-  /* le vol libre */
+  /* une panne au choix : c’est elle qui part, et elle amène sa difficulté */
+  await onglet('urgences');
+  const tire = (c, v) => p.click('[data-a="tirage"][data-c="' + c + '"][data-v="' + v + '"]');
+  await tire('avion', 'comete'); await tire('niveau', '1'); await tire('panne', '?'); await tire('panne', 'feu');
+  check('une panne au choix : elle se coche, et la difficulté suit', await p.locator('[data-c="panne"][data-v="feu"]').getAttribute('aria-pressed') === 'true' && (await lis()).tirage.niveau === 3, (await lis()).tirage);
+  await p.click('.az-bas [data-a="tirer"]'); await p.waitForSelector('[data-a="decoller"]');
+  o = await vole('[data-a="decoller"]');
+  check('… et c’est la bonne qui part, avec le bon avion', o.m.tirage && o.m.sensation === 'feu' && o.m.avion === 'comete', [o.m.sensation, o.m.avion]);
+  await p.click('[data-a="retour"]');
+  check('le retour ramène aux urgences', await p.locator('.az-onglets .on').getAttribute('data-v') === 'urgences');
+  await tire('panne', '');
+
+  /* le vol libre : l’Europe, qu’un premier geste télécharge ; « Il se pose tout seul » n’en a pas besoin */
   await onglet('libre');
+  check('Vol libre s’ouvre sur l’Europe, sans rien d’autre à choisir', await p.locator('[data-a="eu-prend"]').count() === 1 && !await p.locator('[data-c="ou"], [data-c="depart"], [data-c="panne"]').count());
+  o = await vole('[data-a="demo"]');
+  check('« Il se pose tout seul » : la démonstration, sans l’Europe', o.m.demo === 'finale' && o.m.avion === 'comete');
+  await p.click('[data-a="retour"]');
+  await p.click('[data-a="eu-prend"]'); await p.waitForSelector('.az-plan'); await p.click('.az-plan [data-a="retour"]'); await p.waitForSelector('[data-a="voyage"]');
+  await p.click('[data-a="voyage"][data-v="riviera"]'); await p.waitForSelector('.az-planc');
+  if (await p.locator('.az-plan').count()) { await p.click('.az-plan [data-a="retour"]'); await p.waitForSelector('[data-c="ciel"]'); }
   const met = (c, v) => p.click('[data-a="libre"][data-c="' + c + '"][data-v="' + v + '"]');
-  await met('avion', 'zenith'); await met('depart', 'nice'); await met('heure', '22.5'); await met('ciel', 'orage'); await met('vent', 'mistral');
+  await met('avion', 'zenith'); await met('heure', '22.5'); await met('ciel', 'orage'); await met('vent', 'mistral');
   await p.click('[data-a="bascule"][data-c="froid"], [data-a="libre"][data-c="froid"]');
   o = await vole('.az-bas [data-a="decoller"]');
-  check('vol libre : Zénith, piste, nuit, orage, mistral, moteurs éteints', o.m.libre && o.m.avion === 'zenith' && !!o.m.depart.piste && o.m.heure === 22.5 && o.m.meteo.type === 'orage' && o.m.meteo.vent.force >= 10 && o.m.froid === true, o.m);
+  check('vol libre : Nice → Cannes, Zénith, piste, nuit, orage, vent fort, moteurs éteints', o.m.libre && o.m.europe && o.m.avion === 'zenith' && !!o.m.depart.piste && o.m.heure === 22.5 && o.m.meteo.type === 'orage' && o.m.meteo.vent.force >= 10 && o.m.froid === true, o.m && { avion: o.m.avion, depart: o.m.depart, heure: o.m.heure, meteo: o.m.meteo, froid: o.m.froid });
   check('aucun temps réel demandé sans qu’on le veuille', meteo === 0, meteo);
   await met('ciel', 'reelle'); await p.waitForFunction(() => /24/.test((document.querySelector('.az-vrai') || {}).textContent || ''));
   o = await vole('.az-bas [data-a="decoller"]');
   check('« Le vrai temps » : lu une fois, affiché avec sa source, et donné au vol', meteo === 1 && /Open-Meteo/.test(await texte('.az-vrai')) && Math.abs(o.m.meteo.vent.force - 6) < 0.6 && o.m.meteo.temperature > 20, [meteo, o.m.meteo]);
-  await met('ciel', 'beau'); await met('avion', 'comete'); await met('panne', '?'); await met('panne', 'feu');
-  await p.click('[data-a="panne"]'); await p.waitForSelector('[data-a="decoller"]');
-  o = await vole('[data-a="decoller"]');
-  check('une panne au choix : la bonne, avec le bon avion', o.m.tirage && o.m.sensation === 'feu' && o.m.avion === 'comete', [o.m.sensation, o.m.avion]);
-  await p.locator('.azur [data-a="tirer"]').last().click(); await attends(80); o = await vole('[data-a="decoller"]');
-  check('« Une autre urgence » reste dans le vol libre : même avion, et la rupture en vol réglée pareil', o.m.tirage && o.m.avion === 'comete' && o.m.incassable === false, [o.m.sensation, o.m.avion, o.m.incassable]);
-  await p.click('[data-a="retour"]');
-  check('le retour ramène au vol libre', await p.locator('.az-onglets .on').getAttribute('data-v') === 'libre');
-  o = await vole('[data-a="demo"]');
-  check('« Il se pose tout seul » : la démonstration', o.m.demo === 'finale' && o.m.avion === 'comete');
+  await met('ciel', 'beau');
 
   /* les réglages et le carnet */
   await onglet('reglages');
@@ -601,14 +611,12 @@ async function menu(browser) {
   f = await fuites();
   check('l’écran est rangé après chacun de ces vols', f.toiles === toilesAvant && f.sim === 0 && !f.actuel && await p.locator('.sk, .av-film, .av-ellipse').count() === 0, f);
 
-  /* ---------- vol libre, chaque avion ---------- */
-  console.log('--- Vol libre ---');
+  /* ---------- chaque avion, au-dessus de la Côte d’Azur (le décor des missions) ---------- */
+  console.log('--- Chaque avion ---');
   await p.click('[data-a="retour"]');
   await p.click('[data-a="onglet"][data-v="libre"]');
   for (const id of ['cigale', 'mistral', 'pelican', 'comete', 'zenith']) {
-    await p.click('[data-a="libre"][data-c="avion"][data-v="' + id + '"]');
-    await p.click('[data-a="libre"][data-c="depart"][data-v="promenade"]');
-    await decolle();
+    await lance(libre(id, { heure: 18.75, depart: { x: 3600, y: 450, z: 600, cap: 35 } }));
     s = await etat();
     const dehors = await couleurs();
     await p.evaluate(() => { GG.sim.test.camera('pilote'); GG.sim.test.avancer(4, true); });

@@ -2077,7 +2077,7 @@
       '<div class="av-alarme" role="alert"><b></b><span></span></div>' +
       '<div class="av-toasts" role="status"><p class="av-toast"></p></div>' +
       '<div class="av-bas"><div class="av-conseil"><span></span><button type="button" class="av-conseil-b"></button></div>' +
-      '<div class="av-barre"><div class="av-capb"><small>Cap</small><b></b></div><div class="av-vit"><small>Vitesse</small><b></b><em></em></div><div class="av-alt"><small></small><b></b><em></em></div><div class="av-vz"><small>Montée</small><b></b><em></em></div></div></div>' +
+      '<div class="av-barre"><div class="av-capb"><small>Cap</small><b></b></div><div class="av-vit"><small>Vitesse</small><b></b><em></em></div><div class="av-alt"><small></small><b></b><em></em></div><div class="av-vz"><small>Vario</small><b></b><em></em></div></div></div>' +
       '<div class="av-horizon"><i></i><i></i></div>' +
       '<svg class="av-vecteur" viewBox="0 0 48 24" aria-hidden="true"><path d="M2 12h13M33 12h13M24 3V-2" /><circle cx="24" cy="12" r="7"/></svg>' +
       '<div class="av-fleche"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l15 27-15-7-15 7z"/></svg></div><div class="av-fleche-d"></div>' +

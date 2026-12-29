@@ -114,9 +114,9 @@ function defauts() {
   /* ---------- la première visite ---------- */
   console.log('--- La première visite ---');
   await p.goto(ADRESSE); await entre(); await onglet('libre');
-  check('Vol libre s’ouvre sur la Côte d’Azur, et rien de l’Europe n’est encore réveillé', await p.locator('[data-c="ou"][data-v="azur"]').getAttribute('aria-checked') === 'true' && !europe.length && await p.evaluate(() => !GG.sim.europe && !GG.sim.navigation && !GG.sim.carte), europe);
+  await p.waitForSelector('[data-a="eu-prend"]');
+  check('Vol libre s’ouvre sur l’Europe : plus rien à choisir entre elle et la Côte d’Azur, et aucune de ses données n’est encore prise', !await p.locator('[data-c="ou"], [data-c="depart"]').count() && !europe.length, europe);
   await p.route(/\/data\/europe\/base\.bin/, r => r.abort());
-  await p.click('[data-c="ou"][data-v="europe"]'); await p.waitForSelector('[data-a="eu-prend"]');
   check('« Toute l’Europe » se télécharge une seule fois, et l’on sait combien elle pèse', /Télécharger l’Europe \d+(,\d)? Mo, une seule fois/.test(await texte('.az-invite')), await texte('.az-invite'));
   await mesure('invitation');
   await p.click('[data-a="eu-prend"]'); await p.waitForSelector('.az-invite .az-bas [role="alert"]');
@@ -270,7 +270,6 @@ function defauts() {
   check('l’Europe se propose de nouveau, et le plan attend', await dit('.az-invite', /Votre plan « Athènes → Santorin » vous attend.*Télécharger l’Europe/) && !await p.locator('.az-bas-tx.non').count(), await texte('.az-invite'));
   await coince(); await p.click('[data-a="eu-prend"]'); await p.waitForSelector('.az-planc');
   check('le réseau revenu, elle se télécharge, et plus rien ne parle de panne', await p.locator('.az-reprise').count() === 1 && !await p.locator('.az-bas-tx.non').count() && await p.locator('.az-bas [data-a="decoller"]').count() === 1, await texte('.azur'));
-  await p.click('[data-c="ou"][data-v="azur"]'); check('« Côte d’Azur » : le vol libre de toujours', await p.locator('[data-a="libre"][data-c="depart"]').count() > 3 && !await p.locator('.az-invite, .az-planc').count());
 
   /* l’appli a changé de version pendant qu’on préparait son vol : la page se recharge avant de mêler les fichiers des deux, et l’on y revient */
   console.log('--- Une nouvelle version de l’appli ---');
@@ -278,17 +277,16 @@ function defauts() {
     await p.waitForFunction(() => GG.sim.ecran && GG.sim.commandes);      // pris d’avance par le menu : c’est le geste qui doit recharger, pas eux
     await p.evaluate(() => { window.AVANT = true; GG.versionNeuve = true; }); await p.click(s);
     const la = await p.waitForFunction(() => !window.AVANT && document.querySelector('.azur'), null, { timeout: 30000 }).then(() => true, () => false);
-    return la && await dit(sel, re) && await p.evaluate(v => { const V = GG.byId.avion._vue(); return V.vue === v && V.onglet === 'libre' && V.prog.libre.ou === 'europe' && !V.erreur && !document.getElementById('sim-plein'); }, vue);
+    return la && await dit(sel, re) && await p.evaluate(v => { const V = GG.byId.avion._vue(); return V.vue === v && V.onglet === 'libre' && !V.erreur && !document.getElementById('sim-plein'); }, vue);
   };
   await p.reload(); await entre();
-  check('« Toute l’Europe » : on retrouve l’Europe et son plan', await recharge('[data-c="ou"][data-v="europe"]', 'accueil', '.az-planc', /Votre plan de vol Athènes → Santorin/), await texte('.azur'));
   check('« Reprendre ce vol » : il est toujours là, à reprendre', await recharge('[data-a="reprend"]', 'accueil', '.az-reprise', /Athènes → Santorin.*il restait 90 km Reprendre ce vol/), await texte('.azur'));
   await p.click('[data-a="plan"]'); await p.waitForSelector('.az-plan .az-bas [data-a="decoller"]');
   check('« Décoller » : on retrouve la page du plan, prête à décoller', await recharge('.az-bas [data-a="decoller"]', 'plan', '.az-plan .az-bas', /Athènes → Santorin.*Décoller/), await texte('.azur'));
 
   /* un téléphone neuf, un premier vol qui ne passe pas chez nous */
   console.log('--- Un premier vol loin de la Côte d’Azur ---');
-  await p.evaluate(async () => { localStorage.clear(); for (const c of await caches.keys()) await caches.delete(c); }); await p.reload(); await entre(); await onglet('libre'); await p.click('[data-c="ou"][data-v="europe"]'); await p.click('[data-a="eu-prend"]'); await p.waitForSelector('.az-plan'); await enPlace();
+  await p.evaluate(async () => { localStorage.clear(); for (const c of await caches.keys()) await caches.delete(c); }); await p.reload(); await entre(); await onglet('libre'); await p.click('[data-a="eu-prend"]'); await p.waitForSelector('.az-plan'); await enPlace();
   await doigt('LFPG'); await dit('.az-bout.de', /Paris/); await doigt('EGLL'); await dit('.az-bas', /Paris → Londres .*Décoller/); azur.length = 0; await p.click('.az-bas [data-a="decoller"]'); await p.waitForSelector('[data-a="telecharger"]');
   check('Paris → Londres : on n’annonce que les avions et leurs postes', /Les avions et leurs postes de pilotage/.test(await texte('.az-prep')) && !/Côte d’Azur/.test(await texte('.az-prep')), await texte('.az-prep'));
   await mesure('avant un premier vol lointain'); await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]', { timeout: 120000 });

@@ -382,7 +382,7 @@ d’un dixième il posait le Zénith deux fois plus dur. À soixante images par 
     carte d’un accident, c’est le dernier passage. En inclinant, le neutre se prend quand le rideau se lève.
     Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
     seconde, faisait tomber la page (version 68).
-    En vol libre, quand l’Europe est à portée, ce bord n’en est plus un : la partie propose d’y continuer (`docs/EUROPE.md`, § 5.9).
+    Le vol libre du menu est un vol d’Europe (version 86) : ce bord n’y existe pas, les limites sont celles de l’Europe (`docs/EUROPE.md`, § 5.9).
 Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
 
 ## 7. Les missions de Ciel d’Azur
@@ -415,7 +415,8 @@ anneau déplacé met sur la route. Un avion de ligne trop rapide ne tient pas un
 14. **Dans le brouillard** (Ligne, Comète) : approche aux instruments (ILS), piste visible au dernier moment.
 15. **Le grand vol** (Ligne, Comète) : vol complet, décollage, tour par Monaco, retour.
 
-Vol libre ouvert dès le début : avion, lieu de départ, heure, météo.
+Vol libre ouvert dès le début, partout en Europe : plan de vol sur la carte ou voyage tout prêt, avion, heure, météo (`docs/EUROPE.md`, § 5.10).
+Urgences : celle du jour, ou une urgence tirée au hasard selon la difficulté et l’avion ; la panne aussi peut se choisir, et elle amène alors sa difficulté.
 
 ## 8. Direction artistique
 
@@ -515,7 +516,8 @@ Les petits avions ont une version réduite (moteur, essence, batterie, volets, t
 ```
 var p = GG.sim.pilote.creer(id)
 p.engager(bool) ; p.mode({vitesse: m/s|null, cap: deg|null, route: plan|null, altitude: m|null, vz: m/s|null, approche: idPiste|null})
-p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette, direct vrai s’il pilote) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
+p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette, direct vrai s’il pilote ; quand il faut ralentir plus que le ralenti ne le permet,
+    l’automanette sort juste ce qu’il faut d’aérofreins et ne remet pas de gaz contre eux) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
 p.debraye                     raison, s’il a rendu la main (panne, manche tenu, hors domaine) — jamais en silence
 p.guide(a, milieu) → {ecartLateral, ecartVertical, distance, tangageVise, roulisVise}   directeur de vol, même débrayé
 GG.sim.pilote.plan({de, vers, par}) → {points:[{nom, x, z, alt, vitesse}]}

@@ -186,7 +186,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-av { position: relative; display: block; height: 46px; border-radius: 11px; overflow: hidden; background: #2f6fa8; } .six .az-av { height: 58px; } .az-av.de { display: grid; place-items: center; font-size: 30px; background: linear-gradient(135deg, #7d3fd1, #2447c9); }
 .az-av .az-photo { transform: scale(1.35); }
 .az-avions b { display: block; margin-top: 5px; font-family: var(--f-titre); font-weight: 600; font-size: 14px; line-height: 1.1; } .six b { font-size: 15px; }
-.az-avions .on, .az-departs .on, .az-choix .on { border-color: #7fd6ff; background: linear-gradient(180deg, rgba(76, 195, 255, .4), rgba(22, 87, 201, .4)); box-shadow: 0 5px 14px rgba(6, 40, 110, .4); }
+.az-avions .on, .az-choix .on { border-color: #7fd6ff; background: linear-gradient(180deg, rgba(76, 195, 255, .4), rgba(22, 87, 201, .4)); box-shadow: 0 5px 14px rgba(6, 40, 110, .4); }
 .az-fiche-t { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-top: 4px; }
 .az-fiche-t div { padding: 7px 10px; border-radius: 13px; background: var(--glass); border: 1px solid var(--stroke); }
 .az-fiche-t small, .az-notes small { display: block; font-size: 14px; font-weight: 600; color: var(--txt-2); line-height: 1.2; }
@@ -196,22 +196,17 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-notes i { width: 15px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .16); } .az-notes i.ok { background: linear-gradient(90deg, #ffd76a, #ffa62b); }
 .az-plus { margin-top: 12px; } .az-plus summary { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 15.5px; font-weight: 800; color: #9fe0ff; cursor: pointer; list-style: none; } .az-plus summary::-webkit-details-marker { display: none; }
 .az-plus summary::before { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 3px 3px 0; border-radius: 1px; transform: rotate(-45deg); transition: transform .2s; } .az-plus[open] summary::before { transform: rotate(45deg); }
-.az-departs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-.az-departs button { min-height: 60px; padding: 8px 11px; text-align: left; border-radius: 15px; border: 1.5px solid var(--stroke); background: var(--glass); }
-.az-departs b { display: block; font-size: 15px; line-height: 1.2; } .az-departs small { display: block; font-size: 14px; color: var(--txt-2); line-height: 1.25; margin-top: 2px; }
 .az-choix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .az-choix.quatre { grid-template-columns: repeat(4, 1fr); } .az-choix.pannes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 8px; }
 .az-choix button { min-width: 0; min-height: 58px; padding: 6px 3px; border-radius: 14px; border: 1.5px solid var(--stroke); background: var(--glass); font-size: 14px; font-weight: 800; line-height: 1.15; letter-spacing: -.1px; }
 .az-choix span { display: block; font-size: 21px; line-height: 1.25; }
 .az-choix.pannes button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 10px; text-align: left; font-size: 14.5px; }
 .az-vrai { margin-top: 9px; padding: 11px 14px; border-radius: 15px; background: rgba(76, 195, 255, .14); border: 1px solid rgba(127, 214, 255, .34); } .az-vrai p { margin: 0; font-size: 15px; line-height: 1.45; } .az-vrai small { display: block; margin-top: 4px; font-size: 14px; color: var(--txt-2); }
-.az-pluie { position: absolute; inset: 0; opacity: .5; background: repeating-linear-gradient(101deg, transparent 0 9px, rgba(255, 255, 255, .5) 9px 10px, transparent 10px 17px); }
 
 /* ---------------- l’Europe : l’invitation, le plan de vol ---------------- */
-.az-ou { display: grid; gap: 11px; margin: 2px 0 13px; } .az-ou .az-seg button { min-height: 50px; font-size: 16.5px; }
-.az-reprise { margin: 0; padding: 12px 15px 13px; background: linear-gradient(135deg, rgba(255, 215, 106, .22), rgba(255, 166, 43, .08)); border-color: rgba(255, 215, 106, .5); } .az-reprise b { font-family: var(--f-titre); font-weight: 600; font-size: 19px; line-height: 1.15; } .az-reprise p { margin: 2px 0 10px; }
+.az-reprise { margin: 2px 0 13px; padding: 12px 15px 13px; background: linear-gradient(135deg, rgba(255, 215, 106, .22), rgba(255, 166, 43, .08)); border-color: rgba(255, 215, 106, .5); } .az-reprise b { font-family: var(--f-titre); font-weight: 600; font-size: 19px; line-height: 1.15; } .az-reprise p { margin: 2px 0 10px; }
 .az-reprise div { display: flex; flex-wrap: wrap; gap: 6px 10px; } .azur .az-reprise .btn { width: auto; min-height: 46px; padding: 8px 18px; font-size: 16px; }
 
-.az-invite { text-align: center; } .az-invite h2 { margin: 16px 0 6px; font-size: 26px; line-height: 1.12; } .az-invite p { margin: 0 6px 14px; font-size: 16.5px; line-height: 1.45; } .az-invite .hint { margin: 0 6px; font-size: 15px; } .azur .az-invite .az-go { flex-direction: column; gap: 0; }
+.az-invite { text-align: center; } .az-invite + .az-demo { margin-top: 18px; } .az-invite h2 { margin: 16px 0 6px; font-size: 26px; line-height: 1.12; } .az-invite p { margin: 0 6px 14px; font-size: 16.5px; line-height: 1.45; } .az-invite .hint { margin: 0 6px; font-size: 15px; } .azur .az-invite .az-go { flex-direction: column; gap: 0; }
 .az-invite-im { position: relative; height: 250px; height: clamp(104px, calc(100dvh - 460px), 270px); overflow: hidden; border-radius: 24px; background: linear-gradient(180deg, #1b74ab, #0f5485); box-shadow: var(--ombre-2), inset 0 0 0 1.5px rgba(255, 255, 255, .2); }
 .az-eu-svg { position: absolute; inset: 0; width: 100%; height: 100%; } .az-eu-terre { filter: drop-shadow(1.5px 2.5px 0 rgba(6, 40, 74, .6)); }
 .azur .az-go small { display: block; margin-top: 1px; font-family: var(--f-texte); font-size: 15.5px; font-weight: 800; line-height: 1.2; }
@@ -365,7 +360,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-plan > .az-plan-carte { position: sticky; top: calc(var(--az-tete) + 4px); grid-column: 1; grid-row: 1 / 5; height: calc(100vh - var(--az-tete) - 14px); height: calc(100dvh - var(--az-tete) - 14px); }
   .az-plan .az-bas { grid-row: 4; display: flex; align-items: center; gap: 12px; width: auto; margin: 0 0 calc(-20px - env(safe-area-inset-bottom)); padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); } .az-plan .az-bas > * { flex: 1 1 0; min-width: 0; } .az-plan .az-bas-tx { display: block; margin: 0 0 0 4px; } .azur .az-plan .az-bas .az-go { padding: 6px 10px; font-size: 20.5px; } .azur .az-plan .az-bas .az-go.long { flex-grow: 1.3; font-size: 17.5px; line-height: 1.2; } .az-bas-tx span { display: block; } .az-plan .az-bas-tx.non { margin: 0; }
   /* le plan se lit au-dessus de la grande touche, sans rien faire défiler : la carte se tasse, ce qui peut gâcher le vol passe devant la distance */
-  div.az-ou { margin-bottom: 10px; } .az-ou .az-seg button { min-height: 46px; } .az-planc { display: flex; flex-direction: column; } .az-planc-im { flex: none; height: 114px; height: clamp(88px, calc(100dvh - 328px), 150px); }
+  .az-reprise { margin-bottom: 10px; } .az-planc { display: flex; flex-direction: column; } .az-planc-im { flex: none; height: 114px; height: clamp(88px, calc(100dvh - 302px), 176px); }
   .az-planc > * { order: 3; } .az-planc > .az-planc-im { order: 0; } .az-planc > .az-alertes { order: 1; } .az-planc > .az-chiffres { order: 2; }
   .az-planc > p { margin-top: 7px; font-size: 15px; line-height: 1.32; } .az-planc .az-chiffres { margin-top: 8px; gap: 5px; } .az-planc .az-chiffres span { padding: 4px 9px; font-size: 14.5px; } .az-planc .az-alertes { margin-top: 8px; padding: 7px 12px 8px; } .az-planc .az-alertes p { font-size: 14.5px; line-height: 1.3; } .az-planc .az-alertes p + p { margin-top: 2px; } .az-planc-b { margin-top: 9px; } .azur .az-planc-b .btn { min-height: 46px; }
   .az-saisie #screen-mini > header { position: static; } .az-plan.cherche { display: block; } .az-plan.cherche .az-plan-tete { margin-bottom: 8px; } .az-plan.cherche .az-trouve { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .az-plan.cherche .az-trouve > * { margin-top: 0; } .az-plan.cherche .az-trouve h3, .az-plan.cherche .az-trouve .az-conseil, .az-plan.cherche .az-mots { grid-column: 1 / -1; }

@@ -1070,7 +1070,8 @@
     function surBosse() { return !E.reel && Ap.s.portee !== undefined && Ap.d > (Ap.s.cote ? 120 : 40) && Ap.haut > E.haut + 3; }
 
     function manette(a, dt) {
-      var e = C.V - E.Vf, m = a.masse, T, g, lim, cphi = max(0.6, cos(E.phi)), aC = borne(R.kV * e, -R.aMax, R.aMax);
+      var e = C.V - E.Vf, m = a.masse, T, g, lim, cphi = max(0.6, cos(E.phi)), aC = borne(R.kV * e, -R.aMax, R.aMax), dA = E.q0 * nb(P.trainee.aerofreins, 0), toutA = min(1, 1.2 * E.pds / E.q0), manque,          /* toutA : ils cassent la portance, moins loin quand l’avion va vite */
+        filet = !E.reel && nb(P.assiste && P.assiste.automanette, 0) && Ap && Ap.vertical === 'plan' && E.haut < P.assiste.automanette + 25;
       if (Ap && Ap.vertical === 'arrondi') {
         /* gaz réduits pendant l’arrondi : d’un coup de main en réaliste, franchement en assisté (c’est le signal que l’avion attend) */
         if (Ap.s.cote && surCote() > 1.5) {          /* en côte, il faut des gaz jusqu’en haut de l’arrondi ; la vitesse, elle, fond avec la hauteur */
@@ -1085,17 +1086,21 @@
          sans saut : au ras de la limite, la manette battrait */
       if (B.tLim > 0 && B.iV < 0) B.iV *= 1 - min(1, dt);
       T = E.D + E.D * (1 / (cphi * cphi) - 1) * 0.5 + E.pds * (etat.vertical === 'VZ' && C.vz > 0.5 ? max(sin(C.gam), min(0.6, min(C.vz, a.vz + 8) / E.V)) : sin(C.gam + borne(E.gam - C.gam, -0.02, 0.02) * 0.5)) + m * aC + B.iV;          /* montée choisie : les gaz de la montée demandée, pas de celle qu’on a déjà */
+      /* les aérofreins qu’il a sortis pour ralentir ne se compensent pas avec des gaz : il pousserait contre eux, les rentrerait, couperait, les ressortirait, et la
+         manette battrait sans fin (vidéo du joueur, 29/12/2026) */
+      if (!filet && dA > 0) T -= dA * min(a.aerofreins, C.aero);
+      manque = dA > 0 ? (E.tMini - T) / dA : 0;          /* ce qu’il faut d’aérofreins quand le ralenti ne suffit pas */
       g = E.part > 0.02 ? gazPour(P, T / (nM * E.part), E.V, E.rho) : 0;
       /* bien plus lent que la vitesse choisie, juste après le décollage : tous les gaz, sinon la montée demandée attend. Seulement là : au ras de la limite, la manette tremblerait */
       if (B.tLim > 0 && etat.vertical === 'VZ' && C.vz > 0.5) g += (1 - g) * min(1, B.tLim) * lisse(3, 8, (typeof M.vitesse === 'number' ? M.vitesse : C.V) - E.Vf);
       if (Rg.on && !B.alt) { g = Rg.t < 1.5 || E.Vf < C.V + 8 ? 1 : g; etat.manette = 'POUSSÉE'; } else etat.manette = g <= 0.001 ? 'RALENTI' : 'VITESSE';
       /* gaz en butée ou imposés : l’intégrale ne se charge pas ; dans le mauvais sens, elle se vide toujours */
-      if (B.iV * e < 0 || !(g >= 1 && e > 0) && !(g <= 0 && e < 0) && abs(e) < 8 && etat.manette !== 'POUSSÉE') B.iV = borne(B.iV + 0.25 * R.kV * R.kV * e * m * dt, -0.12 * E.pds, 0.12 * E.pds);
+      if (B.iV * e < 0 || !(g >= 1 && e > 0) && !(g <= 0 && e < 0 && !(B.aeroOui && manque < toutA)) && abs(e) < 8 && etat.manette !== 'POUSSÉE') B.iV = borne(B.iV + 0.25 * R.kV * R.kV * e * m * dt, -0.12 * E.pds, 0.12 * E.pds);
       /* en assisté, sous 130 m et gaz faibles, l’avion prend la main pour se poser : on reste juste au-dessus de ce seuil tant qu’il
          faut tenir le plan, avec au besoin un filet d’aérofreins (avion léger, vent de face) */
       B.filet = 0;
-      if (!E.reel && nb(P.assiste && P.assiste.automanette, 0) && Ap && Ap.vertical === 'plan' && E.haut < P.assiste.automanette + 25 && g < 0.352) {
-        var dC = E.q0 * P.trainee.aerofreins, tenu = Ap.s.tan * E.vs < 0.062 * E.V || E.haut < 65 && surBosse();          /* sur un plan raide, la descente qu’il prend de lui-même ne gêne pas : garder des gaz ferait seulement prendre de la vitesse */
+      if (filet && g < 0.352) {
+        var dC = dA, tenu = Ap.s.tan * E.vs < 0.062 * E.V || E.haut < 65 && surBosse();          /* sur un plan raide, la descente qu’il prend de lui-même ne gêne pas : garder des gaz ferait seulement prendre de la vitesse */
         if (dC > 0) B.filet = borne((pousseeUn(P, tenu ? 0.352 : max(g, a.gaz), E.V, E.rho) * nM * E.part - T) / dC + a.aerofreins, 0, 0.7);
         if (tenu && (g > 0.2 && E.Vf < C.V + 4 || dC > 0)) g = 0.352;
       }
@@ -1105,9 +1110,9 @@
       /* aérofreins : seulement si le ralenti ne suffit pas */
       if (P.trainee.aerofreins > 0) {
         /* ils cassent la portance : sortis peu à peu, et moins loin quand l’avion va vite, personne ne décolle de son siège */
-        if (B.aeroOui ? e > -2 || E.haut < 120 || C.gaz > 0.12 || Rg.on : false) B.aeroOui = false;
-        else if (!B.aeroOui && e < -6 && C.gaz < 0.03 && E.haut > 170 && !Rg.on) B.aeroOui = true;
-        C.aero = vers(C.aero, B.aeroOui ? min(1, 1.2 * E.pds / E.q0) : B.filet, (Rg.on ? 0.8 : 0.16) * dt);
+        if (B.aeroOui ? manque < 0.02 || E.haut < 120 || C.gaz > 0.12 || Rg.on : false) B.aeroOui = false;
+        else if (!B.aeroOui && e < -6 && C.gaz < 0.03 && manque > 0.05 && E.haut > 170 && !Rg.on) B.aeroOui = true;
+        C.aero = vers(C.aero, B.aeroOui ? borne(manque, 0, toutA) : B.filet, (Rg.on ? 0.8 : 0.16) * dt);
       }
     }
 

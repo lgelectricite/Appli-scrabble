@@ -261,6 +261,27 @@ SCENARIOS.taux = function ({ id, mode }) {
   return L;
 };
 
+/*
+ * Les gaz. Vidéo d’un joueur : « Réaliste », avion de ligne, pilote automatique, la vitesse choisie plus basse. L’automanette sortait les aérofreins, remettait des gaz pour
+ * compenser leur traînée, les rentrait, coupait les gaz, et recommençait : jusqu’à dix-sept retournements de la manette en dix secondes. Aérofreins sortis pour ralentir, on ne pousse pas contre eux.
+ */
+SCENARIOS.gaz = function ({ id, mode }) {
+  const n = (id + ' ' + mode).padEnd(17), FT = 0.3048, P = V.AVIONS[id];
+  const vole = (y, v0, v1, plus, raf) => {
+    const q = { ret: [], pousse: 0, t: null, apres: 0, sortis: 0, z: 0 }; let sens = 0, ext = null, der = 0; const T0 = 30;
+    const r = libre(id, mode, { T: T0 + 110, de: 60, kt: raf ? 12 : 0, raf: raf || 0, depart: { x: 0, z: 0, y, cap: 90, vitesse: v0 * KT / Math.sqrt(V.densite(y) / V.densite(0)), assistance: mode, carburant: P.carburant.max * 0.4 }, consigne: { cap: 90, altitude: y, vitesse: v0 * KT }, fn: (t, a, p, s) => {
+      if (t < T0) return; const g = a.gaz; if (!der) { der = 1; ext = g; p.mode(Object.assign({ vitesse: v1 * KT }, plus)); }
+      if (sens >= 0 && g < ext - 0.03) { if (sens > 0) q.ret.push(t); sens = -1; ext = g; } else if (sens <= 0 && g > ext + 0.03) { if (sens < 0) q.ret.push(t); sens = 1; ext = g; } else ext = sens > 0 ? Math.max(ext, g) : sens < 0 ? Math.min(ext, g) : ext;
+      if (a.aerofreins > 0.05 && g > 0.08) q.pousse += 1 / 60; q.sortis = Math.max(q.sortis, a.aerofreins); const e = Math.abs(a.vi / KT - v1); if (q.t === null && e < 3) q.t = t - T0; if (t > T0 + 60) q.apres = Math.max(q.apres, e);
+    } }); q.fin = r.fin || r.a.casse; return q;
+  };
+  const cas = [['ralentir de 60 kt en palier', 3000, 300, 240], ['ralentir de 30 kt en palier, plus haut', 6000, 290, 260], ['ralentir de 40 kt en descendant à 1 800 ft/min', 6000, 290, 250, { altitude: 4000, vz: -1800 * FT / 60 }], ['descendre à 3 000 ft/min sans prendre de vitesse', 6000, 280, 280, { altitude: 2500, vz: -3000 * FT / 60 }, 9], ['accélérer de 30 kt', 3000, 250, 280]];
+  const L = cas.map(([nom, y, v0, v1, plus, tient]) => { const q = vole(y, v0, v1, plus); return [n + nom + ' : la manette se retourne ' + q.ret.length + ' fois, ' + f(q.pousse) + ' s à pousser contre ses aérofreins (' + f(100 * q.sortis, 0) + ' % au plus), ' + v1 + ' kt en ' + f(q.t, 0) + ' s, tenus à ' + f(q.apres) + ' kt près au bout d’une minute', !q.fin && q.ret.length <= 3 && q.pousse < 1.5 && q.t !== null && q.t < 70 && q.apres < (tient || 3.5)]; });
+  const q = vole(3000, 300, 240, null, 3); let pire = 0; q.ret.forEach((t, i) => { let k = 0; while (i + k < q.ret.length && q.ret[i + k] < t + 10) k++; pire = Math.max(pire, k); });
+  L.push([n + 'le même ralentissement dans les rafales : au pire ' + pire + ' retournements en dix secondes, ' + f(q.pousse) + ' s contre ses aérofreins', !q.fin && pire <= 5 && q.pousse < 4]);
+  return L;
+};
+
 /* remise de gaz, puis retour automatique jusqu’à l’arrêt */
 SCENARIOS.remise = function (o) {
   let fait = 0, bas = 1e9, touche = false, vm = 9;
@@ -730,6 +751,7 @@ ajoute('panne', { id: GROS, mode: 'assiste', sens: 'nice-04r/22L', kt: 15, de: 9
 ajoute('panne', { id: 'pelican', mode: 'assiste', sens: 'cannes-17/35', kt: 15, de: -90, raf: 5, panneA: 120 }); ajoute('panne', { id: 'pelican', mode: 'realiste', sens: 'cannes-17/35', kt: 15, de: 90, raf: 5, panneA: 300 });
 ['cigale', 'mistral', 'pelican', 'comete', GROS].forEach(id => MODES.forEach(mode => ajoute('modes', { id, mode })));
 ['cigale', 'mistral', 'pelican', 'comete'].concat(V.AVIONS.zenith ? ['zenith'] : []).forEach(id => MODES.forEach(mode => ajoute('taux', { id, mode })));
+['comete', GROS].forEach(id => MODES.forEach(mode => ajoute('gaz', { id, mode })));
 ajoute('remise', { id: 'comete', mode: 'realiste', sens: 'nice-04r/22L', h: 25 }); ajoute('remise', { id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', h: 60, panne: 1 }); ajoute('remise', { id: GROS, mode: 'assiste', sens: 'nice-04l/22R', h: 25 }); ajoute('remise', { id: 'pelican', mode: 'realiste', sens: 'cannes-17/17', h: 60, panne: 1 }); ajoute('remise', { id: 'cigale', mode: 'assiste', sens: 'cannes-17/35', h: 25 });
 /* plein et « Assisté », l’avion de ligne refusait de ralentir assez pour sortir ses volets : après une remise de gaz, il tournait sans jamais se poser */
 ajoute('remise', { id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', h: 60, carb: 1, kt: 0, raf: 0 }); ajoute('remise', { id: GROS, mode: 'assiste', sens: 'nice-04r/04R', h: 150, carb: 1, kt: 25, raf: 8 });
@@ -796,7 +818,7 @@ async function principal() {
   }
 
   /* les plus longs d’abord, pour que tout finisse ensemble */
-  const poids = { route: 9, remise: 8, reprise: 8, temoin: 2, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2, europe: 5 };
+  const poids = { route: 9, remise: 8, reprise: 8, temoin: 2, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, gaz: 5, atterrissages: 2, europe: 5 };
   const file = TACHES.map((t, i) => i).filter(i => !filtre || TACHES[i].nom.includes(filtre)).sort((x, y) => poids[TACHES[y].nom] - poids[TACHES[x].nom] || x - y), res = [];
   const N = Math.max(2, Math.min(8, require('os').cpus().length, file.length));
   await Promise.all(Array.from({ length: N }, () => new Promise((fin) => {
@@ -806,7 +828,8 @@ async function principal() {
     o.on('exit', () => { if (tache >= 0) { res[tache] = { l: [[TACHES[tache].nom + ' : le processus s’est arrêté', false]], ms: 0 }; } fin(); });
   })));
 
-  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', temoin: 'le témoin passe en tangage', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
+  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', gaz: 'les gaz ne battent pas', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', temoin: 'le témoin passe en tangage', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
+  const muets = Object.keys(SCENARIOS).filter(k => !TITRES[k]); if (muets.length) check('chaque scénario a son titre, sans quoi ses échecs ne se verraient pas', false, muets.join(', '));
   Object.keys(TITRES).forEach(nom => {
     const l = TACHES.map((t, i) => t.nom === nom && res[i] ? res[i] : null).filter(Boolean); if (!l.length) return;
     console.log('\n— ' + TITRES[nom] + ' —');
