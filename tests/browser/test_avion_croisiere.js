@@ -105,15 +105,15 @@ function outils() {
     cam.position.x = x; cam.updateMatrixWorld(); m.maj(0, cam, cam.position); return r;
   };
   /* La même image, redessinée n fois, chaque fois après une autre (la caméra tournée d’un quart, d’un demi-tour…) : combien de points changent, et à quelle distance ils sont. Un point dont la couleur
-     dépend de ce que la carte graphique dessinait juste avant clignote */
+     dépend de ce que la carte graphique dessinait juste avant clignote. Un seul niveau sur 255 ne se voit pas : un arrondi, on ne le compte pas */
   T.constante = n => {
     const q = cam.quaternion.clone(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), a = new Uint32Array(T.peint().buffer), o = { points: 0, pire: 0, pres: 1e9, loin: 0, teinte: 0 };
     for (let k = 0; k < n; k++) {
       for (let i = 0; i <= k % 3; i++) { cam.rotateOnWorldAxis(Y, Math.PI / 2); cam.updateMatrixWorld(); r.render(scene, cam); } cam.quaternion.copy(q); cam.updateMatrixWorld();
       const b = new Uint32Array(T.peint().buffer); let c = 0;
       for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) {
+        let e = 0; for (let s = 0; s < 24; s += 8) e = Math.max(e, Math.abs((a[i] >> s & 255) - (b[i] >> s & 255))); o.teinte = Math.max(o.teinte, e); if (e < 2) continue;
         c++; V.set((i % L + .5) / L * 2 - 1, (Math.floor(i / L) + .5) / H * 2 - 1, .5).unproject(cam).sub(cam.position).normalize(); const d = V.y < 0 ? -cam.position.y / V.y : 1e9; o.pres = Math.min(o.pres, d); o.loin = Math.max(o.loin, d);
-        for (let s = 0; s < 24; s += 8) o.teinte = Math.max(o.teinte, Math.abs((a[i] >> s & 255) - (b[i] >> s & 255)));
       }
       o.points += c; o.pire = Math.max(o.pire, c);
     }
@@ -240,6 +240,7 @@ function outils() {
   T.garde = () => { T.avant = new Map(ecoute(objet('nuages au loin')).map(q => [q.cle, q])); const O = m.origine; T.avant.forEach(q => { q.x += O.x; q.z += O.z; }); return T.avant.size; };
   /* depuis la dernière fois : le plus grand saut d’opacité d’un panneau, et le plus grand déplacement au-dessus du sol */
   T.depuis = () => { const l = new Map(ecoute(objet('nuages au loin')).map(q => [q.cle, q])), O = m.origine, o = { saut: 0, bouge: 0, communs: 0 }; l.forEach((q, cle) => { const p = T.avant.get(cle); o.saut = Math.max(o.saut, Math.abs(q.o - (p ? p.o : 0))); if (p) { o.communs++; o.bouge = Math.max(o.bouge, Math.hypot(q.x + O.x - p.x, q.z + O.z - p.z)); } }); T.avant.forEach((p, cle) => { if (!l.has(cle)) o.saut = Math.max(o.saut, p.o); }); o.saut = +o.saut.toFixed(3); o.bouge = +o.bouge.toFixed(2); return o; };
+  T.regle = heure => { m.heure(heure); };
   T.glisse = (dx, dz) => { m.deplacer(dx, dz); T.ici[0] -= dx; T.ici[1] -= dz; };
   /* la part de l’image que les nuages du lointain changent, par bande : au-dessus de l’horizon, juste dessous, puis là où sont ceux de près */
   T.change = () => {
@@ -299,8 +300,10 @@ if (require.main !== module) { module.exports = { outils, COTES }; return; }
       const t = await C('teinte'); check('… de la même clarté que ceux de près', t.points > 1500 && t.rapport > .75 && t.rapport < .97, t);
       const v = await C('recule', 1800); check('l’avion tourne, ceux de près s’arrêtent plus tôt : au loin, aucun ne s’allume ni ne s’éteint', v.panneaux > 1000 && !v.changent, v);
       const c = await C('change'); await garde('nuages-' + qualite); check('ils emplissent l’image sous l’horizon, sans toucher au ciel ni aux nuages proches', c[1] > 5 && c[0] < .5 && c[2] < 2, c);
-      await C('garde'); await C('place', 10500, 205, -9, 12); await C('vit', 1, .05); let d = await C('depuis'); check('d’une image à l’autre, aucun ne paraît ni ne disparaît d’un coup', d.communs > 300 && d.saut < .08 && d.bouge < 3, d);
-      await C('garde'); await C('glisse', 16384, -8192); await C('place', 10500, 205, -9, 12); await C('vit', 1, 0); d = await C('depuis'); check('l’origine du monde se déplace : tous restent où ils sont', d.communs > 300 && d.saut < .02 && d.bouge < 1, d);
+      let d = null; for (let k = 1; k <= 40; k++) { await C('garde'); await C('place', 10500, 205, -9, 12 * k); await C('vit', 1, 1 / 60); const f = await C('depuis'); if (!d || f.saut > d.saut) d = f; }
+      check('d’une image à l’autre, quarante fois de suite, aucun ne paraît ni ne disparaît d’un coup', d.communs > 300 && d.saut < .08 && d.bouge < 3, d);
+      await C('garde'); await C('glisse', 16384, -8192); await C('place', 10500, 205, -9, 480); await C('vit', 1, 0); d = await C('depuis'); check('l’origine du monde se déplace : tous restent où ils sont', d.communs > 300 && d.saut < .02 && d.bouge < 1, d);
+      await C('regle', 18); await C('place', 10500, 270, -9); await C('pret'); await C('vit', 30, .1); const s = await C('teinte'); await garde('soir-' + qualite); check('le soir, face au soleil, encore de la clarté de ceux de près', s.points > 1000 && s.rapport > .75 && s.rapport < .97, s);
     }
   } catch (e) { failures++; console.log('  FAIL arrêt : ' + (e.stack || e.message).slice(0, 1500)); }
   check('aucune erreur dans la console', !fautes.length, fautes.slice(0, 4));

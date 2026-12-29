@@ -171,9 +171,9 @@ function but([gaucher, vue]) {
   let tus = 0, loin = 0, lus = 0; const bord = obst.filter(o => /^volets/.test(o[0])).map(o => gaucher ? o[1].right : o[1].left).reduce((a, b) => gaucher ? Math.max(a, b) : Math.min(a, b), gaucher ? -1e9 : 1e9);
   const pres = () => {
     const C = W.querySelector('.av-cible'), e = W.querySelector('.av-cible span'); if (vue === 'pilote' || !vu(C)) return; const l = [...C.querySelectorAll('i')].map(q => q.getBoundingClientRect()), f = { l: Math.min(...l.map(r => r.left)), t: Math.min(...l.map(r => r.top)), r: Math.max(...l.map(r => r.right)), b: Math.max(...l.map(r => r.bottom)) };
-    if (gaucher ? f.l < bord : f.r > bord) return; lus++;
-    if (vu(e)) { const q = boite(e); loin = Math.max(loin, Math.hypot(Math.max(0, f.l - q.right, q.left - f.r), Math.max(0, f.t - q.bottom, q.top - f.b))); return; }
-    tus++;
+    if (gaucher ? f.l < bord : f.r > bord) return; lus++; if (!vu(e)) { tus++; return; }
+    const s = P.a.vsol; P.a.vsol = 5; H.image(0.1); H.image(0); P.a.vsol = s; if (!vu(e)) { tus++; return; }      /* le vecteur vitesse et les barres du directeur le repoussent plus bas : sans eux */
+    const q = boite(e); loin = Math.max(loin, Math.hypot(Math.max(0, f.l - q.right, q.left - f.r), Math.max(0, f.t - q.bottom, q.top - f.b)));
   };
   const lis = () => {
     H.image(0.1); H.image(0);
@@ -423,7 +423,7 @@ async function reperes([penche, gaucher, assiste]) {
       q = { mal: {}, vus: [0, 0], tus: 0, loin: 0, lus: 0 };
       for (const vue of ['poursuite', 'pilote']) for (const gaucher of [false, true]) { const r = await p.evaluate(but, [gaucher, vue]); Object.assign(q.mal, r.mal); q.vus = q.vus.map((n, i) => n + r.vus[i]); q.tus += r.tus; q.lus += r.lus; q.loin = Math.max(q.loin, Math.round(r.loin)); }
       check(l + ' × ' + h + ', moteur en feu : le but peut être n’importe où, son étiquette et sa flèche ne passent ni sur le bandeau de panne, ni sur les touches de l’aile (' + q.vus.join(' et ') + ' fois lues)', !Object.keys(q.mal).length && q.vus[0] > 100 && q.vus[1] > 1000, q);
-      check(l + ' × ' + h + ' : tout contre les touches « Volets », le but garde son nom, à côté de son cadre', q.tus < q.lus / 50 && q.lus > 200 && q.loin < 40, [q.tus, q.lus, q.loin]);
+      check(l + ' × ' + h + ' : tout contre les touches « Volets », le but garde son nom, à côté de son cadre', q.tus < q.lus / 50 && q.lus > 200 && q.loin < 12, [q.tus, q.lus, q.loin]);
     }
   }
   await browser.close();
