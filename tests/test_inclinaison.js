@@ -667,12 +667,12 @@ function ecran() {
   r = joue(() => 45, 600); check('processeur à la peine (45 ms) : dit en moins d’une minute, sans flouter pour rien', r.lent > 0 && r.lent < 60 && r.flou < 15, 'dit à ' + f(r.lent, 0) + ' s, ' + f(r.flou, 0) + ' s floues');
   r = joue(v => Math.max(16.7, 16 * v * v), 600); check('puce graphique modeste : la netteté descend jusqu’à la fluidité, et s’y tient', 16 * r.v * r.v < 20 && r.chg <= 14, 'netteté ' + f(r.v, 2) + ', ' + r.chg + ' changements');
   /* un écran qui compte ses tours, comme le vrai : tour, la durée d'un tour (33,3 ms sur un iPhone en économie d'énergie, ou qui chauffe) ; carte, ce que coûte une image selon la netteté ; saute, sa chance de manquer un tour, qui change
-     toutes les quelques secondes. Huit fois chacun. Jugé sur une seule mesure, un téléphone bridé finissait au plus flou, et passait une semaine pour trop lent */
-  const B = 1000 / 60, vrai = (tel, sec) => [1, 2, 3, 4, 5, 6, 7, 8].map(n => {
+     toutes les quelques secondes ; strict, une image commencée trop tard attend le tour d’après. Huit fois chacun. Jugé sur une seule mesure, un téléphone bridé finissait au plus flou, et passait une semaine pour trop lent */
+  const B = 1000 / 60, vrai = (tel, sec, fois = 8, min = 1) => [...Array(fois).keys()].map(i => i + 1).map(n => {
     let g = n * 7919 | 0; const h = () => { g = g + 0x6D2B79F5 | 0; let q = Math.imul(g ^ g >>> 15, 1 | g); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; };
-    const R = new E._Regulateur(1, 2), o = { chg: 0, flou: 0, lent: 0, ips: 0 }; let t = 0, pret = 0, sort = 0, chance = 0;
+    const R = new E._Regulateur(min, 2), o = { chg: 0, flou: 0, lent: 0, ips: 0 }; let t = 0, pret = 0, sort = 0, chance = 0;
     while (t < sec * 1000) {
-      if (t > sort) { sort = t + 1500 + 5000 * h(); chance = (tel.saute || 0) * h(); } const T = tel.tour(t); pret = Math.max(pret, t - T) + Math.max(4, tel.carte ? tel.carte(R.v, t) : 3);
+      if (t > sort) { sort = t + 1500 + 5000 * h(); chance = (tel.saute || 0) * h(); } const T = tel.tour(t); pret = Math.max(pret, tel.strict ? t : t - T) + Math.max(4, tel.carte ? tel.carte(R.v, t) : 3);
       const d = Math.max(t + T, Math.ceil(pret / T - 1e-6) * T) + (h() < chance ? B * Math.ceil(1.5 * h()) : 0) - t; t += d; if (R.image(d)) o.chg++; if (R.v < 1.4) o.flou += d / 1000; if (R.lent >= 8) o.lent = 1; if (t > sec * 750) o.ips += 4 / sec;
     }
     o.v = R.v; return o;
@@ -681,6 +681,12 @@ function ecran() {
   l = vrai({ tour: () => B, saute: 0.6 }, 1200); check('des images qui sautent sans que la netteté y soit pour rien : elle reste', moins(l, 'v') > 1.75 && pire(l, 'flou') < 40 && !pire(l, 'lent'), dit(l));
   l = vrai({ tour: () => B, saute: 0.1 }, 1200); check('… même quelques-unes, de temps en temps', moins(l, 'v') > 1.75 && pire(l, 'flou') < 40 && pire(l, 'chg') < 20, dit(l));
   l = vrai({ tour: t => t < 18e4 ? 2 * B : B, carte: v => 5 * v * v }, 600); check('la bride levée au bout de trois minutes : de nouveau 60 images par seconde', moins(l, 'ips') > 56 && moins(l, 'v') > 1.5, dit(l));
+  { const a = vrai({ tour: t => t < 18e4 ? 2 * B : B, carte: v => 7.5 * v * v }, 900), b = vrai({ tour: t => t < 18e4 ? 2 * B : B, carte: v => 5.5 * v * v, strict: true }, 900);
+    check('… même si l’image du téléphone bridé ne tient pas dans un soixantième de seconde : il essaie plus léger, de loin en loin', moins(a.concat(b), 'ips') > 56 && pire(a.concat(b), 'flou') < 60 && moins(a.concat(b), 'v') > 1.35, dit(a) + ' ; ' + dit(b)); }
+  l = vrai({ tour: () => B, carte: (v, t) => Math.max(4 * v * v, t < 5e3 ? 55 : 23) }, 600); check('processeur moyen (23 ms), et un départ laborieux : la netteté revient', moins(l, 'v') > 1.9 && pire(l, 'flou') < 40 && !pire(l, 'lent'), dit(l));
+  l = vrai({ tour: () => B, carte: (v, t) => Math.max(25 * v * v, t % 2e4 < 2e3 ? 60 : 0) }, 900); check('40 images par seconde au plus bas, avec un chargement toutes les vingt secondes : ce n’est pas un téléphone trop lent', !pire(l, 'lent'), dit(l));
+  l = vrai({ tour: () => B, carte: () => 39 }, 300); check('26 images par seconde quoi que l’on dessine : trop lent, au bout de trois minutes', l.every(o => o.lent), dit(l));
+  { const a = vrai({ tour: () => 2 * B, saute: 0.6 }, 1200, 100), b = vrai({ tour: () => 2 * B, saute: 0.6 }, 1200, 40, 2), n = q => q.filter(o => o.lent).length; check('cent parties bridées, avec des images qui manquent : trois au plus passent pour trop lentes ; aucune si la netteté ne peut pas changer', n(a) <= 3 && !n(b), n(a) + ' sur 100, ' + n(b) + ' sur 40'); }
   l = vrai({ tour: () => B, carte: v => 60 * v * v }, 120); check('puce trop lente pour de bon : au plus léger, et la partie suivante s’ouvrira un cran en dessous', l.every(o => o.v < 1.02 && o.lent), dit(l));
   boite['gg-sim-mesure-2'] = JSON.stringify({ gpu: 'Apple GPU', max: 'eco', quand: Date.now(), memoire: 'normale', coupe: Date.now() }); const avant = E.choisirQualite('Apple GPU', { hardwareConcurrency: 6 }); E._apprend('Apple GPU', 'max', 'normale');
   check('« trop lent », appris avant la version 82, ne compte plus ; appris depuis, oui ; une image coupée faute de mémoire, toujours', avant === 'haute' && E.choisirQualite('Apple GPU', { hardwareConcurrency: 6 }) === 'normale' && JSON.parse(boite['gg-sim-mesure-2']).memoire === 'normale', avant); E.oublie();

@@ -241,11 +241,15 @@
    * plus : une demi-minute, puis le double à chaque essai inutile. Si
    * cela y gagne, on remonte voir une fois avant d'y croire : un creux
    * passager ferait croire la même chose. Fluide : on essaie de temps en
-   * temps un peu plus net, et on le garde si cela ne coûte rien.
-   * .lent : ce téléphone peine pour de bon, la prochaine partie s'ouvre
-   * un cran plus léger ; une bride à 30 images/s n'en est pas une preuve.
+   * temps un peu plus net, et on le garde si cela ne coûte rien ; de même
+   * quand baisser n'a rien donné : ce n'est pas la netteté qui coûte.
+   * Bridé, on essaie de loin en loin bien plus bas (2 min, puis le double) :
+   * la bride levée ne se voit pas tant que l'image ne tient pas dans 16,7 ms.
+   * .lent : ce téléphone peine pour de bon et sans relâche (au plus bas, ou
+   * trois minutes de suite à plus de 36 ms), la prochaine partie s'ouvre un
+   * cran plus léger ; une bride à 30 images/s n'en est pas une preuve.
    *   tour      le rythme visé : 16,7 ms, ou 33,3 s'il ne sait pas mieux
-   *   etape     0 rien, 1 essai plus bas, 2 retour en haut, 3 essai plus haut
+   *   etape     0 rien, 1 essai plus bas, 2 retour en haut, 3 essai plus haut, 4 bridé : l'est-il encore ?
    *   H, B      la netteté de départ, celle du bas ; mH, mB leurs images (ms)
    *   ordinaire une image d'ordinaire, à la netteté du moment (ms)
    * ================================================================ */
@@ -257,6 +261,7 @@
     this.tour = TOUR; this.etape = 0; this.k = 0; this.a = 0; this.ordinaire = 0; this.lourdes = 0; this.tiedes = 0;
     this.H = 0; this.B = 0; this.mH = 0; this.mB = 0;
     this.repos = 0; this.attente = 30000; this.monte = 6000; this.attenteHaut = 30000;
+    this.vain = false; this.mieux = 0; this.sonde = 0; this.attenteSonde = 120000; // baisser n'a rien donné ; la dernière fenêtre sous 36 ms ; le prochain essai de l'étape 4
   }
   /* dt en millisecondes ; renvoie true si l'échelle a changé */
   Regulateur.prototype.image = function (dt) {
@@ -269,18 +274,26 @@
     this.n = this.somme = this.vives = this.trente = 0;
     if (this.tour > TOUR && vives > 0.3) { this.tour = TOUR; this.attente = 30000; this.repos = this.temps; } // des images plus vives : la bride est levée
     if (this.etape) { this.k++; this.a += m; if (this.k > 1) this.conclut(this.a / 2, vives, trente); }
-    else this.surveille(m, trente);
+    else this.surveille(m, vives, trente);
+    if (m < 36) this.mieux = this.temps; else if (this.temps - this.mieux > 180000) this.lent = 8;
     if (Math.abs(this.v - avant) < 0.004) { this.v = avant; return false; }
     this.passe = 2; return true;
   };
   Regulateur.prototype.essaie = function (etape, v) { this.etape = etape; this.k = this.a = 0; this.v = v; };
-  Regulateur.prototype.surveille = function (m, trente) {
+  Regulateur.prototype.bride = function () { this.tour = 2 * TOUR; this.lourdes = 0; this.sonde = this.temps + this.attenteSonde; };
+  Regulateur.prototype.surveille = function (m, vives, trente) {
     var T = this.tour, v = this.v, tiede;
+    if (m < 36) this.lent = 0;
     this.ordinaire = this.ordinaire ? 0.6 * this.ordinaire + 0.4 * m : m;
     this.tiedes = m > 1.12 * T ? this.tiedes + 1 : 0; tiede = this.tiedes > 7; // un peu lent, mais depuis longtemps
     if (m > 1.25 * T || tiede) {
       this.lourdes++;
-      if (v <= this.min + 1e-6) { if (m > 36 && trente < 0.5) this.lent++; }
+      if (v < this.plafond - 1e-6 && (this.vain || v <= this.min + 1e-6) && this.temps >= this.monte && (T > TOUR || vives >= 0.1 || trente < 0.5)) {
+        this.mH = this.ordinaire; this.H = v; this.essaie(3, Math.min(this.plafond, v * 1.12)); // plus net ne coûtera peut-être rien
+      } else if (v <= this.min + 1e-6) {
+        if (T === TOUR && this.lourdes > 1 && vives < 0.1 && trente > 0.5) this.bride(); // rien de plus bas à essayer
+        else if (m > 36 && trente < 0.5) this.lent += T > TOUR ? 0.25 : 1;
+      }
       else if (this.temps >= this.repos && (this.lourdes > 1 || tiede || m > 1.8 * T)) {
         this.mH = this.lourdes > 1 || tiede ? this.ordinaire : m; this.H = v; this.tiedes = 0;
         this.B = Math.max(this.min, Math.min(0.9 * v, Math.max(0.7 * v, v * Math.sqrt(0.92 * T / this.mH)))); // ce qu'il faudrait si tout venait des points
@@ -288,20 +301,24 @@
       }
     } else {
       this.lourdes = 0; this.lent = 0;
-      if (v < this.plafond - 1e-6 && this.temps >= this.monte) { this.mH = this.ordinaire; this.H = v; this.essaie(3, Math.min(this.plafond, v * 1.12)); }
+      if (T > TOUR && v > this.min + 1e-6 && this.temps >= this.sonde) { this.mH = this.ordinaire; this.H = v; this.essaie(4, Math.max(this.min, 0.7 * v)); }
+      else if (v < this.plafond - 1e-6 && this.temps >= this.monte) { this.mH = this.ordinaire; this.H = v; this.essaie(3, Math.min(this.plafond, v * 1.12)); }
     }
   };
   Regulateur.prototype.reste = function (v, m) { this.etape = 0; this.lourdes = 0; this.v = v; this.ordinaire = m; };
   Regulateur.prototype.conclut = function (m, vives, trente) {
     var T = this.tour, trop = this.mH - T;
-    if (this.etape === 1) {
+    if (this.etape === 4) {
+      if (T === TOUR) { this.mB = m; this.essaie(2, this.H); } // des images vives : plus de bride ; reste à voir ce qui tient en haut
+      else { this.reste(this.H, 0); this.attenteSonde = Math.min(480000, 2 * this.attenteSonde); this.sonde = this.temps + this.attenteSonde; }
+    } else if (this.etape === 1) {
       this.mB = m;
-      if (this.mH - m < 0.35 * trop) { // baisser n'aide pas : ce n'est pas la carte graphique
+      if ((this.vain = this.mH - m < 0.35 * trop)) { // baisser n'aide pas : ce n'est pas la carte graphique
         this.reste(this.H, 0);
-        if (T === TOUR && vives < 0.1 && trente > 0.5) this.tour = 2 * TOUR;
+        if (T === TOUR && vives < 0.1 && trente > 0.5) this.bride();
         else { this.repos = this.temps + this.attente; this.attente = Math.min(240000, 2 * this.attente); }
         if (this.mH > 38 && trente < 0.5) this.lent += 4;
-      } else if (this.mH > 2 * T && m < 0.75 * this.mH) { this.reste(this.B, m); this.monte = this.temps + this.attenteHaut; } // sans conteste
+      } else if (this.mH > 2 * T && m < 0.75 * this.mH && m > 0.9 * this.mH * this.B * this.B / this.H / this.H) { this.reste(this.B, m); this.monte = this.temps + this.attenteHaut; } // sans conteste, et pas plus que ne le peuvent les points (un chargement qui finit)
       else this.essaie(2, this.H);
     } else if (this.etape === 2) {
       if (m - this.mB > 0.35 * trop) { this.reste(this.B, this.mB); this.monte = this.temps + this.attenteHaut; }
@@ -646,9 +663,10 @@
     function arrete() { if (image) cancelAnimationFrame(image); image = 0; }
     function relance() { if (!image && fn && ouvert && !e.enPause && !mort) { dernier = 0; image = requestAnimationFrame(tic); } }
     var aPart = 0; // images encore laissées de côté ; après, trois de plus : la première image de retour coûte cher
+    function rendNettete() { if (regul && regul.etape) { regul.reste(regul.H, 0); e.echelle = regul.v; if (e.renderer) e.renderer.setPixelRatio(e.echelle); } } // pas d'image baissée pour un essai que l'on ne mesure plus
     e.sansMesure = function (oui) {
       aPart = oui ? 1e9 : aPart ? 3 : 0;
-      if (oui && regul && regul.etape) { regul.reste(regul.H, 0); e.echelle = regul.v; if (e.renderer) e.renderer.setPixelRatio(e.echelle); } // pas d'image baissée pour un essai que l'on ne mesure plus
+      if (oui) rendNettete();
     };
     /* appelés par n.lire() (js/sim/inclinaison.js) à chaque image */
     e.tenir = function (oui) { if (ori && ori.tenu !== !!oui) { ori.tenir(oui); mesurePlusTard(); } };
@@ -667,7 +685,7 @@
       e.enPause = oui;
       if (oui) e.tenir(false); // en pause, l'image suit de nouveau la page
       el.classList.toggle('en-pause', oui);
-      if (oui) { arrete(); eveille.lache(); if (cause !== 'cache') redessine(); }
+      if (oui) { arrete(); eveille.lache(); if (cause !== 'cache') { rendNettete(); redessine(); } }
       else { if (voulu && !enPlein()) e.plein(); veille(); }
       if (opts.surPause) { try { opts.surPause(oui, cause || ''); } catch (x) { console.error(x); } }
       else if (oui) {

@@ -203,7 +203,9 @@ et garde la marge de l’iPhone dans son propre rembourrage : elle reste au bord
 **La netteté se juge par comparaison (version 82).** Un iPhone en économie d'énergie, ou qui chauffe, ne donne que 30 images par seconde, quoi que l'on
 dessine, et il lui en manque souvent. Jugé sur une seule mesure, il finissait au plus flou et passait une semaine pour trop lent. `Regulateur` (js/sim/ecran.js)
 baisse donc pour voir, le temps de deux fenêtres ; si rien n'y gagne, il rend la netteté et vise 33,3 ms ; si cela y gagne, il remonte vérifier une fois avant
-d'y croire ; et, fluide, il essaie de temps en temps un peu plus net. Huit sortes de téléphones simulés le vérifient dans tests/test_inclinaison.js.
+d'y croire ; et, fluide, il essaie de temps en temps un peu plus net. Bridé, il essaie aussi, de loin en loin, bien plus léger : la bride levée ne se voit pas
+tant que l'image ne tient pas dans un soixantième de seconde. « Trop lent » demande une peine sans relâche : une fenêtre sous 36 ms remet le compte à zéro.
+Une douzaine de téléphones simulés le vérifient dans tests/test_inclinaison.js.
 
 **Budget et finesse.** `e.qualite` est le budget (textures, ombres), `e.finesse` la netteté. Un iPhone en « Auto » prend le budget `normale` et la
 finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure-2`) : trop lent, un cran de moins pendant sept
