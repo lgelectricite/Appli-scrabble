@@ -350,6 +350,12 @@ async function suite(ph) {
       const a = table(false, 100, sel, visibilite), b = table(true, 100, sel, visibilite); for (let d = -60; d < 60; d += 1) dedans = Math.max(dedans, Math.abs(b(d, az) / a(d, az) - 1)); }
     check('mauvaise visibilité, vue de haut : ni ligne ni bande sombre à l’horizon', marche[1] < 1.2 && marche[0] > 2 && creux > 0.8 && dedans < 0.06, 'marche d’un quart de degré, contre celle de la brume seule : ' + dit3(marche[0], 1) + ' fois sur une Terre plate, ' + dit3(marche[1], 2) + ' ici ; ' + dit3(creux, 2) + ' fois la brume au moins ; dans la couche ' + dit3(100 * dedans, 1) + ' % d’écart'); }
 
+  /* les nuages du lointain (js/sim/decor.js) passent au-dessus des montagnes : la carte graphique lit leur sol à une place par 512 m. Sans elle, ils restaient au plafond, sous terre dans les Alpes */
+  { const T = U.mReliefLoin.value, R = U.mOmbreLoinR.value, c = w.cam.position, l = []; let cime = 0;
+    for (let j = 16; j < 513; j += 24) for (let i = 16; i < 513; i += 24) { const h = THREE.DataUtils.fromHalfFloat(T.image.data[j * 513 + i]); cime = Math.max(cime, h); l.push(Math.abs(h - Math.max(0, m.hauteur(R.x + i * 512, R.y + j * 512)))); } l.sort((x, y) => x - y);
+    const bord = Math.min(c.x - R.x, R.x + 262144 - c.x, c.z - R.y, R.y + 262144 - c.z);
+    check('les nuages du lointain ont le relief sous eux', T.version > 0 && T.image.width === 513 && R.z === 1 / 512 && cime > 2000 && l[l.length * 0.9 | 0] < 60 && bord > 100000, 'à ' + dit3(l[l.length >> 1], 0) + ' m près, ' + dit3(l[l.length * 0.9 | 0], 0) + ' neuf fois sur dix ; cime à ' + dit3(cime, 0) + ' m, bord à ' + dit3(bord / 1000, 0) + ' km'); }
+
   /* la nuit, les lumières des villes se reflètent sur l’eau jusqu’à 26 km : la carte des villes va au moins jusqu’à 29, où que l’avion soit dans sa case */
   { m.heure(23); await w.images(300); let faux = 0, bord = 1e9, vues = 0; const x0 = X;
     for (let k = 0; k < 8; k++) { for (let i = 0; i < 40; i++) await w.vole(X -= 14, 1800, INN.z + 2360, 1, 1 / 12); const T = U.uVilles.value, R = U.uVillesR.value, c = w.cam.position, cote = 1 / R.z; bord = Math.min(bord, c.x - R.x, R.x + cote - c.x, c.z - R.y, R.y + cote - c.z);
