@@ -141,7 +141,7 @@ async function place([textes, penche, gaucher]) {
   const roule = v => p.evaluate(v => { GG.sim.test.commander(v ? (dt, j, m) => { const S = GG.sim.test.jeu().S, r = S.pistePres(m.x, m.z, 60, {}); let a = 0; if (r) { const k = Math.cos((r.cap - m.cap) * Math.PI / 180) < 0 ? -1 : 1, q = S.surPiste(r.piste, r.s + k * (4 + Math.abs(m.vitesse) * 0.7), {}); if (q) { a = Math.atan2(q.x - m.x, m.z - q.z) * 180 / Math.PI - m.cap; a = ((a + 540) % 360) - 180; } } return { direction: Math.max(-1, Math.min(1, a / 25)), gaz: m.vitesse < v ? 0.7 : 0.1, freins: m.vitesse > v + 1.5 ? 0.4 : 0 }; } : (dt, j, m) => ({ direction: 0, gaz: 0, freins: Math.abs(m.vitesse) > 0.2 ? 0.7 : 0 })); }, v);
 
   await p.goto(URL);
-  await p.evaluate(() => localStorage.setItem('gg-quad', JSON.stringify({ m: { 'premiers-tours': { e: [1, 1, 1] }, 'quatre-roues': { e: [1, 1, 1] } }, sorties: 3, reglages: { qualite: 'eco', commande: 'doigt', aide: 'assiste' }, vus: { 'suite-non': 1, 'prise-en-main': 1, pedales: 1, reculer: 1 }, libre: { carte: 'barnabe', vehicule: 'sanglier', depart: 'lune', heure: 11 } })));
+  await p.evaluate(() => localStorage.setItem('gg-quad', JSON.stringify({ m: { 'premiers-tours': { e: [1, 1, 1] }, 'quatre-roues': { e: [1, 1, 1] } }, sorties: 3, reglages: { qualite: 'eco', commande: 'doigt', aide: 'assiste' }, vus: { 'suite-non': 1, 'prise-en-main': 1, pedales: 1, reculer: 1, roue: 1, ponts: 1 }, libre: { carte: 'barnabe', vehicule: 'sanglier', depart: 'lune', heure: 11 } })));
   await p.click('.game-tile[data-g="quad"]'); await p.click('[data-a="onglet"][data-v="libre"]');
   await attends(450); await p.click('[data-a="balade"]');      /* le menu ignore un toucher arrivé moins d’un tiers de seconde après un changement de page : le doigt qui rebondit */
   await p.waitForFunction(() => document.querySelector('[data-a="telecharger"], [data-a="partir-pret"]') || document.getElementById('sim-plein'));
@@ -215,15 +215,76 @@ async function place([textes, penche, gaucher]) {
     check('gamme courte : engagée, dite une fois', g.vus.length === 1 && /courte/.test(g.vus[0]) && await p.evaluate(() => GG.sim.test.jeu().C.joueur.gamme) === 'L', g);
     await tape(bouton('gamme'), 1, 300);
 
+    console.log('--- Les conseils, et ce qu’ils disent de toucher ---');
+    /* le conseil est imposé à la machine ; tout le reste est la vraie partie */
+    await p.evaluate(() => { const QP = GG.sim.quadPhysique, vrai = QP.aider; QP.aider = function (v) { const r = vrai.apply(this, arguments); if (window.IMPOSE !== undefined && v === GG.sim.test.jeu().moi.v) { v.conseil = window.IMPOSE; v.bute = ''; } return r; }; });
+    const impose = c => p.evaluate(c => { window.IMPOSE = c; }, c), bat = id => p.evaluate(id => document.querySelector('#sim-plein [data-id="' + id + '"], #sim-plein .sim-pedale.' + id).classList.contains('bat'), id), dit = () => p.evaluate(() => GG.sim.test.jeu().H.dit());
+    await p.evaluate(() => { const P = GG.sim.test.jeu(); P.C.passer('4rm'); GG.sim.quadPhysique.replacer(P.moi.v, { x: P.moi.v.x, z: P.moi.v.z, cap: P.moi.v.cap, vitesse: 0 }); }); await roule(3.5); await p.waitForFunction(() => GG.sim.test.etat().vitesse > 2.4);
+    await remet(); await impose('2rm'); await p.waitForFunction(() => /2RM suffit/.test(GG.sim.test.jeu().H.dit())); q = [await bat('mode')]; await tape(bouton('mode'), 1, 200); q.push(await p.evaluate(() => GG.sim.test.jeu().C.joueur.mode), await dit());
+    check('« 2RM suffit », le bouton bat, on le touche : 2RM, et pas BLOC ; c’est dit aussitôt', q[0] && q[1] === '2rm' && /^Deux roues/.test(q[2]), q);
+    await impose(null); await attends(400); await remet(); await impose('recule'); await p.waitForFunction(() => /Reculez/.test(GG.sim.test.jeu().H.dit())); q = [await bat('frein')]; await tape(bouton('gamme'), 1, 120); q.push(await dit());
+    check('« Reculez » : la pédale de frein bat ; et la raison d’un refus passe devant le conseil, sans attendre', q[0] && /^Gamme/.test(q[1]), q);
+    await impose('profond'); await attends(500); await remet(); await p.waitForFunction(() => /Trop profond/.test(GG.sim.test.jeu().H.dit())); check('« Trop profond : reculez » : la même pédale bat', await bat('frein'));
+    await impose('avance'); await attends(500); await remet(); await p.waitForFunction(() => /derrière vous.*avancez/.test(GG.sim.test.jeu().H.dit())); check('quelque chose dans le dos, en reculant : « avancez », et c’est la pédale des gaz qui bat', await bat('gaz') && !await bat('frein'));
+    await impose(null); await attends(400); check('… et plus rien ne bat quand c’est fini', !await bat('frein') && !await bat('mode') && !await bat('gaz'));
+    /* planté trois fois au même endroit : la troisième, on ne répète pas « reculez », « Repartir » bat. La machine est clouée sur place (vitesse 0), puis rendue (2 m/s) */
+    await p.evaluate(() => { const P = GG.sim.test.jeu(), QP = GG.sim.quadPhysique, vrai = QP.pas; QP.pas = function (v) { if (window.CLOUE !== undefined && v === P.moi.v) { v.vitesse = window.CLOUE; v.evenements.length = 0; return v; } return vrai.apply(this, arguments); }; GG.sim.test.commander(() => ({ direction: 0, gaz: 0.8, freins: 0 })); });
+    q = []; for (let k = 0; k < 3; k++) { await p.evaluate(() => { window.CLOUE = 0; window.IMPOSE = 'recule'; }); await attends(2300); q.push(await dit(), await bat('redresser')); await p.evaluate(() => { window.CLOUE = 2; window.IMPOSE = null; }); await attends(2200); }
+    check('planté trois fois au même endroit : deux fois « Reculez », puis « Repartir » bat', /^Reculez/.test(q[0]) && !q[1] && /^Reculez/.test(q[2]) && !q[3] && /^Rien n’y fait/.test(q[4]) && q[5], q); 
+    /* et « Repartir » ne la repose pas quatre mètres plus loin, dans le même piège, mais bien avant, ou sur le chemin */
+    q = await p.evaluate(async () => {
+      const P = GG.sim.test.jeu(), v = P.moi.v, jusqua = async (f, ms) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await new Promise(r => setTimeout(r, 40)); return f(); };
+      window.CLOUE = 0; window.IMPOSE = 'recule'; const o = [await jusqua(() => P.secours, 9000)], x = v.x, z = v.z; P.redresser(); await jusqua(() => Math.hypot(v.x - x, v.z - z) > 1 && !P.fige, 9000); o.push(+Math.hypot(v.x - x, v.z - z).toFixed(1)); return o;
+    });
+    check('« Repartir », la troisième fois au même endroit : loin du piège  (' + q[1] + ' m)', q[0] && q[1] > 7.5, q); await p.evaluate(() => { delete window.CLOUE; delete window.IMPOSE; }); await roule(3.5); await attends(600);
+    /* la machine engage ses ponts d'elle-même : le bouton dit le même mot que le tableau, dans un anneau en pointillé ; le toucher, c'est garder ce qu'elle a choisi */
+    await p.evaluate(() => { const P = GG.sim.test.jeu(), QP = GG.sim.quadPhysique, vrai = QP.pas; P.C.passer('2rm'); QP.pas = function (v) { const r = vrai.apply(this, arguments); if (window.SEULE && v === P.moi.v) { v.transmission.auto = true; v.transmission.mode = window.SEULE; } return r; }; window.SEULE = '4rm'; });
+    const mots = () => p.evaluate(() => { const b = document.querySelector('.sim-cmd [data-id="mode"]'); return [b.textContent.trim(), document.querySelector('.qj-boite small').textContent, b.classList.contains('seul'), getComputedStyle(b).borderTopStyle]; });
+    await attends(400); q = [await mots()]; await p.evaluate(() => { window.SEULE = 'bloque'; }); await attends(400); q.push(await mots()); await p.evaluate(() => { window.SEULE = '4rm'; }); await attends(300); await tape(bouton('mode'), 1, 250); await p.evaluate(() => { window.SEULE = ''; }); await attends(400); q.push(await mots(), await p.evaluate(() => GG.sim.test.jeu().C.joueur.mode));
+    check('la machine passe seule en 4RM, puis en BLOC : le bouton dit le même mot que le tableau, cerclé de pointillés ; le toucher, c’est garder', q[0].join() === '4RM,4RM,true,dashed' && q[1].join() === 'BLOC,BLOC,true,dashed' && q[2][0] === '4RM' && !q[2][2] && q[3] === '4rm', q);
+    /* l’appui long, quand la machine a engagé ses ponts d’elle-même : l’ordre est déjà 2RM, rien ne change, et l’on dit quand elle les rendra */
+    await p.evaluate(() => { GG.sim.test.jeu().C.passer('2rm'); window.SEULE = '4rm'; }); await attends(400); await remet(); const la = await p.locator(bouton('mode')).boundingBox(); await doigt('touchStart', [{ x: la.x + la.width / 2, y: la.y + la.height / 2 }]); await attends(1300); await doigt('touchEnd', []); await attends(250); g = await guet();
+    check('appui long pendant qu’elle a engagé ses ponts seule : on dit quand elle les rendra', g.vus.join() === 'Lancée, elle repassera en 2RM' && await p.evaluate(() => GG.sim.test.jeu().C.joueur.mode) === '2rm', g); await p.evaluate(() => { window.SEULE = ''; });
+    /* le moteur noyé, et pas de treuil : jusqu’à cinquante secondes sans un mot ; c’est « Repartir » qui bat */
+    await p.evaluate(() => { const P = GG.sim.test.jeu(), QP = GG.sim.quadPhysique, vrai = QP.pas; window.IMPOSE = null; QP.pas = function (v) { const n = window.NOYE && v === P.moi.v; if (n) v._s.vivant = false; const r = vrai.apply(this, arguments); if (n) { v.moteur.marche = false; v.eau.profondeur = 0.6; } return r; }; window.NOYE = true; GG.sim.test.commander(() => ({ direction: 0, gaz: 0.8, freins: 0 })); });
+    await remet(); q = await p.waitForFunction(() => /^Rien n’y fait/.test(GG.sim.test.jeu().H.dit()), null, { timeout: 20000 }).then(() => true, () => false); q = [q, await bat('redresser'), await dit()];
+    check('moteur noyé, sans treuil : « Repartir » bat, et on le dit', q[0] && q[1] && /Repartir/.test(q[2]), q);
+    await p.evaluate(() => { window.NOYE = false; delete window.IMPOSE; }); await roule(2.5); await p.waitForFunction(() => GG.sim.test.etat().vitesse > 1.5, null, { timeout: 60000 }).catch(() => {});
+    /* la flèche se lit depuis le guidon : la même dans toutes les vues, et même quand la caméra s’est mise de trois quarts */
+    await roule(0); await p.waitForFunction(() => Math.abs(GG.sim.test.etat().vitesse) < 0.3); q = [];
+    for (const vue of ['poursuite', 'franchir', 'pilote']) { await p.evaluate(v => GG.sim.test.camera(v), vue); await attends(900); q.push(await p.evaluate(() => { const P = GG.sim.test.jeu(), v = P.moi.v, c = P.balade.vise, rond = a => { a *= 180 / Math.PI; return ((a % 360) + 540) % 360 - 180; }; return [rond(P.H.fleche), rond(Math.atan2(c.x - v.x, v.z - c.z) - v.cap * Math.PI / 180), rond(P.K.azimut - v.cap * Math.PI / 180)].map(Math.round); })); }
+    check('la flèche dit de combien braquer, dans les trois vues', q.every(a => Math.abs(a[0] - a[1]) <= 1), q); await p.evaluate(() => GG.sim.test.camera('poursuite'));
+
+    console.log('--- Un câble qui tire pour rien ---');
+    /* le nez contre un tronc, le crochet dans l’arbre de derrière : on tient « Tenir », rien ne vient */
+    q = await p.evaluate(async () => {
+      const P = GG.sim.test.jeu(), S = P.S, v = P.moi.v, L = []; let t = null;
+      /* près du hameau, au bord du bois : le plateau de la Lune n’a pas d’arbre */
+      for (let r = 0; r < 90 && !t; r += 7) for (let a = 0; a < 360 && !t; a += 12) { const n = S.troncs(S.x0 + 1770 + r * Math.sin(a), S.z0 + 1272 + r * Math.cos(a), 4, L); for (let i = 0; i < n && !t; i++) if (L[i].r > 0.11) t = Object.assign({}, L[i]); }
+      if (!t) return null; let ou = null; for (let c = 0; c < 360 && !ou; c += 15) { const s = Math.sin(c * Math.PI / 180), k = -Math.cos(c * Math.PI / 180), x = t.x - s * (t.r + 1.25), z = t.z - k * (t.r + 1.25), pente = Math.abs(S.base(t.x, t.z) - S.base(x - s * 2, z - k * 2)); if (pente < 0.5 && S.troncs(x - s * 0.8, z - k * 0.8, 1, L) === 0) ou = { x, z, cap: c }; }
+      if (!ou) return null; await GG.sim.test.aller(ou.x, ou.z, ou.cap); GG.sim.quadPhysique.accrocher(P.moi.v, { x: t.x + 1.2 * Math.sin(ou.cap * Math.PI / 180), y: S.base(t.x, t.z) + 0.5, z: t.z - 1.2 * Math.cos(ou.cap * Math.PI / 180) });
+      GG.sim.test.commander(() => ({ direction: 0, gaz: 0, freins: 0, treuil: 1 })); return ou;
+    });
+    if (q) {
+      await remet(); const vain = await p.waitForFunction(() => /Le câble n’y fait rien/.test(GG.sim.test.jeu().H.dit()), null, { timeout: 20000 }).then(() => true, () => false);
+      q = await p.evaluate(() => [document.querySelector('.sim-cmd [data-id="treuil"]').textContent.trim(), !document.querySelector('.sim-cmd [data-id="redresser"]').classList.contains('cache'), !!GG.sim.test.jeu().moi.v.treuil]).then(async l => l.concat(await bat('treuil')));
+      await image('cable'); await p.evaluate(() => GG.sim.test.commander(() => ({ direction: 0, gaz: 0, freins: 0 }))); await tape(bouton('treuil'), 1, 300); q.push(await p.evaluate(() => !!GG.sim.test.jeu().moi.v.treuil), await dit());
+      check('on le dit, le bouton devient « Décrocher » et bat, « Repartir » est là ; un toucher, et le câble est rendu', vain && q[0] === 'Décrocher' && q[1] && q[2] && q[3] && !q[4] && !/câble/.test(q[5]), [vain].concat(q));
+    } else check('un arbre pour l’essai du câble', false);
+
     console.log('--- Couché ---');
-    await p.evaluate(() => { const S = GG.sim.test.jeu().moi.v._s; if (S) { S.vy = 4.2; S.wz = 3.9; } }); await remet();
-    q = await p.waitForFunction(() => GG.sim.test.jeu().secours, null, { timeout: 15000 }).then(() => true, () => false); await attends(300);
+    /* assistée, elle se rattrape souvent : on la jette de plus en plus fort */
+    q = false; for (let i = 0; i < 6 && !q; i++) { await p.evaluate(k => { const P = GG.sim.test.jeu(), S = P.moi.v._s; S.vy = 4.2 + 0.3 * k; S.wz = 3.9 + 0.7 * k; }, i); await remet(); q = await p.waitForFunction(() => GG.sim.test.jeu().secours, null, { timeout: 6000 }).then(() => true, () => false); } await attends(300);
     if (q) {
       g = await guet(); await image('couche');
       check('couché : « remettez-vous sur vos roues » une fois, et le bouton est là', g.vus.filter(t => /Couché/.test(t)).length === 1 && await p.evaluate(() => !document.querySelector('.sim-cmd [data-id="redresser"]').classList.contains('cache')), g);
+      /* ensuite, et tant qu’il est à terre, une seule chose à lire : le bouton à toucher. Et pas d’autre bouton pour s’y tromper */
+      await p.waitForFunction(() => /^Touchez/.test(GG.sim.test.jeu().H.dit()), null, { timeout: 12000 }).catch(() => {}); await attends(2500);
+      q = await p.evaluate(() => [GG.sim.test.jeu().H.dit().replace(/\u00a0/g, ' '), document.querySelector('.sim-cmd [data-id="redresser"]').textContent.trim(), document.querySelector('.sim-cmd [data-id="redresser"]').classList.contains('bat'), !['pousser', 'treuil'].some(id => { const b = document.querySelector('.sim-cmd [data-id="' + id + '"]'); return b && !b.classList.contains('cache') && b.getBoundingClientRect().width > 4; })]);
+      check('à terre, une seule chose à lire, et elle reste : le bouton à toucher, qui bat', (q[0] === 'Touchez « ' + q[1] + ' »') && q[2] && q[3], q);
       await tape(bouton('redresser'), 3, 60); await p.waitForFunction(() => !GG.sim.test.jeu().fige && GG.sim.test.jeu().moi.v.retourne === 0); await attends(600);
-      check('trois appuis : une seule remise sur roues, et le texte s’en va', !/Couché/.test(await p.evaluate(() => GG.sim.test.jeu().H.dit())), await guet());
-    } else console.log('  (la machine est retombée sur ses roues : rien à vérifier)');
+      check('trois appuis : une seule remise sur roues, et le texte s’en va', !/Couché|Touchez/.test(await p.evaluate(() => GG.sim.test.jeu().H.dit())), await guet());
+    } else check('jetée sur le côté, elle finit par se coucher', false);
   }
 
   console.log('--- Qui passe avant qui ---');
@@ -252,7 +313,7 @@ async function place([textes, penche, gaucher]) {
     await p.setViewportSize({ width: l, height: h }); await p.waitForFunction(x => GG.sim.test.jeu().e.l === x, l); await attends(300);
     q = { mal: [], bas: 0 };
     for (const [penche, gaucher] of [[false, false], [true, false], [false, true], [true, true]]) {
-      const r = await p.evaluate(place, [[['BLOC\u00a0: seulement sous 30 km/h', 'refus'], ['Couché\u00a0: remettez-vous sur vos roues', 'mal'], ['Un franchissement tout près\u00a0: suivez la flèche', 'long']].concat(penche || gaucher ? [] : [['Le moteur a calé', 'mal']]), penche, gaucher]);
+      const r = await p.evaluate(place, [[['BLOC\u00a0: seulement sous 30 km/h', 'refus'], ['Couché\u00a0: remettez-vous sur vos roues', 'mal'], ['Un franchissement tout près\u00a0: suivez la flèche', 'long'], ['Le câble n’y fait rien\u00a0: touchez «\u00a0Décrocher\u00a0»', '']].concat(penche || gaucher ? [] : [['Le moteur a calé', 'mal']]), penche, gaucher]);
       q.bas = Math.max(q.bas, r.bas); q.mal.push(...r.mal.map(x => (penche ? 'en inclinant' : 'au doigt') + (gaucher ? ', gaucher : ' : ' : ') + x)); await image('place-' + l + (penche ? '-penche' : '') + (gaucher ? '-gaucher' : ''));
     }
     check(l + ' × ' + h + ' : au doigt et en inclinant, droitier et gaucher, dans les trois vues, en balade, en mission, au chrono, couché : la ligne ne couvre rien, ne sort pas, reste en haut (au plus bas ' + q.bas + ' %)', !q.mal.length, [q.mal.length].concat([...new Set(q.mal)].slice(0, 10)));

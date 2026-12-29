@@ -33,8 +33,7 @@
     esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '10 à 410\u00a0m', depart: 'monges', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
     esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 730\u00a0m', depart: 'iscles', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
   };
-  /* id, nom, x et z en mètres depuis le coin nord-ouest, altitude : les mêmes que meta.departs (docs/JEU-QUAD.md, § 8.2 ; tests/test_quad.js compare).
-     D’ouest en est : les deux flèches de la page vont d’un côté ou de l’autre. */
+  /* id, nom, x et z (mètres depuis le coin nord-ouest), altitude : ceux de meta.departs (JEU-QUAD.md, § 8.2 ; l’essai compare), d’ouest en est, comme les deux flèches */
   var DEPARTS = {
     barnabe: [['pousseires', 'Pousseires', 324, 1931, 962], ['eynesi', 'L’Adrech d’Eynesi', 524, 621, 1024], ['lune', 'Vers le Serre de la Lune', 702, 1207, 1016], ['hameau', 'Saint-Barnabé', 1765, 1260, 967],
       ['martine', 'Chemin de Colle Martine', 1774, 573, 1140], ['ibaud', 'Clos Ibaud', 1806, 1972, 962], ['paoulo', 'Pra de Paoulo', 2317, 409, 1069], ['nougueiret', 'Nougueiret', 2433, 1153, 988]],
@@ -46,16 +45,16 @@
 
   /* chiffres : docs/JEU-QUAD.md § 5.2, la source unique. deb : débattement de roue (cm), garde (cm), v (km/h), kw */
   var MACHINES = {
-    sanglier: { nom: 'Sanglier 700', court: 'Sanglier', genre: 'Quad utilitaire 4×4', couleur: '#d8662c', kg: 350, kw: 35, v: 105, courte: 45, deb: 25, garde: 29, long: 212, haut: 122,
+    sanglier: { nom: 'Sanglier 700', court: 'Sanglier', genre: 'Quad utilitaire 4×4', couleur: '#d8662c', kg: 350, kw: 60, v: 120, courte: 45, deb: 25, garde: 29, long: 212, haut: 122,
       txt: 'Lourd, fort, jamais pressé. Quatre roues motrices, une gamme courte et un treuil\u00a0: quand ça ne passe pas, c’est lui qu’il faut.',
       roues: 'Deux à l’arrière, ou les quatre', gammes: 'Longue, et courte pour le franchissement', blocage: 'L’avant, d’une touche. L’arrière l’est d’origine.', treuil: 'Oui, à l’avant', modes: ['2rm', '4rm', 'bloque'] },
-    grillon: { nom: 'Grillon 300', court: 'Grillon', genre: 'Petit quad facile', couleur: '#2f7f93', kg: 200, kw: 16, v: 65, courte: 0, deb: 16, garde: 21, long: 178, haut: 110,
+    grillon: { nom: 'Grillon 300', court: 'Grillon', genre: 'Petit quad facile', couleur: '#2f7f93', kg: 200, kw: 27, v: 80, courte: 0, deb: 16, garde: 21, long: 178, haut: 110,
       txt: 'Petit, léger, docile. Parfait pour apprendre et pour se faufiler entre les pins. Devant une grande marche, il préfère faire le tour.',
       roues: 'Deux, à l’arrière', gammes: 'Une seule, automatique', blocage: 'L’arrière, d’origine', treuil: 'Non', modes: ['2rm'] },
-    sauterelle: { nom: 'Sauterelle 450', court: 'Sauterelle', genre: 'Quad sport', couleur: '#a93a2a', kg: 178, kw: 32, v: 115, courte: 0, deb: 27, garde: 25, long: 185, haut: 110,
+    sauterelle: { nom: 'Sauterelle 450', court: 'Sauterelle', genre: 'Quad sport', couleur: '#a93a2a', kg: 178, kw: 48, v: 130, courte: 0, deb: 27, garde: 25, long: 185, haut: 110,
       txt: 'La plus légère et la plus vive\u00a0: cinq rapports, de longs amortisseurs, le goût des sauts. Sur les cailloux, elle demande des mains sûres.',
       roues: 'Deux, à l’arrière', gammes: 'Cinq rapports, comme une moto', blocage: 'L’arrière, d’origine', treuil: 'Non', modes: ['2rm'] },
-    tarasque: { nom: 'Tarasque 1000', court: 'Tarasque', genre: 'Buggy 4×4, deux places', couleur: '#7f9468', kg: 690, kw: 80, v: 122, courte: 48, deb: 46, garde: 36, long: 310, haut: 183,
+    tarasque: { nom: 'Tarasque 1000', court: 'Tarasque', genre: 'Buggy 4×4, deux places', couleur: '#7f9468', kg: 690, kw: 135, v: 140, courte: 48, deb: 46, garde: 36, long: 310, haut: 183,
       txt: 'Un arceau, deux sièges, un volant. Ses roues montent et descendent de presque un demi-mètre\u00a0: il grimpe à peu près partout, s’il passe en largeur.',
       roues: 'Deux à l’arrière, ou les quatre', gammes: 'Longue, et courte pour le franchissement', blocage: 'L’avant et l’arrière, d’une touche', treuil: 'Oui, à l’avant', modes: ['2rm', '4rm', 'bloque'] }
   };
@@ -102,15 +101,15 @@
     mission('ecole', 'quatre-roues', 'À quatre roues', 'barnabe', 'sanglier', 10, 'humide', 'Clos Ibaud', 1698, 1862, 2,
       'La côte d’herbe de Clos Ibaud est encore trempée. Arrêtez-vous au milieu, puis essayez de repartir\u00a0: deux roues motrices patinent. Engagez les quatre, et tout change.',
       'Repartir du premier coup', 'Patiner moins de quinze secondes', 'Touchez 2RM\u00a0: la machine passe en 4RM. Les roues avant se mettent à tirer pendant que l’arrière pousse.'),
-    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Les Crotes', 1548, 1427, 3,
+    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Les Crotes', 1548, 1427, 2,
       'L’adrech, c’est le versant au soleil\u00a0; l’ubac, celui d’en face. On descend l’un, on remonte l’autre. En longue, la machine file. En courte, le moteur la retient, puis la hisse, sans frein et sans élan.',
       'Descendre sans toucher au frein', 'Rester sous 11\u00a0km/h dans la descente', 'Passez en L à l’arrêt, puis lâchez tout\u00a0: le moteur freine tout seul. Pour remonter, un filet de gaz suffit.'),
-    mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'tarasque', 15, 'beau', 'Collet de Pary', 421, 1284, 2,
-      'Première sortie en buggy. Des bosses en quinconce lèvent une roue à chaque bout\u00a0; la roue en l’air tourne dans le vide, l’autre ne pousse plus, et l’on s’arrête. Bloquez\u00a0: il repart.',
-      'Rester sous 12\u00a0km/h dans les bosses', 'Repartir sans reculer', 'BLOC oblige les deux roues d’un même essieu à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
+    mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'tarasque', 15, 'humide', 'Collet de Pary', 421, 1284, 2,
+      'Première sortie en buggy, sur l’herbe mouillée. Des bosses en quinconce lèvent une roue à chaque bout\u00a0: elle tourne à vide, l’autre ne pousse plus. Arrêtez-vous dedans, puis bloquez\u00a0: il repart.',
+      'Rester sous 15\u00a0km/h dans les bosses', 'Reculer une fois au plus', 'BLOC oblige les deux roues d’un même essieu à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
     mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1883, 1171, 2,
       'Planté dans la vase jusqu’au châssis. Plus on patine, plus on s’enterre. Tirez le câble jusqu’à un arbre et laissez le treuil travailler.',
-      'Sortir sans gaz à fond', 'En moins d’une minute', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
+      'Sortir sans gaz à fond', 'En moins de 40\u00a0secondes', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
 
     mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 747, 1592, 3,
       'Un champ de calcaire fendu par l’eau, tout en lames plus hautes que le châssis. Posez les roues sur leur tranche, jamais entre deux\u00a0: même ainsi, le ventre frotte un peu.',
@@ -121,22 +120,22 @@
     mission('franchir', 'pierrier-rouge', 'Le pierrier rouge', 'esterel', 'sanglier', 17.5, 'beau', 'La Cadière', 1609, 1194, 4,
       'Sous la crête de la Cadière, la pente est faite de cailloux qui roulent. Droit dedans, on glisse\u00a0; en travers, on penche\u00a0: le bon chemin zigzague entre les deux.',
       'Rester dans le couloir', 'Ne pas se retourner', 'Prenez-le en L, tout bloqué\u00a0: le moteur retient. En travers, visez un peu au-dessus\u00a0: la pente vous ramène. Si ça penche trop, braquez vers le bas.'),
-    mission('franchir', 'gue', 'Le grand gué', 'esteron', 'sanglier', 11, 'beau', 'Le grand virage', 2326, 1745, 5,
+    mission('franchir', 'gue', 'Le grand gué', 'esteron', 'sanglier', 11, 'beau', 'Le grand virage', 2326, 1745, 4,
       'L’eau arrive aux repose-pieds, et elle freine. Un petit gué pour comprendre, puis le grand\u00a0: d’une traite, sans changer d’allure, et ressortez entre les piquets.',
       'Passer les gués sans s’arrêter', 'Passer toutes les portes', 'Un gué se passe d’une traite, gaz réguliers. S’il faut s’arrêter pour regarder, c’est au sec, avant d’entrer.'),
     mission('franchir', 'bourbier', 'Les bourbiers du lac', 'esteron', 'tarasque', 14, 'pluie', 'Lac du Broc', 2085, 1797, 2,
       'La pluie a noyé la piste du lac\u00a0: trois bourbiers, chacun plus long que le précédent. Visez droit, gardez vos gaz, et ne vous arrêtez pas au milieu.',
-      'Sans le treuil', 'Sans s’arrêter au milieu', 'C’est l’élan qui passe la vase\u00a0: entrez lancé, gaz constants jusqu’à l’autre bord. Tout bloquer aide un peu. Planté\u00a0? Le treuil va au bloc, devant vous.'),
+      'Sans le treuil', 'Sans s’arrêter au milieu', 'La vase veut des gaz\u00a0: ouvrez-les avant d’entrer, et jusqu’à l’autre bord. Tout bloquer aide un peu. Planté\u00a0? Tous les gaz, puis le treuil.'),
 
     mission('randonnee', 'tour-plateau', 'La traversée du plateau', 'barnabe', 'sanglier', 9, 'beau', 'Saint-Barnabé', 1547, 1200, 10,
       'Du hameau aux bergeries de Pousseires, par le bord du plateau. Des prés, des pins, des dalles à prendre au pas, un arbre tombé, et trois points de vue jusqu’à la mer.',
       'S’arrêter aux trois points de vue', 'Arriver sans un choc', 'Sur la piste, deux roues motrices suffisent et la direction est plus légère. Repassez en 4RM dès que ça se creuse.'),
-    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.2, 'beau', 'La Californie', 1750, 1456, 6,
+    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.2, 'beau', 'La Californie', 1750, 1456, 5,
       'La piste suit la crête rouge jusqu’au balcon, face à la baie. Le soleil est bas\u00a0: à vous d’arriver avant qu’il se couche.',
       'Avant le coucher du soleil, dans 3\u00a0min\u00a030', 'Ne pas quitter la piste', 'Freinez avant le virage, jamais dedans, et regardez la sortie.'),
     mission('randonnee', 'remontee', 'La remontée de l’Estéron', 'esteron', 'tarasque', 10, 'voile', 'Les gravières', 2470, 1885, 8,
       'Des gravières au Moulin Noù, la rivière sert de chemin. Quatre gués, des bancs de galets, un îlot, et un lit qui se resserre.',
-      'Passer les gués sans s’arrêter', 'En moins de 5\u00a0min\u00a030', 'Sur les galets, une allure régulière fait flotter les pneus d’une pierre à l’autre.'),
+      'Passer les gués sans s’arrêter', 'En moins de 5\u00a0min\u00a020', 'Sur les galets, une allure régulière fait flotter les pneus d’une pierre à l’autre.'),
     mission('randonnee', 'nuit-monges', 'Nuit au col des Monges', 'esterel', 'sanglier', 22, 'beau', 'Col des Monges', 1381, 2461, 5,
       'Rien que vos phares, la piste claire et les pins noirs, jusqu’au col et à la crête. Des pierres sont tombées cet après-midi\u00a0: roulez à la vitesse de ce que vous voyez.',
       'Ne pas sortir de la piste', 'Ne toucher aucun rocher', 'Les ombres longues sont des pierres ou des creux\u00a0: ralentissez avant, pas dessus.'),
@@ -146,10 +145,10 @@
       'En moins de 3\u00a0min\u00a020', ZERO, 'Un saut se prépare avant la bosse\u00a0: gaz réguliers, et les roues droites à l’arrivée.', { chrono: true, permis: QUATRE }),
     mission('chronos', 'speciale-esterel', 'Les trois cols', 'esterel', 'tarasque', 17, 'beau', 'Col du Trayas', 1182, 2344, 6,
       'Le Trayas, les Monges, la Cadière\u00a0: d’un col à l’autre, la piste rouge serpente au-dessus de la mer. Large dans les bouts droits, traîtresse dans les épingles.',
-      'En moins de 3\u00a0min\u00a020', ZERO, 'Le buggy est lourd\u00a0: freinez en ligne droite, tournez, puis remettez les gaz.', { chrono: true, permis: QUATRE }),
+      'En moins de 3\u00a0min\u00a030', ZERO, 'Le buggy est lourd\u00a0: freinez en ligne droite, tournez, puis remettez les gaz.', { chrono: true, permis: QUATRE }),
     mission('chronos', 'speciale-esteron', 'La spéciale des gravières', 'esteron', 'tarasque', 11, 'voile', 'Les gravières', 2264, 1646, 5,
       'Du sable, des galets, un bras d’eau à passer sans lever le pied. Ici, la bonne ligne vaut mieux que la vitesse.',
-      'En moins de 2\u00a0min\u00a040', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: ['sanglier', 'sauterelle', 'tarasque'] }),      /* pas le Grillon : vingt-sept chutes en vingt-sept parties simulées */
+      'En moins de 2\u00a0min\u00a030', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: ['sanglier', 'sauterelle', 'tarasque'] }),      /* pas le Grillon : en « Réaliste », il se couche huit fois sur neuf */
     mission('chronos', 'rivaux', 'Trois devant vous', 'esterel', 'sauterelle', 16, 'beau', 'Maure Vieil', 505, 766, 8,
       'Malo, Inès et Bastien sont partis devant vous. Rattrapez-les un par un avant la fin de la boucle\u00a0: la piste est étroite, mais ce sont des gens polis.',
       'Finir premier', 'Ne toucher personne', 'Restez une seconde dans leurs roues\u00a0: suivi de près, un pilote se range à droite et lève le pied. C’est là que l’on passe.'),
@@ -165,7 +164,7 @@
       'Arriver avec plus de 180\u00a0litres', 'En moins de 5\u00a0min\u00a010', 'L’eau continue quand vous freinez\u00a0: tout en douceur, surtout au démarrage et en descente.'),
     mission('secours', 'colis', 'Le colis de Nougueiret', 'barnabe', 'sauterelle', 15, 'beau', 'Nougueiret', 2433, 1154, 6,
       'Un paquet fragile, de Nougueiret au hameau, et huit bosses en travers de la piste. La Sauterelle est la plus rapide, pas la plus douce\u00a0: à vous de les arrondir.',
-      'Colis intact', 'En moins de 3\u00a0min\u00a050', 'Votre pilote se lève tout seul\u00a0: ses jambes amortissent. Levez le pied avant la bosse, laissez-la passer, puis remettez les gaz.'),
+      'Colis intact', 'En moins de 3\u00a0min\u00a040', 'Votre pilote se lève tout seul\u00a0: ses jambes amortissent. Levez le pied avant la bosse, laissez-la passer, puis remettez les gaz.'),
 
     mission('trial', 'trial-1', 'Les premières portes', 'barnabe', 'sanglier', 10, 'beau', 'Les Crotes', 1443, 1470, 3,
       'Six portes, deux rondins, tout l’espace qu’il faut. Un piquet touché, un recul, un arrêt\u00a0: cinq secondes. Une porte manquée\u00a0: dix.',
@@ -179,9 +178,9 @@
     mission('trial', 'trial-4', 'Le couloir rouge', 'esterel', 'tarasque', 17.5, 'beau', 'Col des Monges', 1530, 2180, 3,
       'Un couloir de roches à peine plus large que le buggy, qui monte, tourne et penche. Les ailes sont prévenues.',
       CINQ, ZERO, 'Surveillez la roue arrière du côté serré\u00a0: c’est elle qui coupe au plus court. Si elle passe, tout passe.', { chrono: true, permis: GROS }),
-    mission('trial', 'trial-5', 'Le chaos de Colle Martine', 'barnabe', 'tarasque', 18, 'beau', 'Colle Martine', 2043, 682, 5,
+    mission('trial', 'trial-5', 'Le chaos de Colle Martine', 'barnabe', 'tarasque', 18, 'beau', 'Colle Martine', 2043, 682, 4,
       'Des blocs à hauteur de genou, sur une pente qui ne pardonne pas l’élan. La dernière zone, et la plus belle.',
-      CINQ, ZERO, 'Tout bloqué, en courte, une pierre après l’autre. Ça coince\u00a0? Reculez d’un mètre et changez de ligne.', { chrono: true, permis: GROS })
+      CINQ, ZERO, 'En courte, une pierre après l’autre. Une roue se lève\u00a0? BLOC. Ça coince\u00a0? Reculez d’un mètre et changez de ligne.', { chrono: true, permis: GROS })
   ];
   MISSIONS.forEach(function (m, i) { m.n = i + 1; });
   /* les parcours à chrono, ouverts à tous dans l’onglet Chronos : les missions qui se jouent contre la montre */
@@ -203,9 +202,9 @@
    * Un dernier nombre : une mare de boue creusée par le jeu, sa longueur le long du cap. La progression les garde par leur rang (« 0100… ») : ne pas changer l’ordre, un nouveau se met à la fin.
    */
   var FRANCHIS = {
-    barnabe: [['Le lapiaz de la Lune', 824, 1538, 7, 0, 0], ['Les bancs de Colle Martine', 1462, 276, 9, 90, 0], ['La petite carrière', 1290, 249, 7, 22.5, 0], ['Le ressaut du chemin', 1364, 467, 7, 157.5, 0], ['Le dévers de Paoulo', 2148, 574, 7, 135, 0], ['La mare de boue', 2182.5, 1447.7, 6, 300, 0, 5], ['La descente d’Areno', 2076, 68, 10, 301, 1], ['Le talus de l’Adrech', 516, 612, 7, 157.5, 0], ['La montée calcaire', 1389, 651, 12, 209, 0]],
-    esterel: [['Le Rocher des Monges', 1813, 1927, 11, 67, 0], ['Le rocher de la Cadière', 1721, 1490, 7, 157.5, 0], ['Le pierrier rouge', 1658.7, 1248, 9, 139, 1], ['Le raccourci des lacets', 1135, 950, 14, 180, 1], ['La butte du col', 1595, 2146, 9, 112, 0], ['Les ressauts du pont', 615, 1041, 9, 135, 0], ['Le bourbier de Saint-Martin', 155.5, 743.4, 6, 194, 0, 5], ['La descente du Roc Rouge', 631, 153, 9, 247, 1], ['La crête de la Californie', 1710, 812, 7, 112, 1]],
-    esteron: [['Le gué des Gravières', 2440, 1807, 12, 115, 0], ['Le grand gué', 2469, 2070, 15, 180, 0], ['Le gué rapide', 2006, 1233, 11, 180, 0], ['Le gué du pont', 1473, 357, 11, 180, 1], ['Le bourbier du lac', 2028.3, 1875.3, 6, 37, 0, 5], ['La butte des Iscles', 1761, 996, 11, 45, 0], ['La vieille terrasse', 1752, 843, 7, 22.5, 0], ['La digue de pierres', 2033, 1819, 7, 67.5, 0], ['Le ressaut de galets', 2471, 1865, 9, 45, 0]]
+    barnabe: [['Le lapiaz de la Lune', 824, 1538, 7, 0, 0], ['Les bancs de Colle Martine', 1462, 276, 9, 90, 0], ['La petite carrière', 1290, 249, 7, 22.5, 0], ['Le ressaut du chemin', 1364, 467, 7, 157.5, 0], ['Le dévers de Paoulo', 2148, 574, 7, 135, 0], ['La mare de boue', 2182.5, 1447.7, 7, 300, 0, 9], ['La descente d’Areno', 2076, 68, 10, 301, 1], ['Le talus de l’Adrech', 516, 612, 7, 157.5, 0], ['La montée calcaire', 1389, 651, 12, 209, 0]],
+    esterel: [['Le Rocher des Monges', 1813, 1927, 11, 67, 0], ['Le rocher de la Cadière', 1721, 1490, 7, 157.5, 0], ['Le pierrier rouge', 1658.7, 1248, 9, 139, 1], ['Le raccourci des lacets', 1135, 950, 14, 180, 1], ['La butte du col', 1595, 2146, 9, 112, 0], ['Les ressauts du pont', 615, 1041, 9, 135, 0], ['Le bourbier de Saint-Martin', 155.5, 743.4, 7, 194, 0, 9], ['La descente du Roc Rouge', 631, 153, 9, 247, 1], ['La crête de la Californie', 1710, 812, 7, 112, 1]],
+    esteron: [['Le gué des Gravières', 2440, 1807, 12, 115, 0], ['Le grand gué', 2469, 2070, 15, 180, 0], ['Le gué rapide', 2006, 1233, 11, 180, 0], ['Le gué du pont', 1473, 357, 11, 180, 1], ['Le bourbier du lac', 2028.3, 1875.3, 7, 37, 0, 9], ['La butte des Iscles', 1761, 996, 11, 45, 0], ['La vieille terrasse', 1752, 843, 7, 22.5, 0], ['La digue de pierres', 2033, 1819, 7, 67.5, 0], ['Le ressaut de galets', 2471, 1865, 9, 45, 0]]
   };
   function possede(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function laMission(id) { for (var i = 0; i < MISSIONS.length; i++) if (MISSIONS[i].id === id) return MISSIONS[i]; return null; }
@@ -263,8 +262,7 @@
     return r;
   }
 
-  /* SEANCE : le téléphone refuse d’écrire (plus de place, navigation privée). On retire d’abord les fantômes, les plus lourds ; sinon la progression
-     vit en mémoire jusqu’à la prochaine écriture réussie, et le menu prévient (voir refus). */
+  /* SEANCE : le téléphone refuse d’écrire. On retire d’abord les fantômes, les plus lourds ; sinon la progression vit en mémoire, et le menu prévient (voir refus) */
   var SEANCE = '';
   function lisProgres() {
     var d = null;
@@ -281,8 +279,7 @@
   function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
   function etoilesDuChapitre(p, id) { return MISSIONS.reduce(function (s, m) { return s + (m.chapitre === id ? etoilesDe(p, m.id) : 0); }, 0); }
 
-  /* Verrous doux : un chapitre s’ouvre avec les étoiles, ou dès qu’il reste moins de deux missions ouvertes à réussir (on n’est jamais coincé),
-     ou parce que le joueur a choisi de l’ouvrir quand même. */
+  /* Verrous doux : un chapitre s’ouvre avec les étoiles, ou s’il reste moins de deux missions ouvertes à réussir, ou parce que le joueur l’a voulu */
   function chapitresOuverts(p) {
     var t = totalEtoiles(p), aFaire = 0, o = {};
     CHAPITRES.forEach(function (c) {
@@ -397,11 +394,11 @@
       'Plus le doigt est haut sur la pédale, plus vous appuyez. À l’arrêt, relâchez puis tenez le frein\u00a0: la machine recule.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: le guidon passe sous votre pouce gauche.</p>' +
       '<h4>L’école du 4×4</h4><ul>' +
-      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle. Un toucher change de cran, un appui long ramène en deux.</li>' +
+      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle. Un toucher change de cran, un appui long ramène en deux. En conduite assistée, la machine y passe d’elle-même si vous l’oubliez\u00a0: le bouton s’entoure alors de pointillés, et le toucher garde ce qu’elle a choisi.</li>' +
       '<li><strong>La gamme courte (L)</strong> démultiplie\u00a0: plus de force, moins de vitesse. Pour les marches, les pierriers, et les descentes où le moteur retient la machine.</li>' +
       '<li><strong>Bloquer (BLOC)</strong> fait tourner ensemble les roues d’un même essieu. Une roue en l’air tourne dans le vide\u00a0? Bloquez, l’autre pousse. Débloquez ensuite\u00a0: la direction est lourde.</li>' +
       '<li><strong>Se pencher</strong>, toujours vers le haut de la pente. Le pilote le fait seul\u00a0; en réaliste, l’avant-arrière du téléphone peut le commander.</li>' +
-      '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez «\u00a0Treuil\u00a0»\u00a0: le câble va à l’arbre. Tenez pour enrouler, touchez pour décrocher.</li>' +
+      '<li><strong>Treuiller</strong>\u00a0: vraiment planté\u00a0? Touchez «\u00a0Treuil\u00a0»\u00a0: le câble va à l’arbre. Tenez pour enrouler, touchez pour décrocher.</li>' +
       '<li><strong>Le plan des quatre roues</strong>, près de la vitesse\u00a0: hachures orange, la roue patine\u00a0; pointillé, elle est en l’air\u00a0; barre bleue, l’essieu est bloqué.</li></ul>' +
       '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater n’est pas grave\u00a0: on repart de la dernière porte. Le temps d’or est celui d’un bon pilote, deuxième étoile et toutes les portes comprises\u00a0: pour l’honneur, sans étoile de plus.</p>' +
       '<h4>À plusieurs</h4><p><strong>Rouler ensemble</strong>, jusqu’à six, chacun sur son téléphone\u00a0: l’un crée la sortie, les autres entrent avec son code. <strong>Chacun son tour</strong>, sur un seul\u00a0: un passage chacun, un classement, et le fantôme du meilleur roule avec vous.</p>' +
@@ -448,9 +445,8 @@
   /* ================================================================
    * 4. Les dessins : cartes en papier découpé, horizons, machines
    * ================================================================ */
-  /* Les cartes : 1 unité = 4 m, un carré de 640, nord en haut. Courbes de niveau, pistes, routes et rivière tirées du relief laser et de la BD TOPO de l’IGN
-     (Licence Ouverte 2.0), puis simplifiées. « niveaux » va du plus bas au plus haut : chaque couche se pose sur la précédente et lui fait de l’ombre.
-     Écrites serrées, un caractère par nombre : des tracés séparés par une espace, le premier point, puis les pas ; courbe() les relit. */
+  /* Les cartes : 1 unité = 4 m, un carré de 640, nord en haut, d’après le relief laser et la BD TOPO de l’IGN (Licence Ouverte 2.0). « niveaux » : du plus bas au plus haut, chacun
+     fait de l’ombre au précédent. Un caractère par nombre : des tracés séparés par une espace, le premier point, puis les pas ; courbe() les relit. */
   var PLANS = {
     barnabe: {
       fond: '#5d6a51', teintes: ['#687659', '#758262', '#838d6b', '#929875', '#a3a480', '#b3b08c', '#c3bc9a', '#d1c8ab', '#ddd5bd', '#e8e2cf', '#f1ede0', '#f9f7f0'],
@@ -589,7 +585,7 @@
     var dx = x1 - x0, dy = y1 - y0, d = Math.min(a + b - 0.5, Math.sqrt(dx * dx + dy * dy)), k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k));
     return [x0 + dx / d * k - dy / d * h * s, y0 + dy / d * k + dx / d * h * s];
   }
-  /* la tête : casque, visière, écran. La coque prend la teinte --qd-casque quand la page en donne une (« Chacun son tour »), sinon elle est crème */
+  /* la tête : casque, visière, écran. --qd-casque : la teinte du casque (« Chacun son tour »), sinon crème */
   function tete(t) {
     var s = plein('M' + (t[0] - 14) + ' ' + (t[1] - 5) + 'C' + (t[0] - 18) + ' ' + (t[1] + 9) + ' ' + (t[0] - 9) + ' ' + (t[1] + 17) + ' ' + (t[0] + 1) + ' ' + (t[1] + 16) + 'C' + (t[0] + 10) + ' ' + (t[1] + 15) + ' ' + (t[0] + 14) + ' ' + (t[1] + 8) + ' ' + (t[0] + 13) + ' ' + t[1] + 'L' + (t[0] + 19) + ' ' + (t[1] - 6) + 'L' + (t[0] + 15) + ' ' + (t[1] - 14) + 'L' + (t[0] + 4) + ' ' + (t[1] - 14) + 'Q' + (t[0] - 8) + ' ' + (t[1] - 15) + ' ' + (t[0] - 14) + ' ' + (t[1] - 5) + 'z', 'var(--qd-casque,#efe8d8)');
     s += plein('M' + (t[0] + 3) + ' ' + (t[1] + 6) + 'L' + (t[0] + 13) + ' ' + (t[1] + 5) + 'L' + (t[0] + 13.5) + ' ' + (t[1] - 5) + 'L' + (t[0] + 5) + ' ' + (t[1] - 5) + 'Q' + (t[0] + 1) + ' ' + t[1] + ' ' + (t[0] + 3) + ' ' + (t[1] + 6) + 'z', '#23282b') + plein('M' + (t[0] + 5) + ' ' + (t[1] + 4) + 'L' + (t[0] + 12) + ' ' + (t[1] + 3.5) + 'L' + (t[0] + 11) + ' ' + t[1] + 'L' + (t[0] + 5) + ' ' + (t[1] + 0.5) + 'z', '#f1a35f', 'opacity=".85"');
@@ -961,7 +957,7 @@
   var ASTUCES = [
     'Engagez les quatre roues avant l’obstacle, pas dedans.',
     'Une roue tourne dans le vide\u00a0? Bloquez, sa voisine se remet à pousser.',
-    'Dans la vase, plus on patine, plus on creuse. Levez le pied.',
+    'Une mare de boue\u00a0? Gardez les gaz\u00a0: la machine en ressort toujours.',
     'En descente raide, la gamme courte freine mieux que les freins.',
     'Posez les roues sur le haut des pierres, jamais entre.',
     'Dans un gué, une allure régulière garde l’eau devant la machine.',
@@ -1035,7 +1031,7 @@
     return '<div class="qd-decor" style="background:' + ciel(o.heure, o.meteo) + (o.casque ? ';--qd-casque:' + o.casque : '') + '"><svg class="qd-lointain" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + astre(o.heure, o.meteo) + lointains(o.carte, o.heure, o.meteo, 455) + '</svg>' +
       scene({ carte: o.carte, heure: o.heure, meteo: o.meteo, vehicule: o.vehicule, couleur: teinteDe(o.vehicule), cadre: o.vehicule === 'tarasque' ? [-190, -150, 380, 400] : [-150, -120, 300, 330] }) + (o.meteo && o.meteo.pluie > 0.25 ? '<i class="qd-pluie"></i>' : o.meteo && o.meteo.visibilite < 5000 ? '<i class="qd-brume"></i>' : '') + '</div>';
   }
-  /* un casque par joueur, toujours de la même couleur : on se retrouve d’un coup d’œil, de la liste des prénoms au podium. Le prénom est toujours à côté */
+  /* un casque par joueur, de la même couleur de la liste des prénoms au podium ; le prénom est toujours à côté */
   var CASQUES = ['#ea7a3f', '#8fae66', '#4f9ab1', '#e8bc52', '#c65341', '#9f95c9'];
   function casque(i) { return '<svg class="qd-casque" viewBox="-20 -19 44 36" style="--qd-casque:' + CASQUES[i % CASQUES.length] + '" aria-hidden="true"><g transform="scale(1 -1)">' + tete([0, 0]) + '</g></svg>'; }
   function leTerrain(c) { return (c === 'barnabe' ? '' : 'l’') + CARTES[c].court; }
@@ -1055,7 +1051,7 @@
   /* un téléphone qui garde les terrains ne les télécharge qu’une fois. Plein, il ne le promet nulle part */
   function uneFois() { return sansPlace() ? '' : ', une seule fois'; }
   function ensuite() { return sansPlace() ? 'Ce téléphone ne peut pas garder les terrains.' : 'Ensuite, tout marche sans Internet pour cette sortie.'; }
-  /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs. Sans aucun passage, il n’y a rien à reprendre, ni à perdre */
+  /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs */
   function enCours() { var m = V.prog.tour.manche; return m && m.res.length ? m : null; }
   /* Une mission coupée net (le téléphone a fermé la page) : à chaque porte, le jeu range où l’on en est (js/sim/quad-jeu.js), et l’efface à la fin. Une heure durant, l’affiche propose d’y revenir */
   function coupee() {
@@ -1299,7 +1295,7 @@
     return '<div class="qd-page"><div class="qd-tete"><h2>Garage</h2></div>' + choixMachine(id, QUATRE, 'garage') + '<div class="qd-deux"><div>' +
       '<div class="qd-fosse">' + imageOu(id, '', 'large') + fosse(id, teinteDe(id)) + '</div>' + choixCouleur(id) +
       '<div class="qd-entete"><small>' + q.genre + '</small><h2>' + q.nom + '</h2><p>' + q.txt + '</p></div>' +
-      '<ul class="qd-barres">' + barre('Poids', q.kg, 690, q.kg + '\u00a0kg') + barre('Puissance', q.kw, 80, Math.round(q.kw * 1.3596) + '\u00a0ch') + barre('Débattement', q.deb, 46, q.deb + '\u00a0cm') + barre('Garde au sol', q.garde, 36, q.garde + '\u00a0cm') + barre('Vitesse', q.v, 122, q.v + '\u00a0km/h') + '</ul>' +
+      '<ul class="qd-barres">' + barre('Poids', q.kg, 690, q.kg + '\u00a0kg') + barre('Puissance', q.kw, 135, Math.round(q.kw * 1.3596) + '\u00a0ch') + barre('Débattement', q.deb, 46, q.deb + '\u00a0cm') + barre('Garde au sol', q.garde, 36, q.garde + '\u00a0cm') + barre('Vitesse', q.v, 140, q.v + '\u00a0km/h') + '</ul>' +
       '<p class="qd-note">Débattement\u00a0: de combien une roue monte et descend pour suivre le terrain. Garde au sol\u00a0: la place libre sous le ventre.</p></div><div>' +
       '<h3>Qui pousse, et quand</h3><div class="qd-transmission">' + transmission(id, mode, leve) + '<div>' + (quatre ? segments('mode', MODES, mode, 'mode') + bascule('leve', 'Une roue avant en l’air', '', leve, 'leve') : '') +
       '<p aria-live="polite">' + MOTS[quatre ? mode + (leve ? '-air' : '') : 'seul'] + '</p></div></div>' +
@@ -1318,12 +1314,12 @@
       '<div class="qd-regle"><b>Direction</b>' + segments('commande', [['incliner', 'En inclinant'], ['doigt', 'Au doigt']], oui ? 'incliner' : 'doigt') + '<p>' + (!capteur() ? 'Cet appareil n’a pas de capteur d’inclinaison\u00a0: on dirige au doigt, au clavier ou à la manette.' : oui && D.refus ? '<span class="qd-non">Votre téléphone a refusé l’accès à ses capteurs\u00a0: pour l’instant, on dirige au doigt.</span> Pour changer d’avis, fermez complètement ' + (root.navigator && root.navigator.standalone === false ? 'Safari, rouvrez la page' : 'GGgames, rouvrez-le') + ', puis touchez «\u00a0Autoriser\u00a0» au départ.' : oui ? 'Le téléphone est votre guidon\u00a0: penchez-le d’un côté ou de l’autre.' : 'Un guidon naît sous votre pouce, du côté opposé aux pédales.') + '</p></div>' +
       '<div class="qd-regle"><b>Sensibilité</b>' + curseur('sensibilite', 0.5, 1.6, 0.05, r.sensibilite, 'Douce', 'Vive') + '</div>' + blocAide() +
       '<div class="qd-regle"><b>Pédales</b>' + segments('gaucher', [['oui', 'À gauche'], ['non', 'À droite']], r.gaucher ? 'oui' : 'non') + '</div>' +
-      '<div class="qd-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + '<p>Elle compte pour la Sauterelle et ses cinq rapports. En conduite assistée, elle reste automatique. Le passage en 4RM, en courte ou en BLOC reste toujours à vous.</p></div>' +
+      '<div class="qd-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + '<p>Elle compte pour la Sauterelle et ses cinq rapports. En conduite assistée, elle reste automatique, et la machine passe d’elle-même en 4RM ou en BLOC quand le sol le demande. La courte reste à vous.</p></div>' +
       (oui ? '<div class="qd-regle"><b>Se pencher</b>' + segments('posture', [['auto', 'Tout seul'], ['incliner', 'Avec le téléphone']], r.posture) + '<p>' + (r.posture === 'incliner' ? 'Basculez le téléphone vers l’avant ou vers vous\u00a0: le pilote fait de même. En conduite réaliste seulement.' : 'Le pilote se porte de lui-même vers le haut de la pente.') + '</p></div>' : '') + '</div><div>' +
       '<h3>Image et son</h3><div class="qd-regle"><b>Vue au départ</b>' + segments('vue', [['poursuite', 'Poursuite'], ['franchir', 'Près des roues'], ['pilote', 'Pilote']], r.vue) + '<p>' + vues[r.vue] + '</p></div>' +
       '<div class="qd-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>' + (r.qualite === 'auto' ? 'Choisie selon le téléphone, puis ajustée pour rester fluide.' : r.qualite === 'eco' ? 'Moins d’herbe et de reflets, plus d’autonomie.' : r.qualite === 'normale' ? 'Le bon équilibre sur un téléphone récent.' : 'Pour les téléphones les plus rapides.') + '</p></div>' +
       '<div class="qd-finesse">' + fin('regle') + '</div><div class="qd-regle"><b>Moteur et bruits</b>' + curseur('son', 0, 1, 0.1, r.son, 'Coupé', 'Fort') + '</div>' + bascule('musique', 'Musique', 'Dans les menus du jeu et à l’arrivée.', r.musique) + (root.navigator && typeof root.navigator.vibrate === 'function' ? bascule('vibre', 'Vibrations', 'Les chocs et les pierres, dans la main.', r.vibre) : '') +
-      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la netteté du moment.', r.compteur) +
+      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la netteté du moment. En économie d’énergie, ou s’il a chaud, un téléphone s’arrête souvent à 30.', r.compteur) +
       '</div></div><h3>Hors ligne</h3><div class="qd-stock">' + blocStock() + '</div><details class="qd-plus"><summary>Sources et crédits</summary><div><p>Relief laser LiDAR HD et RGE ALTI, photographies BD ORTHO, pistes, rivières et bâtiments BD TOPO\u00a0: <b>IGN</b> (Géoplateforme), Licence Ouverte Etalab 2.0, décembre 2026, puis assemblés, réduits et retouchés.</p>' +
       '<p>Horizon et mer\u00a0: le décor de Ciel d’Azur, avec ses propres sources (IGN, Copernicus, EOX).</p><p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT. Matières photographiées sous licence CC0.</p><p>Machines, missions, dessins et sons sont des créations originales\u00a0: aucun constructeur n’est représenté.</p>' +
       '<p><b>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</b></p></div></details></div>';
@@ -1344,7 +1340,7 @@
   function blocStock() { return fin('stock') || (D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>'); }
 
   /* ---------- le téléchargement : la carte se dessine à mesure que le terrain arrive ---------- */
-  /* Une seule mise en page pour tous les moments : la carte prend la hauteur libre, le texte est dessous, et la touche reste au même endroit, sous le pouce. */
+  /* Une seule mise en page : la carte prend la hauteur libre, le texte dessous, la touche toujours au même endroit, sous le pouce */
   function vuePrep() {
     var c = V.cible, k = CARTES[c.carte], n = PLANS[c.carte].niveaux.length, w = D.manque, i = c.ici || [1280, 1280], v = cadreSur(i[0], i[1], 470, 470), px = (i[0] / 4 - v[0]) / 470, pz = (i[1] / 4 - v[1]) / 470;
     var machine = !w.base && !w.communs.manquants && !(w.cartes[c.carte] || {}).manquants, h, t, p, plus = '', lente = GG.sim.charge.connexionLente(), poids = '<b>' + mo(w.manquants) + '</b> à télécharger' + uneFois() + '. ', b;
@@ -1689,7 +1685,7 @@
     if (D.lance) return;
     D.lance = true;
     arreteTout();
-    try { var f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); document.body.removeChild(f); } catch (x) { /* un prénom tapé puis un téléphone que l’on penche : l’iPhone proposerait « Annuler la saisie » en pleine descente ; ce cadre vide le lui fait oublier */ }
+    try { var f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); document.body.removeChild(f); } catch (x) { /* un prénom tapé, puis le téléphone penché : l’iPhone proposerait « Annuler la saisie » ; ce cadre vide le lui fait oublier */ }
     var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, s = stop && stop.signal, e = null, fini = false, d = demande(c);
     function echec(txt) { // sans texte : le joueur a renoncé, le menu revient sans un mot
       if (fini) return;                                        // déjà rendu : ce qui répond en retard ne touche pas au départ suivant

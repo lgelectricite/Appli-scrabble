@@ -7,7 +7,7 @@
  *        x, z : d’où l’on part (facultatif) : les carreaux les plus proches sont prêts avant que la promesse ne soit tenue
  *   n.preparer(x, z) → Promise     tout ce qui est proche de ce point, d’un coup : derrière une image de chargement, avant une reprise plus loin
  *   n.maj(dt, camera, sujet)       à chaque image, avant D.maj ; sujet {x, y, z} : le véhicule
- *   n.pousser(x, z, r, force)      une roue passe : l’herbe et les buissons s’y couchent (force 0..1)
+ *   n.pousser(x, z, r, force)      une roue passe : l’herbe s’y couche ; un buisson se couche tout entier, ou s’écarte (force 0..1)
  *   n.ombres(x, z, demi)           appelé par le décor avant qu’il ne refasse la carte d’ombres proche : qui projette, et à quel niveau
  *   n.stats() → {appels, triangles, serre, detail, plantes, imposteurs, hauts, omis, roches, herbe, ombres, attente, echelle, ms, mo, detailMo…}      n.detruire()
  *        omis : portraits lointains laissés de côté, faute de place dans la liste ; attente : carreaux du sol encore à lire ; mo : mémoire de la carte graphique, en Mo
@@ -130,7 +130,8 @@
   /* ================================================================== 2. nuanceurs */
   /* ---- lire une maille, et une plante ---- */
   /*
-   * nSo : un sommet par point (position et normale, image, vie), voir « ranger » ; puis, à partir de la ligne nDeb, les numéros de sommets, quatre par point, trois par triangle, par paquets
+   * nSo : un sommet par point (position et normale, image, vie), voir « ranger » ; ses huit derniers bits disent, au niveau fin, où est le milieu de son rameau en hauteur (my, en part de la plante), aux autres
+   * niveaux, le coin et la taille d’une grappe (g) : c’est à celui qui lit de savoir ; puis, à partir de la ligne nDeb, les numéros de sommets, quatre par point, trois par triangle, par paquets
    * entiers de 24 triangles. Une seule texture pour les deux : un téléphone n’en lit que seize à la fois.
    * nPl : un point par plante ou par roche, quatre mots de 32 bits (voir « serrerPlante » et « serrerRoche ») : la place à 14 mm (l’altitude à 2 cm, au-dessus de nBase), la hauteur à 0,6 %
    * près. assise : de combien (cm, 128 : rien) le relief au mètre, seul montré hors de la fenêtre fine, y passe au-dessus du vrai sol ; une plante au loin repose sur ce que l’on voit. rang
@@ -139,7 +140,7 @@
    */
   var G_LIRE = [
     'uniform highp usampler2D nSo;', 'uniform int nDeb;', 'uniform highp usampler2D nPl;', 'uniform highp float nBase;',
-    'struct NSommet { vec3 p; vec3 n; vec2 uv; vec2 vie; bool bois; float sort; vec3 g; };',
+    'struct NSommet { vec3 p; vec3 n; vec2 uv; vec2 vie; bool bois; float sort; vec3 g; float my; };',
     'struct NPlante { vec3 o; float h; vec2 w; vec3 teinte; int va; int genre; float assise; float rang; };',
     'vec3 nOcta( const in vec2 o ) { vec3 n = vec3( o, 1.0 - abs( o.x ) - abs( o.y ) ); if ( n.z < 0.0 ) n.xy = ( 1.0 - abs( n.yx ) ) * vec2( n.x < 0.0 ? - 1.0 : 1.0, n.y < 0.0 ? - 1.0 : 1.0 ); return normalize( n ); }',
     'NSommet nLire( const in int t ) {',
@@ -148,7 +149,7 @@
     '  s.p = vec3( v.x & 65535u, v.x >> 16, v.y & 65535u ) * ' + (ETENDUE / 65535).toExponential(8) + ' - ' + (ETENDUE / 2).toFixed(1) + ';',
     '  s.n = nOcta( ( vec2( ( v.y >> 16 ) & 255u, v.y >> 24 ) - 128.0 ) / 127.0 );',
     '  s.uv = vec2( v.z & 65535u, v.z >> 16 ) / 65535.0; s.vie = vec2( v.w & 255u, ( v.w >> 8 ) & 255u ) / 255.0; s.bois = ( v.w & 65536u ) != 0u; s.sort = float( ( v.w >> 17 ) & 127u ) / 127.0;',
-    '  s.g = vec3( float( ( v.w >> 24 ) & 1u ) * 2.0 - 1.0, float( ( v.w >> 25 ) & 1u ) * 2.0 - 1.0, float( v.w >> 26 ) );',
+    '  s.g = vec3( float( ( v.w >> 24 ) & 1u ) * 2.0 - 1.0, float( ( v.w >> 25 ) & 1u ) * 2.0 - 1.0, float( v.w >> 26 ) ); s.my = ( float( v.w >> 24 ) - 128.0 ) / 512.0;',
     '  return s;',
     '}',
     'NPlante nPlante( const in int id ) {',
@@ -202,10 +203,11 @@
     '  return vec3( d.x, - dot( d, d ) / ( 1.5 * h ), d.y ) + e;',
     '}'
   ].join('\n');
-  /* ---- où les roues viennent de passer (un tore de 32 m, au pas de 12,5 cm, autour du véhicule) ---- */
+  /* ---- où les roues viennent de passer (un tore de 32 m, au pas de 12,5 cm, autour du véhicule) : r, la bande elle-même, pour l’herbe ; g, la même étalée sur un mètre, pour les buissons ---- */
   var G_TRACE = [
     'uniform sampler2D nTrace;', 'uniform vec4 nTraceU;',      // véhicule depuis le coin (x, z), rayon où elle vaut quelque chose, 1 si elle sert
-    'float nCouche( const in vec2 g ) { return nTraceU.w * textureLod( nTrace, g * 0.03125, 0.0 ).r * ( 1.0 - smoothstep( nTraceU.z - 2.0, nTraceU.z, max( abs( g.x - nTraceU.x ), abs( g.y - nTraceU.y ) ) ) ); }'
+    'vec2 nFoule( const in vec2 g ) { return textureLod( nTrace, g * 0.03125, 0.0 ).rg * ( nTraceU.w * ( 1.0 - smoothstep( nTraceU.z - 2.0, nTraceU.z, max( abs( g.x - nTraceU.x ), abs( g.y - nTraceU.y ) ) ) ) ); }',
+    'float nCouche( const in vec2 g ) { return nFoule( g ).r; }'
   ].join('\n');
   /* ---- le dessus du sol tel que le décor le montre : fenêtre fine, puis relief laser ---- */
   var G_SOL = [
@@ -268,10 +270,20 @@
   var N_TON = 'mix( vec3( 0.88, 0.91, 0.95 ), vec3( 1.13, 1.09, 0.98 ), nS.sort ) * mix( vec3( 1.15, 0.98, 0.84 ), vec3( 1.0 ), smoothstep( 0.10, 0.50, nS.vie.y ) )';
   var PLANTE_V = ['#ifdef N_ECO', '#define N_JOUR max( nNiv, 1 )', '#else', '#define N_JOUR nNiv', '#endif', 'attribute uvec2 aBloc;', 'uniform vec4 nSujet;', 'uniform vec4 nBois[ N_VARIANTES ];', 'uniform vec4 nClair[ N_VARIANTES ];', 'varying vec4 vA;', 'varying vec3 vTe;', 'varying vec4 vNiv;', G_LIRE, G_GRAPPE, G_PORTEE, G_ASSISE, G_VENT, G_TRACE].join('\n');
   var PLANTE_VM = [                                            // à la place de <beginnormal_vertex>
-    'int nNiv = int( ( aBloc.x >> 24 ) & 3u ); NSommet nS = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); NPlante nQ = nPlante( int( aBloc.x & 16777215u ) ); nQ.o.y += nQ.assise * nLoin( nQ.o.xz );',
+    'int nNiv = int( ( aBloc.x >> 24 ) & 3u ); NSommet nS = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); NPlante nQ = nPlante( int( aBloc.x & 16777215u ) ); nQ.o.y += nQ.assise * nLoin( nQ.o.xz ); if ( nNiv == 0 ) nS.g.z = 0.0; else nS.my = 0.0;',
     'vec3 nO = nQ.o - uOeil; float nD = length( nO + vec3( 0.0, nQ.h * 0.5, 0.0 ) );',
     'vec3 nL = nTourner( vec3( nS.p.x, nS.p.y * nQ.h, nS.p.z ), nQ.w );',
-    'if ( nQ.genre > 0 && nD < 15.0 ) { float c = nCouche( nQ.o.xz + nL.xz ); c = max( c, 0.8 * nCouche( nQ.o.xz ) ); nL.y *= 1.0 - 0.72 * c; nL.xz *= 1.0 + 0.30 * c; }',
+    'bool nTronc = nQ.genre == 0 && nS.bois && nS.sort > 0.995; if ( nTronc && nS.p.y < 0.012 ) nL.y -= 0.35;',                                         // le pied s’enfonce : dans une pente, il finissait coupé net au-dessus du sol
+    /*
+     * Les roues passent. L’herbe se couche dans leur bande. Un buisson, lui, s’affaisse tout entier quand elles passent à son pied, et se penche de l’autre côté quand elles le frôlent. Chaque rameau y descend et s’y
+     * écarte d’un bloc, selon la hauteur de son milieu (y) : couché point par point, il s’étirait d’un mètre au bord de la bande, et l’on ne voyait plus des feuilles, mais des coups de pinceau, plein l’écran.
+     */
+    'if ( nQ.genre == 2 && nD < 15.0 ) { float c = max( nCouche( nQ.o.xz + nL.xz ), 0.8 * nCouche( nQ.o.xz ) ); nL.y *= 1.0 - 0.72 * c; nL.xz *= 1.0 + 0.30 * c; }',
+    'if ( nQ.genre == 1 && nD < 15.0 ) {',
+    '  vec2 p = nQ.o.xz, b = vec2( 0.25, 0.0 ); float c = smoothstep( 0.45, 1.0, nFoule( p ).g ), y = nL.y + nS.my * nQ.h;',
+    '  nL.xz = nL.xz * ( 1.0 + 0.30 * c ) + 0.7 * y * vec2( nFoule( p - b.xy ).g - nFoule( p + b.xy ).g, nFoule( p - b.yx ).g - nFoule( p + b.yx ).g );',
+    '  nL.y += y * ( ( 1.0 - 0.62 * c ) * ( 1.0 - 0.40 * nFoule( p + nL.xz ).g ) - 1.0 );',
+    '}',
     'if ( nQ.genre == 2 ) nL *= 1.0 - smoothstep( nPortee.z * ( 0.62 + 0.24 * nQ.rang ), nPortee.z * ( 0.76 + 0.24 * nQ.rang ), nD );',
     'if ( nNiv < 2 ) nL += nSouffle( nL, nQ.h, nS.vie.x, nQ.o.xz );',
     'vec3 objectNormal = nTourner( nS.n, normalize( nQ.w ) );',
@@ -283,9 +295,12 @@
     /*
      * Tout contre l’objectif, une feuille ferait un écran noir ; entre l’œil et le véhicule, un buisson le cacherait ; et l’on ne regarde jamais le monde du milieu des feuilles.
      * nPr dit ce qu’il faut laisser ; chaque rameau s’en va à son tour, tiré au sort, bouquet de feuilles après bouquet : à l’arrêt, il reste un feuillage plus clair, jamais un fantôme translucide.
-     * Une branche suit ses feuilles ; le tronc reste.
+     * Une branche suit ses feuilles. Un tronc entre l’œil et la machine pâlit tout entier (vNiv.z : 2 + ce qu’il en reste), sans disparaître : en reculant, on doit le voir ; tout contre l’objectif, il s’en va.
+     * La caméra peut donc garder sa place dans les bois (permise, dans quad-jeu.js) : elle n’y rentre plus, ni ne tourne, pour un arbre.
      */
-    'if ( nQ.genre == 0 && nS.bois && nS.sort > 0.995 ) vNiv.z = 2.0; else if ( nD < 16.0 ) {',
+    'if ( nTronc ) {',
+    '  vNiv.z = 3.0; if ( nSujet.w > 0.0 && dot( nO.xz, nO.xz ) < 90.0 ) { vec2 q = nO.xz + nL.xz, s = nSujet.xz * clamp( dot( q, nSujet.xz ) / max( dot( nSujet.xz, nSujet.xz ), 1.0 ), 0.0, 0.85 ); vNiv.z = 2.0 + smoothstep( 0.45, 1.15, length( q ) ) * mix( 0.30, 1.0, smoothstep( 0.40, 0.95, length( q - s ) ) ); }',
+    '} else if ( nD < 16.0 ) {',
     '  vec3 q = nO + nCe; nDe *= 0.6; float nPr = smoothstep( 0.50, 1.45, length( q ) - nDe );',
     /* de l’objectif à la machine, l’ouverture s’évase comme le regard, un peu plus haute que large ; l’herbe garde un couloir étroit, sans quoi elle serait rasée autour des roues */
     '  if ( nSujet.w > 0.0 && nD < 12.0 ) { float nT = clamp( dot( q, nSujet.xyz ) / nSujet.w, 0.0, 0.85 ); vec3 nE = q - nSujet.xyz * nT; if ( nQ.genre == 2 ) nT = 0.0; else nE.y *= 0.8; nPr *= smoothstep( 0.45 + 0.55 * nT, 1.20 + 0.50 * nT, length( nE ) - nDe ); }',
@@ -312,7 +327,7 @@
   var PLANTE_F = ['uniform sampler2D nImg;', 'uniform sampler2D nRel;', 'varying vec4 vA;', 'varying vec3 vTe;', 'varying vec4 vNiv;', 'float nAlpha; vec3 nG0; vec4 nR;', G_BRUIT_F, G_GRAIN, feuille(0)].join('\n');
   var PLANTE_FC = [                                            // à la place de <map_fragment>
     'vec2 nDx = dFdx( vA.xy ), nDy = dFdy( vA.xy ); nG0 = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );',
-    'float nOp = vNiv.y, nPre = vNiv.z < 1.5 ? vNiv.z * smoothstep( 0.30, 0.52, length( vViewPosition ) ) : 1.0; if ( nOp < 0.02 || nPre < 0.02 ) discard;',
+    'float nOp = vNiv.y, nPre = vNiv.z < 1.5 ? vNiv.z * smoothstep( 0.30, 0.52, length( vViewPosition ) ) : 1.0, nTr = vNiv.z < 1.5 ? 1.0 : vNiv.z - 2.0; if ( nOp < 0.02 || nPre < 0.02 || nTr < 0.02 ) discard;',
     'vec4 nPx = texture2D( nImg, vA.xy, - 0.6 ); nR = texture2D( nRel, vA.xy );',
     'float nA0 = ( nPx.a - 0.25 ) / 0.75, nNet = 1.0 / max( fwidth( nA0 ), 0.0001 );',
     'vec2 nTi = vec2( textureSize( nImg, 0 ) ), nE = max( abs( nDx ), abs( nDy ) ) * nTi; float nLod = max( 0.0, log2( max( nE.x, nE.y ) ) );',
@@ -323,9 +338,9 @@
     /* de loin, l’opacité retrouve une pente : raide pour de larges feuilles, douce pour des brins. Grappes et aiguilles (nDo) gardent la leur, donc leur vraie part de ciel : durcies, elles se souderaient en plaques lobées */
     'float nDo = vNiv.w > 0.1 && vNiv.w < 0.5 ? 1.0 : step( 0.5, nR.a ) * clamp( nLod, 0.0, 1.0 );',
     'nAlpha = clamp( ( nA0 - 0.5 ) * mix( mix( max( nNet, 1.0 ), min( nNet, mix( ' + PENTE[0].toFixed(2) + ', ' + PENTE[1].toFixed(2) + ', nR.a ) ), clamp( nLod - 0.3, 0.0, 1.0 ) ), ' + PENTE[2].toFixed(2) + ', nDo ) + 0.5, 0.0, 1.0 );',
-    '#ifdef N_LISSE', 'nAlpha *= nOp; if ( nAlpha < 0.12 ) discard;', '#else',
+    '#ifdef N_LISSE', 'nAlpha *= nOp * nTr; if ( nAlpha < 0.12 ) discard;', '#else',
     /* sans lissage d’écran (éco), une grappe se perce selon un grain attaché à ses rameaux, d’un point de l’image réduite : autant de ciel, et rien ne nage */
-    'if ( nAlpha < mix( 0.5, 0.14 + 0.72 * nGrain( vA.xy * nTi * 0.9 * exp2( - floor( nLod ) ) ), nDo ) || nOp < 0.98 && nOp <= nBruit() ) discard; nAlpha = 1.0;', '#endif',
+    'if ( nAlpha < mix( 0.5, 0.14 + 0.72 * nGrain( vA.xy * nTi * 0.9 * exp2( - floor( nLod ) ) ), nDo ) || nOp < 0.98 && nOp <= nBruit() || nTr < 0.98 && nTr <= fract( nBruit() - nInstant ) ) discard; nAlpha = 1.0;', '#endif',
     'diffuseColor.rgb = nPx.rgb * mix( vec3( 1.0 ), vTe, max( step( 0.5, vNiv.w ), smoothstep( 0.05, 0.11, nR.b ) ) );'
   ].join('\n');
   var PLANTE_FN = [                                            // à la place de <normal_fragment_begin>
@@ -407,11 +422,11 @@
   var POSE_V = ['attribute uvec2 aBloc;', 'uniform vec4 nPose;', 'uniform vec4 nPose2;', 'uniform vec3 nTeinte;', 'varying vec4 vA;', 'varying vec3 vN;', 'varying vec3 vTe;', 'varying float vBo;', G_LIRE.replace(/uniform highp usampler2D nPl;\nuniform highp float nBase;/, '').replace(/NPlante nPlante[\s\S]*?\n}\n/, ''), G_GRAPPE,
     'void main() {',
     '  NSommet s = nLire( int( aBloc.y ) * ' + PETIT * 3 + ' + int( position.x + 0.5 ) ); int j = int( aBloc.x ); float a = ( nPose.w + float( j ) ) * 0.7853982; vec2 r = vec2( cos( a ), - sin( a ) );',
-    '  if ( s.g.z > 0.0 ) { vec3 N; s.p += nGrappe( s.g, s.sort, nPose2.zw, s.n, nPose.w < 0.0 ? vec3( 0.0, 1.0, 0.0 ) : vec3( - r.y, 0.0, r.x ), N ); s.n = N; }',
+    '  if ( nPose2.z <= 0.0 ) s.g.z = 0.0; if ( s.g.z > 0.0 ) { vec3 N; s.p += nGrappe( s.g, s.sort, nPose2.zw, s.n, nPose.w < 0.0 ? vec3( 0.0, 1.0, 0.0 ) : vec3( - r.y, 0.0, r.x ), N ); s.n = N; }',
     '  vec3 q = vec3( s.p.x * r.x + s.p.z * r.y, s.p.y, s.p.z * r.x - s.p.x * r.y );',         // droite, haut, vers l’œil
     '  vA = vec4( s.uv, s.vie ); vN = vec3( s.n.x * r.x + s.n.z * r.y, s.n.y, s.n.z * r.x - s.n.x * r.y ); vTe = s.bois ? nTeinte : ' + N_TON.replace(/nS\./g, 's.') + '; vBo = s.bois ? 1.0 : s.g.z > 0.0 ? - 1.0 : 0.0;',
     '  if ( nPose.w < 0.0 ) { q = vec3( s.p.x, - s.p.z, s.p.y ); vN = vec3( s.n.x, - s.n.z, s.n.y ); }',
-    /* nPose : demi-largeur, bas, haut, première direction ; nPose2 : largeur et hauteur d’un portrait dans la bande, en parts de sa taille ; demi-taille et proportion des grappes */
+    /* nPose : demi-largeur, bas, haut, première direction ; nPose2 : largeur et hauteur d’un portrait dans la bande, en parts de sa taille ; demi-taille (0 : pas de grappes) et proportion des grappes */
     '  gl_Position = vec4( ( float( j ) + 0.5 + 0.5 * q.x / nPose.x ) * nPose2.x * 2.0 - 1.0, ( q.y - nPose.y ) / ( nPose.z - nPose.y ) * nPose2.y * 2.0 - 1.0, - q.z / 3.0, 1.0 );',
     '}'].join('\n');
   var POSE_F = ['uniform sampler2D nImg;', 'uniform sampler2D nRel;', 'uniform float nQuoi;', 'varying vec4 vA;', 'varying vec3 vN;', 'varying vec3 vTe;', 'varying float vBo;', G_GRAIN,
@@ -502,8 +517,9 @@
   var OMBRE_F = 'uniform sampler2D nImg;\nvarying vec3 vA;\nvoid main() { if ( vA.z < 0.5 && texture2D( nImg, vA.xy ).a < 0.60 ) discard; gl_FragColor = vec4( 1.0 ); }';
 
   /*
-   * Passé trente mètres du véhicule, la carte d’ombres n’a plus qu’un point tous les dix centimètres : l’ombre d’un arbre y est celle de son portrait, découpé et dressé face au soleil ; et, quand
-   * le soleil est haut, celle de son portrait vu d’en haut, couché dans le houppier. Deux triangles au lieu de cent quarante.
+   * La carte d’ombres n’a qu’un point tous les six à dix centimètres : l’ombre d’un arbre ou d’un buisson y est celle de son portrait, découpé et dressé face au soleil ; et, quand le soleil est haut,
+   * celle de son portrait vu d’en haut, couché dans le houppier. Deux triangles au lieu de cent quarante. De près comme de loin : quand un arbre passait d’un modèle à l’autre selon sa distance, son ombre
+   * changeait de dessin sous les roues à chaque nouvelle carte, tous les huit mètres.
    */
   var OMBRE_P = ['attribute uint aPlante;', 'uniform vec4 uCarre;', 'uniform vec4 nCase[ N_CASES ];', 'varying vec2 vU;', G_LIRE.replace(/uniform highp usampler2D nSo;/, '').replace(/NSommet nLire[\s\S]*?\n}\n/, ''),
     'void main() {',
@@ -686,7 +702,7 @@
   /* ---- les obstacles des missions : de vrais volumes, taillés ici, dans la pierre et le bois du sol ---- */
   /*
    * aMat : place dans la matière (m ; le long du fil d’abord, pour le bois), couche, hasard ; couche −1 : écorce (les tours, puis la longueur), −2 : bois dont le décor n’a pas la photo, dessiné ici.
-   * aInfo : clarté, ciel vu, bout de bois (distance au cœur), et ce que la face regarde vers le haut. aSol : couche du sol à son pied.
+   * aInfo : clarté, ciel vu, bout de bois (distance au cœur ; < 0 : une butte de terre, dont les roues passent à −1 − z du milieu), et ce que la face regarde vers le haut. aSol : couche du sol à son pied.
    */
   var OBJET_V = ['attribute vec4 aMat;', 'attribute vec4 aInfo;', 'attribute float aSol;', 'varying vec4 vMat;', 'varying vec4 vSo;', 'varying vec4 vInfo;', G_COUCHES, G_TEINTE_U, 'GCOULEUR', G_SOL, G_TERRE].join('\n');
   var OBJET_VM = [
@@ -712,6 +728,10 @@
     '    vec2 u = vMat.xy * 0.13 + vMat.w * 7.0; float bx = texture2D( uBruit, u + vec2( 0.012, 0.0 ) ).r - br.x, by = texture2D( uBruit, u + vec2( 0.0, 0.012 ) ).r - br.x; m.s += vec2( bx, by ) * 0.9;',
     '    float fi = smoothstep( 0.0, 0.030, abs( br.y - 0.5 ) ) * smoothstep( 0.0, 0.016, abs( br.w - 0.42 ) ); m.a *= mix( 0.45, 1.0, fi ); alb *= ( 0.74 + 0.52 * br.x ) * mix( 0.62, 1.0, fi );',
     '    float li = smoothstep( 0.56, 0.78, br.z * 0.45 + br.w * 0.55 ) * smoothstep( 0.3, 0.9, vInfo.w ); alb = mix( alb, vec3( qClarte( alb ) ) * vec3( 0.80, 0.80, 0.72 ), li * 0.7 );',
+    '  }',
+    '  if ( vInfo.z < 0.0 ) {',                                // une butte de terre : mêlée par plages au sol du lieu, tassée et pâle là où passent les roues
+    '    float ro = ( 1.0 - smoothstep( 0.08, 0.34, abs( abs( vMat.x ) + 1.0 + vInfo.z ) ) ) * smoothstep( 0.6, 0.92, vInfo.w ); vec4 b2 = texture2D( uBruit, vMat.yx * 0.41 + vMat.w * 3.0 );',
+    '    alb = mix( alb * ( 0.76 + 0.48 * b2.x ), vSo.rgb * mix( vec3( 1.0 ), m.c, 0.8 ), 0.26 * smoothstep( 0.42, 0.66, b2.z * 0.5 + br.w * 0.5 ) ) * ( 1.0 + 0.34 * ro ); m.s *= 1.0 - 0.6 * ro;',
     '  }',
     '}',
     'alb *= vInfo.x; float te = 1.0 - smoothstep( 0.0, 0.05 + 0.05 * m.h + 0.16 * br.x, vSo.w ); alb = mix( alb, vSo.rgb * mix( vec3( 1.0 ), m.c, 0.5 ) * ( 0.75 + 0.4 * m.h ), te * 0.75 ); nCreux = vInfo.y * ( 0.45 + 0.55 * m.a ) * mix( 0.45, 1.0, smoothstep( - 0.02, 0.22, vSo.w ) );',
@@ -844,13 +864,14 @@
     return m;
   }
   /* à chaque morceau d’un seul tenant d’une maille (un rameau, une branche), un sort de 0 à 127 : tout près de l’œil, un feuillage s’ouvre rameau après rameau.
-     Dans un arbre, 127 n’appartient qu’à ce qui sort de terre, le tronc : lui ne s’ouvre jamais */
+     Dans un arbre, 127 n’appartient qu’à ce qui sort de terre, le tronc : lui ne s’ouvre jamais. milieu : de chaque sommet au milieu de son morceau, en hauteur, par cinq cent douzièmes de la plante (128 : il y est) */
   function tirer(M, arbre) {
-    var par = new Uint16Array(M.n), s = new Uint8Array(M.n), pied = new Uint8Array(M.n), i, a;
+    var par = new Uint16Array(M.n), s = new Uint8Array(M.n), pied = new Uint8Array(M.n), h = new Float32Array(M.n), nb = new Uint16Array(M.n), i, a;
     function chef(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
     for (i = 0; i < M.n; i++) par[i] = i;
     for (i = 0; i < M.ix.length; i += 3) { a = chef(M.ix[i]); par[chef(M.ix[i + 1])] = a; par[chef(M.ix[i + 2])] = a; }
     if (arbre) for (i = 0; i < M.n; i++) if (M.pos[i * 3 + 1] < 0.03) pied[chef(i)] = 1;
+    M.milieu = new Uint8Array(M.n); for (i = 0; i < M.n; i++) { a = chef(i); h[a] += M.pos[i * 3 + 1]; nb[a]++; } for (i = 0; i < M.n; i++) { a = chef(i); M.milieu[i] = Math.round(borne((h[a] / nb[a] - M.pos[i * 3 + 1]) * 512, -128, 127)) + 128; }
     for (i = 0; i < M.n; i++) { a = chef(i); s[i] = pied[a] ? 127 : Math.min(arbre ? 126 : 127, (Math.imul(a + 1, 2654435761) >>> 25) & 127); }
     return s;
   }
@@ -859,7 +880,7 @@
    * des triangles sans surface), table[(maille × 3 + niveau) × 3] = premier paquet, nombre de gros (4 petits d’affilée), nombre de petits. bois(u, v) : ce point de l’image est-il de l’écorce ?
    */
   function ranger(liste, bois) {
-    var table = new Int32Array(liste.length * 9), q, k, i, M, n, nv = 0, t = 0, v = 0, so, ix, c, sort;
+    var table = new Int32Array(liste.length * 9), q, k, i, M, n, nv = 0, t = 0, v = 0, so, ix, c, sort, b;
     for (q = 0; q < liste.length; q++) for (k = 0; k < 3; k++) { M = liste[q].niveaux[k]; nv += M.n; t += Math.ceil(M.ix.length / (PETIT * 3)) * PETIT * 3; }
     so = new Uint32Array(512 * Math.ceil(nv / 512) * 4); ix = new Uint32Array(1024 * Math.ceil(t / 1024)); t = 0;
     function court(x) { return Math.round(borne((x + ETENDUE / 2) / ETENDUE, 0, 1) * 65535); }
@@ -867,7 +888,8 @@
       M = liste[q].niveaux[k]; sort = tirer(M, liste[q].essence < 8);
       for (i = 0; i < M.n; i++) {
         c = (v + i) * 4; so[c] = (court(M.pos[i * 3]) | court(M.pos[i * 3 + 1]) << 16) >>> 0; so[c + 1] = (court(M.pos[i * 3 + 2]) | M.nor[i * 2] << 16 | M.nor[i * 2 + 1] << 24) >>> 0;
-        so[c + 2] = (M.uv[i * 2] | M.uv[i * 2 + 1] << 16) >>> 0; so[c + 3] = M.vie[i * 2] | M.vie[i * 2 + 1] << 8 | (bois && bois(M.uv[i * 2] / 65535, M.uv[i * 2 + 1] / 65535) ? 65536 : 0) | sort[i] << 17 | (M.g ? M.g[i] << 24 : 0);
+        b = bois && bois(M.uv[i * 2] / 65535, M.uv[i * 2 + 1] / 65535); so[c + 2] = (M.uv[i * 2] | M.uv[i * 2 + 1] << 16) >>> 0;
+        so[c + 3] = M.vie[i * 2] | M.vie[i * 2 + 1] << 8 | (b ? 65536 : 0) | sort[i] << 17 | (k || !bois ? M.g ? M.g[i] << 24 : 0 : (b ? 128 : M.milieu[i]) << 24);
       }
       c = q * 9 + k * 3; n = Math.ceil(M.ix.length / (PETIT * 3)); table[c] = t / (PETIT * 3); table[c + 1] = n >> 2; table[c + 2] = n & 3;
       for (i = 0; i < n * PETIT * 3; i++) ix[t++] = M.ix[Math.min(i, M.ix.length - 1)] + v;
@@ -1334,7 +1356,7 @@
         for (j = 0; j < vues; j++) for (q = 0; q < nb; q++) { dir.array[n * 2] = j; dir.array[n * 2 + 1] = table[t] + q; n++; }
         dir.needsUpdate = true; gP.instanceCount = n; renderer.getClearColor(plein); renderer.autoClear = false;
         if (!k) mPose.uniforms.nPose.value.set(V.rayon, V.bas, V.top, 0); else mPose.uniforms.nPose.value.set(V.rayon, -V.rayon, V.rayon, -1);
-        mPose.uniforms.nPose2.value.set(l * 4 / bande.width, h * 4 / bande.height, GRAIN_G / V.h, V.grappes || 1); mPose.uniforms.nQuoi.value = quoi; mPose.uniforms.nTeinte.value.set(V.bois[0], V.bois[1], V.bois[2]);
+        mPose.uniforms.nPose2.value.set(l * 4 / bande.width, h * 4 / bande.height, V.grappes ? GRAIN_G / V.h : 0, V.grappes || 1); mPose.uniforms.nQuoi.value = quoi; mPose.uniforms.nTeinte.value.set(V.bois[0], V.bois[1], V.bois[2]);
         pose.visible = true; tir.visible = false; renderer.setRenderTarget(bande); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); renderer.render(sc, cam);
         pose.visible = false; tir.visible = true; mTirage.uniforms.nOu.value.set(V['x' + k] / e, V['y' + k] / e, quoi ? 3 : 2, quoi); mTirage.uniforms.nCouv.value = quoi ? rtPC.texture : null; mTirage.uniforms.nTuile.value.set(l / e, h / e);
         tirer(but, V['x' + k] / e, V['y' + k] / e, l * vues / e, h / e, l * vues / e, h / e);
@@ -1507,7 +1529,7 @@
     }
 
     /* ================================================================ les ombres : ceux dont la silhouette, vue du soleil, tombe dans la carte */
-    var nOmbres = 0, tOmbres = 0, OMBRES = 31000;            // triangles : au-delà, toutes les ombres sont celles des portraits
+    var nOmbres = 0, tOmbres = 0, OMBRES = 31000;            // triangles : au-delà, les pierres restent sans ombre
     function ombres(x, z, demi) {
       var L = monde.uniformes.uLumDir.value, k, s, ci, cj, j, n, q, id, gx = x - X0, gz = z - Z0, by = S.base(x, z), rx, rz, l, ux, uy, uz, c0, c1, p, i, h, dx, dy, dz, a, b, d, m, r, long, g, c, vides = 0;
       if (mort || !oG) return 0; oG.n = oP.n = oI.n = oRG.n = oRP.n = 0; nOmbres = 0; var debout = L.y < 0.82, couche = L.y > 0.50;
@@ -1524,7 +1546,7 @@
             i = (id + q) * 4; h = P[i + 3]; r = h * 0.55; dx = P[i] - gx; dy = P[i + 1] - by; dz = P[i + 2] - gz; a = dx * rx + dz * rz; if (a > demi + r || a < -demi - r) continue;
             b = dx * ux + dy * uy + dz * uz; if (b > demi + r || b + h * uy < -demi - r) continue;
             d = dx * dx + dz * dz; g = gen[id + q]; if (g === 2 && d > 144) continue; c = cle[id + q]; nOmbres++;
-            if (g === 2 || d < (g ? 225 : 900) && oG.n * GROS + oP.n * PETIT < OMBRES * 0.6) morceaux(table, vari[id + q] * 9 + (d < (g ? 36 : 150) * Q.ech ? 3 : 6), id + q, 0, 0, oG, oP);
+            if (g === 2) morceaux(table, vari[id + q] * 9 + (d < 36 * Q.ech ? 3 : 6), id + q, 0, 0, oG, oP);
             else if (oI.n + 2 <= oI.cap) { if (debout) oI.T[oI.n++] = id + q; if (couche) oI.T[oI.n++] = id + q | 16777216; }
           }
         }
@@ -1582,7 +1604,7 @@
     }
 
     /* ================================================================ la trace des roues : un tore de 32 m autour du véhicule */
-    var tr8 = new Uint8Array(256 * 256), trI = 1e9, trJ = 1e9, trSale = new Uint8Array(256), trListe = new Uint8Array(256), nSales = 0, tTr;
+    var tr8 = new Uint8Array(256 * 256 * 2), trI = 1e9, trJ = 1e9, trSale = new Uint8Array(256), trListe = new Uint8Array(256), nSales = 0, tTr;
     function salir(i, j) { var s = ((j & 255) >> 4) << 4 | (i & 255) >> 4; if (!trSale[s]) { trSale[s] = 1; trListe[nSales++] = s; } }
     /* le véhicule avance : ce qui entre dans le carré n’a encore vu passer personne */
     function deplacerTrace(x, z) {
@@ -1590,25 +1612,27 @@
       if (i === trI && j === trJ) return;
       if (Math.abs(i - trI) >= 256 || Math.abs(j - trJ) >= 256) { tr8.fill(0); for (k = 0; k < 256; k++) if (!trSale[k]) { trSale[k] = 1; trListe[nSales++] = k; } }
       else {
-        for (n = i > trI ? trI + 256 : i, k = i > trI ? i + 256 : trI; n < k; n += 16) for (b = 0; b < 256; b++) { a = (b << 8) | (n & 255); tr8.fill(0, a, a + 16); if (!(b & 15)) salir(n, b); }
-        for (n = j > trJ ? trJ + 256 : j, k = j > trJ ? j + 256 : trJ; n < k; n += 16) { a = (n & 255) << 8; tr8.fill(0, a, a + 4096); for (b = 0; b < 256; b += 16) salir(b, n); }
+        for (n = i > trI ? trI + 256 : i, k = i > trI ? i + 256 : trI; n < k; n += 16) for (b = 0; b < 256; b++) { a = ((b << 8) | (n & 255)) * 2; tr8.fill(0, a, a + 32); if (!(b & 15)) salir(n, b); }
+        for (n = j > trJ ? trJ + 256 : j, k = j > trJ ? j + 256 : trJ; n < k; n += 16) { a = (n & 255) << 9; tr8.fill(0, a, a + 8192); for (b = 0; b < 256; b += 16) salir(b, n); }
       }
       trI = i; trJ = j;
     }
     function pousser(x, z, r, force) {
-      var gx = (x - X0) * 8, gz = (z - Z0) * 8, R = Math.max(1, r * 8), i, j, i0, i1, j0, j1, d, k, v; if (mort || !(force > 0) || !(gx - gx === 0) || !(gz - gz === 0)) return;
-      i0 = Math.ceil(gx - R - 1); i1 = Math.floor(gx + R + 1); j0 = Math.ceil(gz - R - 1); j1 = Math.floor(gz + R + 1);
+      var gx = (x - X0) * 8, gz = (z - Z0) * 8, R = Math.max(1, r * 8), T = R + 8.5, i, j, i0, i1, j0, j1, d, k, v, w; if (mort || !(force > 0) || !(gx - gx === 0) || !(gz - gz === 0)) return;
+      i0 = Math.ceil(gx - T); i1 = Math.floor(gx + T); j0 = Math.ceil(gz - T); j1 = Math.floor(gz + T); force = 255 * Math.min(1, force);
       if (i0 < trI || j0 < trJ || i1 >= trI + 256 || j1 >= trJ + 256 || i1 - i0 > 64) return;
       for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
-        d = Math.sqrt((i - gx) * (i - gx) + (j - gz) * (j - gz)); if (d > R + 1) continue;
-        v = 255 * Math.min(1, force) * (d < R ? 1 : R + 1 - d); k = (j & 255) << 8 | (i & 255); if (tr8[k] < v) { tr8[k] = v; salir(i, j); }
+        d = Math.sqrt((i - gx) * (i - gx) + (j - gz) * (j - gz)); if (d >= T) continue;
+        v = Math.round(force * borne(R + 1 - d, 0, 1)); w = Math.min(1, (T - d) / 8); w = Math.round(force * w * w * (3 - 2 * w));
+        k = ((j & 255) << 8 | (i & 255)) * 2; if (tr8[k] < v || tr8[k + 1] < w) { tr8[k] = Math.max(tr8[k], v); tr8[k + 1] = Math.max(tr8[k + 1], w); salir(i, j); }
       }
     }
     function envoyerTrace() {
       var k, s, n = Math.min(nSales, 24), x, y; if (!nSales) return;
       renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(tTr).__webglTexture);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 256);
-      for (k = 0; k < n; k++) { s = trListe[--nSales]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RED, gl.UNSIGNED_BYTE, tr8, y * 256 + x); }
+      for (k = 0; k < n; k++) { s = trListe[k]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RG, gl.UNSIGNED_BYTE, tr8, (y * 256 + x) * 2); }
+      trListe.copyWithin(0, n, nSales); nSales -= n;                                                   // les plus anciens d’abord : à six dans un mouchoir, ce sont ceux de sous mes roues
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); renderer.state.unbindTexture();
     }
 
@@ -1694,17 +1718,59 @@
       }
       if (bois) for (k = -1; k < 2; k += 2) for (q = 0.12; q < 1; q += 0.40) { y = H * (1 - q) - 0.12; z = -C / 2 + C * q; if (y > 0.12) boite(b, o, k * (A / 2 - 0.10), y / 2 - 0.15, z, 0.045, y / 2 + 0.15, 0.045, 0.008, 0, 1, 0.75); }
     }
+    /*
+     * La terre rapportée (les bosses à sauter, les renvois d’eau) n’a ni arête ni paroi : les pièces qui se suivent, montée, dessus, descente, ne font qu’une butte, aux bords usés et aux flancs éboulés
+     * jusqu’au sol. Les roues ne connaissent que le dessus : il reste où il est, à deux centimètres près, et la terre ne déborde qu’à côté. P : ses pièces ; la première donne le repère.
+     */
+    function molle(q) { return (q.genre === 'rampe' || q.genre === 'bloc') && !q.noye && (q.nature > 4 && q.nature < 10 || q.nature === 13); }
+    function suit(p, q) {
+      var c = Math.cos(p.cap * RAD), s = Math.sin(p.cap * RAD), dx = q.x - p.x, dz = q.z - p.z;
+      return molle(q) && q.nature === p.nature && Math.abs(q.a - p.a) < 0.01 && Math.abs(Math.sin((q.cap - p.cap) * RAD)) < 0.01 && Math.abs(dx * c + dz * s) < 0.05 && Math.abs(dz * c - dx * s) < (p.c + q.c) / 2 + 0.1;
+    }
+    function butte(b, o, P) {
+      var A = o.a / 2, F = [1, 0.75, 0.5, 0.25], V = [], U1 = [], T, v0 = 1e9, v1 = -1e9, i, j, k, n, m, id, d0 = b.nv, x0 = b.x.length, w, x, y, z, h, g, W, t, e, f, r, X, Y, Z, arc, bout;
+      T = P.map(function (q) { var dx = q.x - P[0].x, dz = q.z - P[0].z, v = dz * o.cos - dx * o.sin; v0 = Math.min(v0, v - q.c / 2); v1 = Math.max(v1, v + q.c / 2); return { v: v, s: Math.cos((q.cap - P[0].cap) * RAD) < 0 ? -1 : 1, q: q }; });
+      function haut(v) { var h = -1e9, k, t, q; for (k = 0; k < T.length; k++) { t = T[k]; q = t.s * (v - t.v) / t.q.c; if (Math.abs(q) < 0.501) h = Math.max(h, t.q.y + t.q.b * (t.q.genre === 'rampe' ? 0.5 - q : 1)); } return h; }
+      function sol(x, z) { return S.base(X0 + o.gx + x * o.cos - z * o.sin, Z0 + o.gz + x * o.sin + z * o.cos); }
+      /* les rangs, d’un bout à l’autre : à chaque cassure, et tous les vingt centimètres ; un bout qui ne finit pas au ras du sol s’éboule aussi */
+      T.forEach(function (t) { V.push(t.v - t.q.c / 2, t.v + t.q.c / 2); }); V.sort(function (a, b) { return a - b; });
+      for (i = 0, k = V.length; i < k - 1; i++) { n = Math.ceil((V[i + 1] - V[i]) / (v1 - v0 > 6 ? 0.36 : 0.21)); for (j = 1; j < n; j++) V.push(V[i] + (V[i + 1] - V[i]) * j / n); }
+      V.sort(function (a, b) { return a - b; }); V = V.filter(function (v, i) { return !i || v - V[i - 1] > 0.03; }).map(function (v) { return [v, 0]; });
+      if (haut(v0) - sol(0, v0) > 0.08) for (i = 3; i >= 0; i--) V.unshift([v0, -F[i]]); if (haut(v1) - sol(0, v1) > 0.08) for (i = 3; i >= 0; i--) V.push([v1, F[i]]);
+      /* les files, d’un flanc à l’autre */
+      for (i = 0; i < 4; i++) U1.push([-A, -F[i]]); U1.push([-A, 0]); n = Math.max(2, Math.round((2 * A - 0.26) / 0.3)); for (i = 0; i <= n; i++) U1.push([-A + 0.13 + (2 * A - 0.26) * i / n, 0]); U1.push([A, 0]); for (i = 3; i >= 0; i--) U1.push([A, F[i]]);
+      m = U1.length; X = new Float64Array(m); Y = new Float64Array(m); Z = new Float64Array(m);
+      for (j = 0; j < V.length; j++) {
+        h = haut(V[j][0]); e = V[j][1];
+        for (i = 0; i < m; i++) {
+          x = U1[i][0]; f = U1[i][1]; r = hasard(o.gx + x + f, o.gz + V[j][0] + e, 5); g = grain(o.gx + x, 0, o.gz + V[j][0]); W = borne(0.06 + 0.62 * (h - sol(x, V[j][0])), 0.05, 0.6) * (0.80 + 0.4 * g); t = Math.min(1, Math.sqrt(e * e + f * f));
+          x += f * W; z = V[j][0] + e * W; if (t > 0 && t < 1) { x += (r - 0.5) * 0.06; z += (hasard(o.gz + z, o.gx + x, 6) - 0.5) * 0.06; } w = t * t * (3 - 2 * t);
+          X[i] = x; Z[i] = z; Y[i] = h - 0.018 * g - (Math.abs(x) > A - 0.02 ? 0.012 + 0.022 * r : 0) + (sol(x, z) - 0.10 - h) * w + (t > 0 && t < 1 ? (g - 0.5) * 0.05 : 0);
+        }
+        for (i = 0, k = 4, arc = 0; i < m; i++) {       // la matière suit la pente : rien ne s’étire sur les flancs
+          if (i < 4) { for (arc = 0, n = i; n < 4; n++) arc += Math.sqrt((X[n + 1] - X[n]) * (X[n + 1] - X[n]) + (Y[n + 1] - Y[n]) * (Y[n + 1] - Y[n])); x = -A - arc; } else if (i > m - 5) { for (arc = 0, n = i; n > m - 5; n--) arc += Math.sqrt((X[n] - X[n - 1]) * (X[n] - X[n - 1]) + (Y[n] - Y[n - 1]) * (Y[n] - Y[n - 1])); x = A + arc; } else x = X[i];
+          t = Math.min(1, Math.sqrt(e * e + U1[i][1] * U1[i][1])); sommet(b, o, X[i], Y[i] - o.y, Z[i], 0, 1, 0, x, Z[i] + e * 0.6 * Math.max(0, h - o.y), 0.84 + 0.30 * grain(o.gx * 0.6 + X[i] * 1.3, 0.7, o.gz * 0.6 + Z[i] * 1.3), 1 - 0.28 * t, A > 0.8 ? -1.47 : -1);
+        }
+      }
+      for (j = 0; j < V.length - 1; j++) for (i = 0; i < m - 1; i++) { w = d0 + j * m + i; b.x.push(w, w + m, w + 1, w + 1, w + m, w + m + 1); }
+      normales(b, d0, x0);
+      bout = (v0 + v1) / 2; return { x: o.gx - bout * o.sin, z: o.gz + bout * o.cos, r: Math.sqrt(A * A + (v1 - v0) * (v1 - v0) / 4) + 1 };
+    }
     function signer() { var L = S.objets || VIDE, i, h = L.length * 7919, q; for (i = 0; i < L.length; i++) { q = L[i]; h = (h * 31 + (q.id | 0) * 17 + ((q.x * 16) | 0) * 3 + ((q.z * 16) | 0) * 5 + ((q.cap || 0) * 8 | 0)) | 0; } return h; }
     /* la couche de cette matière dans les tableaux du décor ; −2 si c’est du bois et qu’il n’en a pas gardé */
     function coucheObjet(n) { var c = MQ.matieres ? MQ.matieres.couche(n) : 0, r = MQ.matieres ? MQ.matieres.uniformes.uMatR.value[c] : null; return n === 12 && !(r && r.y > 0.5 && r.w < 0.5) ? -2 : c; }
     function refaireObjets() {
-      var L = S.objets || VIDE, i, q, o, b = bati(), d, deb, g;
+      var L = S.objets || VIDE, i, q, o, b = bati(), d, deb, g, P;
       if (objPage < 0) { objPage = prendre(); if (objPage < 0) return; }
       nObj = 0; plagesO.length = 0; mqQui.fill(-1);            // l’herbe leur laisse la place
       for (i = 0; i < L.length; i++) {
         q = L[i]; if (q.noye) continue; if (q.genre === 'forme') { if (nObj < PAGE) ecrireRoche(objPage * PAGE + nObj++, q, true); continue; }
         o = { gx: q.x - X0, gz: q.z - Z0, y: q.y, cos: Math.cos((q.cap || 0) * RAD), sin: Math.sin((q.cap || 0) * RAD), a: q.a, b: q.b, c: q.c, nature: q.nature, couche: coucheObjet(q.nature === undefined ? 11 : q.nature), alea: hasard(q.x - X0, q.z - Z0, 11), sol: coucheDe(natureA(q.x - X0, q.z - Z0)) };
         deb = b.x.length;
+        if (molle(q)) {
+          for (P = [q]; i + 1 < L.length && suit(L[i], L[i + 1]);) P.push(L[++i]);
+          d = butte(b, o, P); plagesO.push({ x: d.x, y: q.y + q.b * 0.5, z: d.z, r: d.r, d: deb, n: b.x.length - deb, vu: false }); continue;
+        }
         if (q.genre === 'rondin') rondin(b, o); else if (q.genre === 'dome') dome(b, o); else if (q.genre === 'rampe') rampe(b, o);
         else if (o.nature === 12) boite(b, o, 0, q.b / 2, 0, q.a / 2, q.b / 2, q.c / 2, 0.015, 0, q.a > q.c ? 0 : 2, 0.9); else boite(b, o, 0, (q.b - 0.35) / 2, 0, q.a / 2, (q.b + 0.35) / 2, q.c / 2, 0.06, 0.9, -1, 1);      // la pierre descend sous le sol
         plagesO.push({ x: o.gx, y: q.y + (q.b || 0.5) * 0.5, z: o.gz, r: Math.sqrt(q.a * q.a + (q.c || 0) * (q.c || 0) + q.b * q.b) * 0.6 + 0.3, d: deb, n: b.x.length - deb, vu: false });
@@ -1929,7 +1995,7 @@
     }).then(souffler).then(function () {
       var x; verifie(); tPl = texture(PU, 1024, NP >> 5, THREE.RGBAIntegerFormat, THREE.UnsignedIntType, 'RGBA32UI', 16, 'plantes'); renderer.initTexture(tPl); tPl.image = { data: null, width: 1024, height: NP >> 5 }; u.nPl.value = tPl;
       x = lineaire(texture(mq, 256, 256, THREE.RGFormat, THREE.UnsignedByteType, null, 2, 'masques')); x.wrapS = x.wrapT = THREE.RepeatWrapping; u.nMasque.value = tMq = envoyer(x); mq = null;
-      x = lineaire(texture(tr8, 256, 256, THREE.RedFormat, THREE.UnsignedByteType, null, 1, 'masques')); x.wrapS = x.wrapT = THREE.RepeatWrapping; u.nTrace.value = tTr = envoyer(x);
+      x = lineaire(texture(tr8, 256, 256, THREE.RGFormat, THREE.UnsignedByteType, null, 2, 'masques')); x.wrapS = x.wrapT = THREE.RepeatWrapping; u.nTrace.value = tTr = envoyer(x);
       progres(0.35, 'L’herbe pousse…'); return souffler();
     }).then(function () { verifie(); return portraits(); }).then(function () {
       var f = S.fenetre, x = o.x, z = o.z; verifie(); fabriquer(); MQ.couvert.x = Q.arbres * 0.80; MQ.couvert.y = Q.arbres * 0.96; progres(0.72, 'La forêt prend place…');

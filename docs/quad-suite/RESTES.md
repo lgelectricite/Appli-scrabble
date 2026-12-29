@@ -3,9 +3,10 @@
 La longue liste d’atelier du 24 décembre est finie ; elle est dans l’histoire du dépôt (`git log -- docs/quad-suite/RESTES.md`). Ici, seulement ce qui est encore vrai.
 Endroits : repère du jeu, « x ; z », cap en degrés (0 : nord, 90 : est), heure du réglage « Sortie libre ».
 
-## 1. À essayer sur un vrai iPhone (jamais fait)
+## 1. À essayer sur un vrai iPhone (commencé le 27 décembre 2026 par le propriétaire : `REPRISE.md`, § 3)
 Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le sol n’est ni noir ni en damier, l’image reste fluide, le téléphone ne brûle pas, la page ne se recharge pas.
-- **Dix minutes de suite, d’abord** : « Trois devant vous » (Estérel, −22535 ; 17666, 16 h).
+- **Dix minutes de suite, d’abord** : « Trois devant vous » (Estérel, −22535 ; 17666, 16 h). Batterie en jaune (économie d’énergie) ou téléphone chaud, Safari n’affiche que 30 images par seconde : le compteur le dit, et l’image doit rester nette.
+- La mare de boue de chaque sortie libre, avec chaque machine : elle se voit de loin, elle ralentit, elle rend la machine gaz ouverts ; en repartant, les roues marquent la route. Puis « treuil » : on y reste pris, et le câble sort la machine.
 - Les lieux les plus chargés : Estéron −2875 ; −19089, cap 20, 17 h (premier gué) ; Estérel −21363 ; 18436, cap 48, 13 h ; Barnabé −14572 ; −10721, cap 240, 8 h 30 (pierres, vue du pilote).
 - L’ombre au pied des buissons, cinq couches l’une sur l’autre : « Sentier de la Californie » (Estérel, −20901 ; 17600, cap 185), au départ et en roulant. Si l’image peine là et pas ailleurs : `ETAGES`, 5 → 3, dans `js/sim/quad-nature.js`.
 - iPhone SE : trois parties de suite sur trois terrains, puis l’avion.
@@ -31,12 +32,14 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - Pilote vu de dehors : dans un grand slalom, les mains se reprennent sur le volant environ une fois par seconde ; au podium, ses gants sont ceux de la poursuite.
 - Petites choses d’image connues : bord en escalier d’une ombre au loin (Estéron, −2320 ; −18290) ; vu d’en bas et de trente mètres, le goudron d’une route monte en pointe au pied d’une paroi (Estéron, −3400 ; −19800, cap 130), mais jamais vu de la route ; les traces de pneus ne reçoivent pas l’ombre fine des machines.
 - Un paquet de haute finesse arrivé pendant une sortie sert au départ suivant.
-- « Rouler ensemble » : sur un réseau très lent, deux machines peuvent se recouvrir de 14 à 62 cm avant de s’écarter ; si l’hôte a disparu plus de trois minutes, le podium n’offre pas « Reprendre la sortie ».
+- « Rouler ensemble » : deux machines qui se heurtent de face se recouvrent un instant : 25 à 60 cm à 36 km/h chacune, 70 à 90 à 54, quel que soit le réseau (trente tirages) ; si l’hôte a disparu plus de trois minutes, le podium n’offre pas « Reprendre la sortie ».
   Quand un téléphone s’est figé un instant : un câble tendu entre les deux donne une petite secousse à la reprise ; son image, si elle devait nous traverser, s’efface trois dixièmes de seconde ; en plein tête-à-queue, elle s’efface aussi.
   Si tous les téléphones ne font que 5 à 10 images par seconde, les chocs secouent un peu plus.
-  Poussé par le flanc, freins serrés, par une machine plus lourde gaz à fond, un petit quad se couche deux fois sur cent ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
+  Poussé par le flanc, freins serrés, gaz à fond, le petit quad se couche une fois sur dix devant le buggy, une fois sur cent devant un autre quad ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
   En « Réaliste », sans frein, si l’on s’est arrêté contre l’ombre d’un ami, son retour écarte notre machine en douceur (2 km/h d’ordinaire, 4 au pire). Dans la caillasse, un ami qui revient au milieu de notre machine peut rester accroché à elle, et osciller, tant que personne ne redonne des gaz.
-- Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
+- Missions : dans « Ponts croisés », arrêté dans les bosses comme la leçon le demande, différentiels ouverts, on y reste pris, gaz à fond compris, en assisté et en normal ; en réaliste, à fond, on s’en arrache encore une fois sur deux ou trois.
+  Sans s’y arrêter, gaz à fond en courte, on passe encore sans le blocage : 2 essais sur 15 en assisté, 1 en normal, 11 en réaliste. L’écran le dit, et fait comparer sur la seconde série.
+  En course, 7 arrivées sur 9 valent trois étoiles en normal, 6 sur 9 en réaliste, et il faut « Repartir » au moins une fois dans plus d’une partie sur trois (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 
 ## 3. Défauts des pièces communes

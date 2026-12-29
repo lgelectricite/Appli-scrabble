@@ -247,6 +247,16 @@ function consignes() {
       } finally { performance.now = vrai; t.commander(null); t.geler(false); } return o;
     });
     check('dans la mare de boue, gaz au fond, à l’horloge d’un iPhone : le sol fin ne quitte jamais la machine', r.mare && r.creuse > r.n / 3 && r.coupes === 0 && r.rayon > 8 && r.rive > 8, r);
+    /* une bosse de terre : trois pièces posées bout à bout, une seule butte à l’image. Son dessus reste sous les roues, et ses flancs descendent jusque dans le sol, au lieu de tomber droit comme ceux d’une caisse */
+    r = await p.evaluate(() => {
+      const P = B.jeu(), S = P.S, v = P.moi.v, x = v.x + 14, z = v.z, y = S.hauteur(x, z), o = { haut: [9, -9], large: 0, bord: 0, sous: 0 }, H = Math.max(y, S.hauteur(x - 1, z), S.hauteur(x + 1, z)) + 0.5;
+      const ids = [['rampe', 1.12, 0], ['bloc', 0, 0], ['rampe', -1.12, 180]].map(q => S.poser({ genre: q[0], x: x, y: y - 0.5, z: z + q[1], cap: q[2], a: 1.4, b: H - y + 0.5, c: q[1] ? 1.2 : 1.04, nature: 6 })); P.dessiner(1 / 60);
+      const m = P.scene.getObjectByName('nature-obstacles'), g = m && m.geometry, q = g && g.attributes.position; if (!q) return { rate: 'rien de dessiné' };
+      o.triangles = g.index.count / 3;
+      for (let i = 0; i < q.count; i++) { const X = q.getX(i) + S.x0, Y = q.getY(i), Z = q.getZ(i) + S.z0, a = Math.abs(X - x); if (a < 0.6 && Math.abs(Z - z) < 0.4) { o.haut[0] = Math.min(o.haut[0], Y - H); o.haut[1] = Math.max(o.haut[1], Y - H); } o.large = Math.max(o.large, a); if (a > 1) { o.bord++; if (Y < S.hauteur(X, Z)) o.sous++; } }
+      ids.forEach(k => S.oter(k)); P.dessiner(1 / 60); return o;
+    });
+    check('une bosse de terre a la forme d’une butte : le dessus sous les roues à trois centimètres près, les flancs jusque dans le sol', !r.rate && r.haut[0] > -0.03 && r.haut[1] < 0.005 && r.large > 0.95 && r.bord >= 10 && r.sous === r.bord && r.triangles < 900, r);
     r = await p.evaluate(async () => { B.jeu().quitter(); await B.dort(400); return { res: B.res, ferme: !document.getElementById('sim-plein') }; });
     check('« Quitter » : la distance parcourue part au menu', r.res.length === 1 && r.res[0].distance > 3 && r.res[0].mission === null && r.ferme, r); await p.context().close();
   }
@@ -299,6 +309,26 @@ function consignes() {
     check('« Repartir » une deuxième fois au même endroit : douze mètres plus tôt  (' + deux.loin.toFixed(1) + ' m)', deux.loin > 11 && deux.loin < 25 && deux.passage && deux.penalites, deux);
     check('… une troisième : vingt-cinq  (' + trois.loin.toFixed(1) + ' m)', trois.loin > 24 && trois.loin < 45 && trois.passage && trois.penalites, trois);
     check('… une quatrième : à la dernière porte franchie', quatre.porte < 3 && quatre.passage && quatre.penalites, quatre);
+    /*
+     * Un mur en travers, à neuf mètres. Le joueur fait ce que dit l’écran : gaz à fond quatre secondes, neuf mètres en arrière, et il reprend. « Reculez » vient tout de suite. « Rien n’y fait » n’a rien à dire
+     * tant qu’il recule ou repart, ni avant la troisième prise (il sortait dès le premier mètre de recul, et comptait une prise de trop). Ses élans ont rempli la mémoire de son chemin : « Repartir » le repose quand
+     * même à une douzaine de mètres, et non à la dernière porte. L’horloge est à nous. Le mur est de ceux des maisons (S.murs) : un bloc posé, lui, est une marche que la machine essaie de monter
+     */
+    r = await p.evaluate(async () => {
+      const P = B.jeu(), H = GG.sim.test, S = P.S, RAD = Math.PI / 180, o = { dits: [], bouge: 0, repart: 0 }; P.recommencer(); await B.attendre(() => !P.fige && P.M.avance < 20, 30); H.geler(false); await B.conduire(P => P.M.avance > 180, 120); H.geler(true);
+      const v = P.moi.v, c = Math.sin(v.cap * RAD), d = -Math.cos(v.cap * RAD), cap = v.cap, x = v.x + c * 9, z = v.z + d * 9, y = S.hauteur(x, z), vrais = S.murs, mur = { x: x, z: z, cap: cap, l: 18, L: 1, y0: y - 2, y1: y + 2.5, _r: 9.1 };
+      S.murs = (a, b, r, l) => { let n = vrais(a, b, r, l); if (Math.hypot(x - a, z - b) < r + 9.1) { if (l) l[n] = mur; n++; } return n; }; let phase = 'av', t = 0, X = 0, Z = 0; const vraie = performance.now.bind(performance); let T = vraie(); performance.now = () => T;
+      H.commander((dt, j) => { let e = ((cap - v.cap + 540) % 360) - 180; j.direction = Math.max(-1, Math.min(1, e / 20)) * (phase === 'av' ? 1 : -1); j.gaz = phase === 'av' ? 1 : 0; j.freins = phase === 'av' ? 0 : 0.7; j.arriere = false; return j; });
+      for (let k = 0, prise = 1; k < 60 * 60 && prise < 4; k++) {
+        T += 1000 / 60; P.avance(1 / 60, 1e9); if (k % 6 === 0) { P.dessiner(0.1); const rien = /^Rien n’y fait/.test(P.H.dit() || ''); if (rien && Math.abs(v.vitesse) > 0.5) o.bouge += 0.1; if (!o.mot && /reculez/i.test(P.H.dit() || '')) o.mot = +t.toFixed(1); if (rien && phase === 'av' && t > 1 && !o.dits[prise]) o.dits[prise] = +t.toFixed(1); } if (k % 60 === 0) await B.dort(0);
+        if (phase === 'av') { t = Math.abs(v.vitesse) < 0.3 ? t + 1 / 60 : t; if (t > 4) { if (prise === 3) break; phase = 'ar'; t = 0; X = v.x; Z = v.z; } }
+        else if (Math.hypot(v.x - X, v.z - Z) > 9 || (t += 1 / 60) > 8) { o['recul' + prise] = +Math.hypot(v.x - X, v.z - Z).toFixed(1); phase = 'av'; t = 0; prise++; }
+      }
+      performance.now = vraie; const a = B.releve(P), q = { x: P.M.reprise.x, z: P.M.reprise.z }; o.secours = P.secours; o.porte = +Math.hypot(a.x - q.x, a.z - q.z).toFixed(1); P.redresser(); H.commander(null); await B.attendre(() => !P.fige, 30); const b = B.releve(P); o.repart = +Math.hypot(b.x - a.x, b.z - a.z).toFixed(1); S.murs = vrais; return o;
+    });
+    check('un mur en travers : « Un mur : reculez » vient en moins de trois secondes  (' + r.mot + ' s)', r.mot > 0 && r.mot < 3, r);
+    check('un mur en travers : « Rien n’y fait » attend la troisième prise, et se tait dès que la machine bouge', !r.dits[1] && !r.dits[2] && r.dits[3] > 0 && r.bouge < 0.45 && r.recul1 > 5 && r.recul2 > 5, r);
+    check('… « Repartir » après ces élans : une douzaine de mètres plus tôt, pas à la dernière porte  (' + r.repart + ' m, la porte à ' + r.porte + ' m)', r.secours && r.repart > 9 && r.repart < 32 && r.porte > r.repart + 8, r);
     /* une étoile tombée se reconnaît à la pause ; « Quitter » : plus rien à reprendre */
     r = await p.evaluate(async () => {
       const o = {}, P = B.jeu(), q = P.M.objectifs; GG.sim.test.geler(false); q[1].tenu = false; q[2].tenu = null; P.e.pause(true); await B.attendre(() => document.querySelector('#sim-plein .qj-pause .qj-obj li'), 10);
@@ -328,7 +358,8 @@ function consignes() {
       const b = new THREE.Box3(); P.charge.groupe.children.forEach(e => { e.geometry.computeBoundingBox(); b.union(e.geometry.boundingBox); }); o.large = b.max.x - b.min.x; o.haut = q.y + b.max.y;
       o.roue = Array.from(T.uniformes.uqOs.value.slice(12 * i, 12 * i + 12)).every(x => x === 0); o.caisse = T.uniformes.uqOs.value[0] !== 0;
       const tient = (g, f, n) => { let k = 0, u = 0; GG.sim.test.commander((dt, j) => { j.gaz = g; j.freins = f; j.direction = 0; return j; }); for (; k < n; k++) { P.avance(1 / 60, 1e9); if (k > n / 2 && v.feux) u++; } return u; };
-      o.roule = tient(0.7, 0, 180); o.kmh = v.vitesse * 3.6; o.freine = tient(0, 0.8, 40); GG.sim.test.commander(null); GG.sim.test.finir(null); await B.dort(500); o.remise = mec.par[i] !== T.X.length / 12 - 1; return o;
+      /* une seconde et demie de gaz : au-delà, cette machine-là atteint l’allure que la piste permet, et l’aide freine d’elle-même (le feu s’allume alors, et c’est juste) */
+      o.roule = tient(0.7, 0, 90); o.kmh = v.vitesse * 3.6; o.freine = tient(0, 0.8, 40); GG.sim.test.commander(null); GG.sim.test.finir(null); await B.dort(500); o.remise = mec.par[i] !== T.X.length / 12 - 1; return o;
     });
     check('la roue de secours n’y est plus, le reste de la machine si', r.roue && r.caisse, r);
     check('le bac est posé au fond, entre les flancs et sous les tubes de la cage', r.bac < 0.02 && r.large <= 0.72 && r.haut < 1.33, r);
@@ -400,7 +431,8 @@ function consignes() {
     lea.poser(la.x, la.z, la.cap); x = await voit(() => B.mots.some(m => /^Léa n’avance plus/.test(m)), 30); check('une amie plantée tout près : on me propose le treuil', x, await mots());
     await voit(() => { const b = document.querySelector('#sim-plein .sim-rond[data-id="treuil"]'); return !!b && b.offsetWidth > 40; }, 15); [u, w] = await centre('.sim-rond[data-id="treuil"]'); await doigt('touchStart', u, w); await p.waitForTimeout(120); await doigt('touchEnd'); x = await A.jusque(() => lea.dits.some(q => q[0] === 'cable' && q[1] === 'h' && q[2].a === lea.E.moi), 15);
     const avant = await moi(), l0 = { x: lea.v.x, z: lea.v.z }; await p.waitForTimeout(400); await doigt('touchStart', u, w); r = await A.jusque(() => Math.hypot(lea.v.x - l0.x, lea.v.z - l0.z) > 0.4, 40); await doigt('touchEnd'); const apres = await moi();
-    check('… le câble tient à sa machine ; bouton tenu, c’est elle qui vient, mes freins tiennent', x && r && Math.hypot(apres.x - avant.x, apres.z - avant.z) < 0.13, { x, r, elle: Math.hypot(lea.v.x - l0.x, lea.v.z - l0.z), moi: Math.hypot(apres.x - avant.x, apres.z - avant.z), mots: await mots() });
+    /* le temps que sa machine cède chez elle et que je le voie, le câble s’enroule et tire la mienne : de 3 à 9 cm ici, 13 sur une machine lente de GitHub, conduite ancienne ou neuve ; toujours moins de la moitié de son chemin à elle */
+    check('… le câble tient à sa machine ; bouton tenu, c’est elle qui vient, mes freins tiennent', x && r && Math.hypot(apres.x - avant.x, apres.z - avant.z) < 0.2, { x, r, elle: Math.hypot(lea.v.x - l0.x, lea.v.z - l0.z), moi: Math.hypot(apres.x - avant.x, apres.z - avant.z), mots: await mots() });
     await p.evaluate(() => { const P = B.jeu(); P.ens.lacher(P.moi.v); }); lea.fait('arret'); check('… lâché, elle le sait', await A.jusque(() => lea.dits.some(q => q[0] === 'cable' && q[2].a === null), 15), lea.dits.slice(-3));
     const tom = await A.ami({ code, nom: 'Tom', vehicule: 'tarasque', couleur: '#e0a020' }); await tom.terrain('barnabe'); tom.poser(apres.x - 8 * Math.sin(apres.cap * RAD), apres.z + 8 * Math.cos(apres.cap * RAD), apres.cap).tourne().entre();
     x = await voit(() => { const a = B.ami('Tom'); return !!a && a.visible && a.present > 0.95 && /^tarasque #e0a020/.test(a.modele); }, 60); check('un ami arrive en pleine partie, sur une machine que mon téléphone n’avait pas préparée : je le vois, sur la sienne', x, await ami('Tom'));
@@ -410,6 +442,12 @@ function consignes() {
     /* mes nouvelles se perdent une seconde ou deux : son câble se détend, puis se retend. On n’en dit rien */
     r = await p.evaluate(async () => { const X = B.jeu().ens, n = B.mots.length, o = {}, rend = B.muette(); o.perdu = await B.attendre(() => !X.etat().tire, 7); rend(); o.repris = await B.attendre(() => X.etat().tire === 'Tom', 12); await B.dort(4500); o.tire = X.etat().tire; o.mots = B.mots.slice(n); return o; });
     check('… un trou de réseau pendant qu’il me tire : le câble se retend, sans un mot', r.perdu && r.repris && r.tire === 'Tom' && !r.mots.some(m => /décroché|vous tire|s’accroche/.test(m)), r);
+    /* contre un mur, gaz ouverts, son câble tendu : « Rien n’y fait : touchez « Repartir » » lâcherait le câble. Il attend donc dix secondes sans avancer d’un mètre ; mais s’il tire vraiment pour rien, il faut bien le dire */
+    r = await p.evaluate(async () => {
+      const P = B.jeu(), H = GG.sim.test, S = P.S, v = P.moi.v, c = Math.sin(v.cap * Math.PI / 180), d = -Math.cos(v.cap * Math.PI / 180), x = v.x + c * 2.6, z = v.z + d * 2.6, o = { rien: 0, tire: 0, plante: 0, n: 0 }, mur = S.poser({ genre: 'bloc', x: x, y: S.hauteur(x, z) - 0.5, z: z, cap: v.cap, a: 9, b: 2.4, c: 1.5, nature: 0 });
+      H.commander((dt, j) => { j.gaz = 1; j.freins = j.direction = 0; return j; }); const t0 = performance.now(); for (; o.n < 450 && !o.rien; o.n++) { await B.dort(100); o.tire += P.ens.etat().tire === 'Tom' ? 1 : 0; o.plante += Math.abs(v.vitesse) < 0.3 ? 1 : 0; if (/^Rien n’y fait/.test(P.H.dit() || '')) o.rien = +((performance.now() - t0) / 1000).toFixed(1); } H.commander((dt, j) => { j.gaz = 0; return j; }); await B.dort(300); H.commander(null); S.oter(mur); return o;
+    });
+    check('… contre un mur, au bout de son câble : dix secondes de patience, puis « Rien n’y fait »', r.tire >= r.n - 5 && r.plante > 60 && r.rien > 9.5, r);
     x = await voit(() => /Lâcher/.test(document.querySelector('#sim-plein .sim-rond[data-id="treuil"]').textContent) && !B.jeu().ancre, 15); [u, w] = await centre('.sim-rond[data-id="treuil"]'); await doigt('touchStart', u, w); await p.waitForTimeout(90); await doigt('touchEnd');
     check('… « Lâcher », à la place du treuil et de son repère : son câble se défait, et il le sait', x && await A.jusque(() => tom.dit('lache', 'h') && !tom.v.treuil, 15) && await voit(() => !B.jeu().ens.etat().tire, 15), { x, dits: tom.dits.slice(-4), mots: await mots() });
 
@@ -418,6 +456,8 @@ function consignes() {
     check('son téléphone se tait : elle s’efface, et rien ne s’arrête ici ; il reparle : elle est là', x && r.phase === 'route' && !r.fige && !r.halte && r.tom && await voit(() => B.ami('Léa').present > 0.95 && B.mots.some(m => /^Léa est de retour/.test(m)), 30), { x, r, a: await ami('Léa'), mots: await mots() });
     lea.part(); check('elle s’en va : on le dit, et sa place se libère', await voit(() => !B.ami('Léa') && B.mots.some(m => /^Léa s’en va/.test(m)), 20), await mots());
     /* arrêté, un ami me rentre dedans : sans rien toucher, je freine un instant après le choc ; sinon ma machine partait rouler seule, sur quinze à quarante mètres */
+    /* contre le mur puis au bout du câble, la mienne a glissé jusqu’où la pente passe quatre degrés, nez en bas : sans frein elle y roule au pas, et c’est voulu. On la repose à plat, où elle était */
+    await p.evaluate(async m => { await GG.sim.test.aller(m.x, m.z, m.cap); await B.dort(1200); }, apres);
     const ici = await moi(), dx = Math.sin(ici.cap * RAD), dz = -Math.cos(ici.cap * RAD); tom.poser(ici.x - 16 * dx, ici.z - 16 * dz, ici.cap).fait('vers', 7, { x: ici.x + 9 * dx, z: ici.z + 9 * dz });
     /* au-dessus de 1,6 m/s et passé l’image du choc : plus lente, ou à cette image-là, l’aide tenait déjà la machine */
     await p.evaluate(() => { const P = B.jeu(), X = P.ens, f = X.envoyer; B.choc = { n: 0, serre: 0, vite: 0 }; X.envoyer = v => { const u = Math.hypot(v.v.x, v.v.z), c = B.choc; if (u > 1) c.n++; if (c.n > 3 && u > 1.6 && P.ordres.freins === 1) c.serre++; c.vite = Math.max(c.vite, u); f(v); }; });
@@ -427,9 +467,9 @@ function consignes() {
     await p.evaluate(() => { const S = B.jeu().moi.v._s, h = Math.PI * 0.62, z = Math.sin(h / 2), w = Math.cos(h / 2), a = S.qx, b = S.qy, c = S.qz, d = S.qw; S.qx = a * w + b * z; S.qy = b * w - a * z; S.qz = c * w + d * z; S.qw = d * w - c * z; S.gy += 0.5; });
     x = await voit(() => { const b = document.querySelector('#sim-plein .sim-rond[data-id="redresser"]'); return B.jeu().moi.v.retourne > 0 && !!b && b.offsetWidth > 40 && /Relever/.test(b.textContent); }, 25) && await A.jusque(() => tom.vus.h.retourne > 0, 10); [u, w] = await centre('.sim-rond[data-id="redresser"]'); await doigt('touchStart', u, w); await p.waitForTimeout(90); await doigt('touchEnd');
     check('couché sur le côté : « Relever » obéit au doigt, à plusieurs aussi', x && await voit(() => { const v = B.jeu().moi.v; return !(v.retourne > 0) && Math.abs(v.roulis) < 40 && v.auSol > 1; }, 20), await p.evaluate(() => { const v = B.jeu().moi.v; return { retourne: v.retourne, roulis: v.roulis, auSol: v.auSol }; }));
-    /* la vraie mare, conduite « Assistée » : l’aide coupe les gaz dès que ça patine, mes roues tournent à peine. L’ami sait pourtant que je ne m’en sors pas */
-    await p.evaluate(async () => { const m = B.jeu().balade.liste.find(q => /mare/i.test(q.nom)); await GG.sim.test.aller(m.x, m.z, m.cap || 0); GG.sim.test.commander((dt, j) => { j.gaz = 1; j.freins = 0; return j; }); });
-    x = await A.jusque(() => tom.vus.h.plante, 40); r = await p.evaluate(() => { const v = B.jeu().moi.v; GG.sim.test.commander(null); return { plante: v.plante, vitesse: v.vitesse, patine: Math.max.apply(null, v.roues.map(q => q.patine)), conseil: v.conseil }; }); check('planté dans la vraie mare, en « Assistée » : l’ami le sait, sans voir mes roues tourner', x && r.plante, r);
+    /* dans une fosse de vase, conduite « Assistée » : l’aide coupe les gaz dès que ça patine, mes roues tournent à peine. L’ami sait pourtant que je ne m’en sors pas. La mare des sorties libres rend toujours la machine : on lui donne ici les soixante centimètres de la mission « treuil » */
+    await p.evaluate(async () => { const P = B.jeu(), m = P.balade.liste.find(q => /mare/i.test(q.nom)), f = P.S.vase; P.S.vase = (x, z) => f(x, z) && 0.6; await GG.sim.test.aller(m.x, m.z, m.cap || 0); GG.sim.test.commander((dt, j) => { j.gaz = 1; j.freins = 0; return j; }); });
+    x = await A.jusque(() => tom.vus.h.plante, 40); r = await p.evaluate(() => { const v = B.jeu().moi.v; GG.sim.test.commander(null); return { plante: v.plante, vitesse: v.vitesse, patine: Math.max.apply(null, v.roues.map(q => q.patine)), conseil: v.conseil }; }); check('planté dans une fosse de vase, en « Assistée » : l’ami le sait, sans voir mes roues tourner', x && r.plante, r);
     /* « Pause » oubliée une minute : l’hôte porte la sortie, son écran reste allumé tant qu’un autre roule ; plus personne en piste, il peut s’éteindre. On repart sans toucher l’écran (une manette, un clavier) : il reste allumé */
     const minute = () => p.evaluate(async () => { const P = B.jeu(); if (!P.halte) { P.e.pause(true); await B.dort(100); } for (let k = 0; k < 620; k++) { B.image(0.1); if (k % 40 === 0) await B.dort(0); } await B.dort(50); return [P.halte, B.verrous]; });
     const avec = await minute(); tom.E.revenir(); await voit(() => B.E.joueurs.every(j => j.moi || j.ou !== 'sortie'), 20); const sans = await minute();
