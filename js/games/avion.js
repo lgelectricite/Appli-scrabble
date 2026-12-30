@@ -1023,14 +1023,14 @@
     n = t.panne ? niveauDe(t.panne) : 0;
     if (n && c !== 'niveau') t.niveau = n; else if (n !== t.niveau) t.panne = '';
   }
-  /* autre : « Une autre urgence », depuis la fiche : la panne choisie ne compte plus, elle vient d’être vue */
+  /* autre : « Une autre urgence », depuis la fiche : au hasard, sauf la panne qui vient d’être vue */
   function tireUrgence(autre) {
-    var t = V.prog.tirage, veut = autre ? '' : t.panne, i, m;
-    for (i = 0; i < 30; i++) { // la panne demandée ne sort pas à tous les coups ; sans demande, le premier tirage est le bon
+    var t = V.prog.tirage, veut = autre ? '' : t.panne, vue = autre && V.mission ? V.mission.sensation : '', i, m;
+    for (i = 0; i < 30; i++) { // la panne demandée ne sort pas à tous les coups
       m = UR.tirage({ niveau: t.niveau, avion: t.avion || null, sensation: veut || null, graine: 1 + Math.floor(Math.random() * 2e9) });
-      if (!veut || m.sensation === veut) break;
+      if (veut ? m.sensation === veut : m.sensation !== vue) break;
     }
-    if (veut) m.incassable = !V.prog.libre.casse;      // une panne choisie est un entraînement : la rupture se coupe, comme en vol libre
+    if (t.panne) m.incassable = !V.prog.libre.casse;      // une panne choisie est un entraînement, et la suivante aussi : la rupture se coupe, comme en vol libre
     return m;
   }
 

@@ -368,8 +368,8 @@ d’un dixième il posait le Zénith deux fois plus dur. À soixante images par 
     propres pieds : il envoie `pieds: false`. Posé en crabe, l’avion remet son nez dans l’axe et revient sur la ligne où ses roues ont touché (la piste sert de
     direction si elle est à moins de 11°, 4° en dessous de 110 km/h) ; en marche arrière, rien n’est tenu. Pendant une mise en route au sol, le régime de chaque réacteur
     est celui de `GG.sim.systemes` (`effets.moteurs[i].depart`) : dès que tous sont « en marche », des gaz mis aussitôt poussent partout en même temps.
-  - *Rupture* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
-    pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences, où la question
+  - *Rupture* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, et quand on choisit soi-même sa panne, cela se coupe : menu,
+    pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences surprises, où la question
     ne se pose pas). Coupée, elle passe aussi un toucher trop dur, tant que l’avion arrive sur ses
     roues, ailes à plat, sur un sol dégagé ; piquer dans le sol, le relief, la mer et les arbres cassent toujours.
   - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul : il le vole
