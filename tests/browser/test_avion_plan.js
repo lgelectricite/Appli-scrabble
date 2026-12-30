@@ -82,7 +82,7 @@ function defauts() {
   /* la carte qui s’ouvre est déjà à sa place, épingles comprises : tant qu’elle glisse, un doigt l’arrête, et l’aéroport touché ne compte pas */
   const enPlace = async () => {
     const vue = () => p.evaluate(() => { const v = GG.byId.avion._plan.E.carte.vue(); return [v.x, v.z, v.mpp].map(Math.round).join(' '); }), a = await vue(); await attends(300); const b = await vue();
-    return a !== b ? ['elle glisse : ' + a + ' puis ' + b] : (await lis()).libre.plan ? await epingles() : [];
+    return a !== b ? ['elle glisse : ' + a + ' puis ' + b] : ((await lis()).libre || {}).plan ? await epingles() : [];
   };
   /* le nom et les touches de la fiche qui ne sont pas entiers entre le haut de la page et la barre du bas */
   const cachees = () => p.evaluate(() => { const b = document.querySelector('.az-bas').getBoundingClientRect().top; return [...document.querySelectorAll('.az-aero h3, .az-aero-b button')].filter(e => { const r = e.getBoundingClientRect(); return r.top < 0 || r.bottom > b + 1; }).map(e => e.innerText.trim()); });
@@ -115,7 +115,7 @@ function defauts() {
   console.log('--- La première visite ---');
   await p.goto(ADRESSE); await entre(); await onglet('libre');
   await p.waitForSelector('[data-a="eu-prend"]');
-  check('Vol libre s’ouvre sur l’Europe : plus rien à choisir entre elle et la Côte d’Azur, et aucune de ses données n’est encore prise', !await p.locator('[data-c="ou"], [data-c="depart"]').count() && !europe.length, europe);
+  check('Vol libre s’ouvre sur l’Europe : plus rien à choisir entre elle et la Côte d’Azur, et rien n’est encore pris que son sommaire', !await p.locator('[data-c="ou"], [data-c="depart"]').count() && europe.every(u => /\/europe\.json/.test(u)), europe);
   await p.route(/\/data\/europe\/base\.bin/, r => r.abort());
   check('« Toute l’Europe » se télécharge une seule fois, et l’on sait combien elle pèse', /Télécharger l’Europe \d+(,\d)? Mo, une seule fois/.test(await texte('.az-invite')), await texte('.az-invite'));
   await mesure('invitation');
@@ -274,7 +274,7 @@ function defauts() {
   /* l’appli a changé de version pendant qu’on préparait son vol : la page se recharge avant de mêler les fichiers des deux, et l’on y revient */
   console.log('--- Une nouvelle version de l’appli ---');
   const recharge = async (s, vue, sel, re) => {
-    await p.waitForFunction(() => GG.sim.ecran && GG.sim.commandes);      // pris d’avance par le menu : c’est le geste qui doit recharger, pas eux
+    await p.waitForSelector('.az-planc, .az-plan .az-bas [data-a="decoller"]'); await p.waitForFunction(() => GG.sim.ecran && GG.sim.commandes);      // l’Europe dépliée, et ce que le menu prend d’avance : c’est le geste qui doit recharger, pas eux
     await p.evaluate(() => { window.AVANT = true; GG.versionNeuve = true; }); await p.click(s);
     const la = await p.waitForFunction(() => !window.AVANT && document.querySelector('.azur'), null, { timeout: 30000 }).then(() => true, () => false);
     return la && await dit(sel, re) && await p.evaluate(v => { const V = GG.byId.avion._vue(); return V.vue === v && V.onglet === 'libre' && !V.erreur && !document.getElementById('sim-plein'); }, vue);
@@ -291,6 +291,26 @@ function defauts() {
   check('Paris → Londres : on n’annonce que les avions et leurs postes', /Les avions et leurs postes de pilotage/.test(await texte('.az-prep')) && !/Côte d’Azur/.test(await texte('.az-prep')), await texte('.az-prep'));
   await mesure('avant un premier vol lointain'); await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]', { timeout: 120000 });
   check('… et ni les photos ni les aéroports de la Côte d’Azur ne se font attendre', azur.length > 0 && !azur.some(u => /^(aero|sol)\/|^loin\.webp/.test(u)), azur);
+
+  /* un téléphone neuf encore : « Tout garder hors ligne », puis plus de réseau du tout */
+  console.log('--- « Tout garder hors ligne », puis le vol libre sans réseau ---');
+  const neuf = async () => { await p.evaluate(async () => { localStorage.clear(); for (const c of await caches.keys()) await caches.delete(c); }); await p.reload(); await entre(); };
+  const temoin = async garde => { await p.evaluate(() => GG.sim.charge.scripts(['avion-jeu'], 'avion')); await p.evaluate(garde => { window.LANCES = []; GG.sim.avionJeu.lancer = o => { window.LANCES.push(o); if (!garde) setTimeout(() => o.surFin({ issue: 'quitte', temps: 40 }), 60); }; }, !!garde); };
+  await neuf(); await onglet('reglages'); check('la carte de l’Europe manque : c’est dit, elle est dans le poids annoncé, et rien n’est promis sans elle', await dit('.az-decor', /Le vol libre demande aussi la carte de l’Europe\. Tout garder hors ligne \(\d+ Mo\)/) && !/même sans réseau/.test(await texte('.az-decor')), await texte('.az-decor'));
+  await p.click('.az-decor [data-a="tout"]'); check('tout est gardé : missions, urgences et vol libre', await p.waitForSelector('.az-decor .az-ok', { timeout: 120000 }).then(() => true, () => false) && /vol libre marchent même sans réseau/.test(await texte('.az-decor')), await texte('.az-decor'));
+  await p.route(/\/data\//, r => r.abort()); await p.reload(); await entre(); await onglet('libre'); await p.waitForSelector('[data-a="voyage"][data-v="riviera"], .az-invite .az-bas');
+  check('sans réseau, Vol libre s’ouvre', await p.locator('.az-planc').count() === 1 && !await p.locator('.az-invite').count(), await texte('.azur'));
+  await p.click('[data-a="voyage"][data-v="riviera"]'); await temoin(); o = await vole('.az-bas [data-a="decoller"]'); check('… et l’on décolle, de Nice à Cannes', o.europe && o.libre && o.nom === 'Nice → Cannes', o);
+  /* jamais prise, et pas de réseau : on ne parle pas d’un téléchargement que personne n’a demandé */
+  await p.evaluate(() => caches.delete('gggames-europe-1')); await p.reload(); await entre(); await onglet('libre');
+  check('sans la carte ni réseau : il faut Internet une première fois', await dit('.az-invite', /L’Europe n’est pas encore sur ce téléphone : il faut Internet une première fois\. Réessayer/), await texte('.azur')); await mesure('sans Europe, jamais prise');
+
+  /* « Il se pose tout seul » pendant que l’Europe se télécharge : elle arrive derrière le vol, sans carte ni son */
+  await p.unroute(/\/data\//); let lache; const retenue = new Promise(ok => { lache = ok; }); await p.route(/\/data\/europe\/base\.bin/, async r => { await retenue; await r.continue(); });
+  await temoin(true); await p.click('[data-a="eu-prend"]'); await p.waitForSelector('[data-a="eu-stop"]'); await p.click('[data-a="demo"]'); await p.waitForFunction(() => window.LANCES.length === 1);
+  await p.evaluate(() => { window.SONS = []; const j = GG.sfx.play; GG.sfx.play = function (n) { window.SONS.push(n); return j.apply(this, arguments); }; }); lache(); await p.waitForFunction(() => GG.sim.europe.charge.prete()); await attends(1500);
+  o = await p.evaluate(() => ({ vue: GG.byId.avion._vue().vue, carte: !!GG.byId.avion._plan.E.carte, sons: window.SONS, toiles: document.querySelectorAll('.azur canvas').length })); check('l’Europe arrive pendant la démonstration : ni carte, ni son, ni mémoire prise derrière le vol', o.vue === 'accueil' && !o.carte && !o.sons.length && !o.toiles, o);
+  await p.evaluate(() => window.LANCES[0].surFin({ issue: 'quitte', temps: 40 })); check('… et le menu la montre au retour', await dit('.az-planc', /Votre plan de vol Nice → Cannes/) && await p.locator('[data-a="voyage"]').count() > 5, await texte('.azur')); await p.unroute(/\/data\/europe\/base\.bin/);
 
   check('« Décoller », « Commencer l’approche », « Reprendre ce vol » : à chacun de ces ' + gestes.length + ' départs, la question de l’iPhone part pendant le geste, une fois, et la réponse suit le vol', gestes.length > 5 && gestes.every(g => g.length === 3 && g[1] === 'ok' && g[2] === true), gestes);
   check(mesure.n + ' pages mesurées, à trois tailles d’écran : rien ne dépasse, tout se lit et se touche', !mesure.mal, mesure.mal);

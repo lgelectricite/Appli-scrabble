@@ -1093,9 +1093,10 @@
       g = E.part > 0.02 ? gazPour(P, T / (nM * E.part), E.V, E.rho) : 0;
       /* bien plus lent que la vitesse choisie, juste après le décollage : tous les gaz, sinon la montée demandée attend. Seulement là : au ras de la limite, la manette tremblerait */
       if (B.tLim > 0 && etat.vertical === 'VZ' && C.vz > 0.5) g += (1 - g) * min(1, B.tLim) * lisse(3, 8, (typeof M.vitesse === 'number' ? M.vitesse : C.V) - E.Vf);
-      if (Rg.on && !B.alt) { g = Rg.t < 1.5 || E.Vf < C.V + 8 ? 1 : g; etat.manette = 'POUSSÉE'; } else etat.manette = g <= 0.001 ? 'RALENTI' : 'VITESSE';
-      /* gaz en butée ou imposés : l’intégrale ne se charge pas ; dans le mauvais sens, elle se vide toujours */
-      if (B.iV * e < 0 || !(g >= 1 && e > 0) && !(g <= 0 && e < 0 && !(B.aeroOui && manque < toutA)) && abs(e) < 8 && etat.manette !== 'POUSSÉE') B.iV = borne(B.iV + 0.25 * R.kV * R.kV * e * m * dt, -0.12 * E.pds, 0.12 * E.pds);
+      /* remise de gaz : tout, puis de quoi tenir la vitesse une fois qu’elle est là. Peu à peu : d’un coup, la manette battait entre 30 et 100 % à chaque seconde */
+      if (Rg.on && !B.alt) { g += (1 - g) * (Rg.t < 1.5 ? 1 : lisse(C.V + 11, C.V + 5, E.Vf)); etat.manette = 'POUSSÉE'; } else etat.manette = g <= 0.001 ? 'RALENTI' : 'VITESSE';
+      /* gaz en butée ou imposés : l’intégrale ne se charge pas (sauf si des aérofreins qui répondent font le travail : en panne, elle se chargerait pour rien) ; dans le mauvais sens, elle se vide toujours */
+      if (B.iV * e < 0 || !(g >= 1 && e > 0) && !(g <= 0 && e < 0 && !(B.aeroOui && manque < toutA && a.aerofreins > 0.9 * C.aero - 0.05)) && abs(e) < 8 && etat.manette !== 'POUSSÉE') B.iV = borne(B.iV + 0.25 * R.kV * R.kV * e * m * dt, -0.12 * E.pds, 0.12 * E.pds);
       /* en assisté, sous 130 m et gaz faibles, l’avion prend la main pour se poser : on reste juste au-dessus de ce seuil tant qu’il
          faut tenir le plan, avec au besoin un filet d’aérofreins (avion léger, vent de face) */
       B.filet = 0;

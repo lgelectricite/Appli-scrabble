@@ -265,6 +265,12 @@ SCENARIOS.taux = function ({ id, mode }) {
  * Les gaz. Vidéo d’un joueur : « Réaliste », avion de ligne, pilote automatique, la vitesse choisie plus basse. L’automanette sortait les aérofreins, remettait des gaz pour
  * compenser leur traînée, les rentrait, coupait les gaz, et recommençait : jusqu’à dix-sept retournements de la manette en dix secondes. Aérofreins sortis pour ralentir, on ne pousse pas contre eux.
  */
+/* tout marche, sauf les aérofreins : l’état des pièces que js/sim/avion-systemes.js remet au modèle de vol */
+function sansAerofreins(P) {
+  const n = P.moteur.x.length, un = v => Array.from({ length: n }, v);
+  return { moteurs: un(() => ({ marche: true, gaz: 1, poussee: 1, trainee: 0 })), volets: { max: 1, fige: false, asymetrie: 0, vitesse: 1 }, train: { jambes: [1, 1, 1], bloque: false, secours: false, roule: [0, 0, 0], freins: [1, 1, 1] }, freins: 1, freinAuto: 0,
+    gouvernes: { tangage: 1, roulis: 1, lacet: 1, lenteur: 0 }, aerofreins: 0, inverseurs: un(() => true), portance: 1, trainee: 0, masse: 0, carburant: P.carburant.max * 0.4, balourd: 0 };
+}
 SCENARIOS.gaz = function ({ id, mode }) {
   const n = (id + ' ' + mode).padEnd(17), FT = 0.3048, P = V.AVIONS[id];
   const vole = (y, v0, v1, plus, raf) => {
@@ -279,6 +285,15 @@ SCENARIOS.gaz = function ({ id, mode }) {
   const L = cas.map(([nom, y, v0, v1, plus, tient]) => { const q = vole(y, v0, v1, plus); return [n + nom + ' : la manette se retourne ' + q.ret.length + ' fois, ' + f(q.pousse) + ' s à pousser contre ses aérofreins (' + f(100 * q.sortis, 0) + ' % au plus), ' + v1 + ' kt en ' + f(q.t, 0) + ' s, tenus à ' + f(q.apres) + ' kt près au bout d’une minute', !q.fin && q.ret.length <= 3 && q.pousse < 1.5 && q.t !== null && q.t < 70 && q.apres < (tient || 3.5)]; });
   const q = vole(3000, 300, 240, null, 3); let pire = 0; q.ret.forEach((t, i) => { let k = 0; while (i + k < q.ret.length && q.ret[i + k] < t + 10) k++; pire = Math.max(pire, k); });
   L.push([n + 'le même ralentissement dans les rafales : au pire ' + pire + ' retournements en dix secondes, ' + f(q.pousse) + ' s contre ses aérofreins', !q.fin && pire <= 5 && q.pousse < 4]);
+  /* une remise de gaz à deux cents mètres : une minute de montée */
+  const w = { t: 0, ret: [], sens: 0, ext: 0 }, o = { id, mode, sens: 'nice-04r/04R', kt: 0, raf: 0, suite: 1, T: 400, fn: (a, p, t) => {
+    if (!w.t) { if (a.hauteur < 200) { w.t = t; w.ext = a.gaz; o.T = t + 60; p.remise(); } return; }
+    const g = a.gaz; if (w.sens >= 0 && g < w.ext - 0.03) { if (w.sens > 0) w.ret.push(t); w.sens = -1; w.ext = g; } else if (w.sens <= 0 && g > w.ext + 0.03) { if (w.sens < 0) w.ret.push(t); w.sens = 1; w.ext = g; } else w.ext = w.sens > 0 ? Math.max(w.ext, g) : w.sens < 0 ? Math.min(w.ext, g) : w.ext;
+  } }, m = approche(o);
+  L.push([n + 'remise de gaz à 200 m : la manette se retourne ' + w.ret.length + ' fois dans la minute, l’avion est monté de ' + f(m.a.hauteur - 200, 0) + ' m', w.t > 0 && w.ret.length <= 5 && !m.a.casse && m.a.hauteur > 350]);
+  /* aérofreins bloqués : l’automanette ne compte pas sur eux, et la vitesse demandée ne se dépasse pas par le bas */
+  let mini = 1e9, demande = false; const bl = libre(id, mode, { T: 330, de: 60, kt: 0, raf: 0, depart: { x: 0, z: 0, y: 6000, cap: 90, vitesse: 280 * KT / Math.sqrt(V.densite(6000) / V.densite(0)), assistance: mode, carburant: P.carburant.max * 0.4 }, consigne: { cap: 90, altitude: 6000, vitesse: 280 * KT }, fn: (t, a, p) => { a.effets = sansAerofreins(P); if (t >= 20 && !demande) { demande = true; p.mode({ vitesse: 250 * KT, altitude: 4200, vz: -1500 * FT / 60 }); } if (t > 60) mini = Math.min(mini, a.vi / KT); } });
+  L.push([n + 'aérofreins bloqués, descendre en ralentissant à 250 kt : au plus bas ' + f(mini) + ' kt', !bl.fin && !bl.a.casse && mini > 247.5]);
   return L;
 };
 

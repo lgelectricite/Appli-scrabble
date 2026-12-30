@@ -153,6 +153,10 @@ async function menu(browser) {
   const tire = (c, v) => p.click('[data-a="tirage"][data-c="' + c + '"][data-v="' + v + '"]');
   await tire('avion', 'comete'); await tire('niveau', '1'); await tire('panne', '?'); await tire('panne', 'feu');
   check('une panne au choix : elle se coche, et la difficulté suit', await p.locator('[data-c="panne"][data-v="feu"]').getAttribute('aria-pressed') === 'true' && (await lis()).tirage.niveau === 3, (await lis()).tirage);
+  /* aux trois tailles : [largeur, hauteur], ce que rend la page là où elle est mal faite */
+  const partout = async f => { const avant = p.viewportSize(), mal = []; for (const [l, h] of [[956, 440], [440, 956], [667, 375], [812, 375]]) { await p.setViewportSize({ width: l, height: h }); await attends(200); const m = await p.evaluate(f); if (m) mal.push([l, h, m]); } await p.setViewportSize(avant); await attends(200); return mal; };
+  let mal = await partout(() => { document.querySelector('[data-c="panne"][data-v="feu"]').scrollIntoView({ block: 'center' }); const z = document.querySelector('[data-a="tirer"]').getBoundingClientRect(), e = document.elementFromPoint((z.left + z.right) / 2, (z.top + z.bottom) / 2); return z.top >= 0 && z.bottom <= innerHeight && e && e.closest('[data-a="tirer"]') ? null : [z.top, z.bottom]; });
+  check('… et « Voir cette urgence » se voit aussitôt, téléphone droit ou couché', !mal.length, mal);
   await p.click('.az-bas [data-a="tirer"]'); await p.waitForSelector('[data-a="decoller"]');
   o = await vole('[data-a="decoller"]');
   check('… et c’est la bonne qui part, avec le bon avion', o.m.tirage && o.m.sensation === 'feu' && o.m.avion === 'comete', [o.m.sensation, o.m.avion]);
@@ -161,23 +165,24 @@ async function menu(browser) {
   await tire('panne', '');
 
   /* le vol libre : l’Europe, qu’un premier geste télécharge ; « Il se pose tout seul » n’en a pas besoin */
-  await onglet('libre');
+  await onglet('libre'); await p.waitForSelector('[data-a="eu-prend"]');
   check('Vol libre s’ouvre sur l’Europe, sans rien d’autre à choisir', await p.locator('[data-a="eu-prend"]').count() === 1 && !await p.locator('[data-c="ou"], [data-c="depart"], [data-c="panne"]').count());
+  mal = await partout(() => { const d = document.querySelector('.az-demo'); d.scrollIntoView({ block: 'end' }); const z = d.getBoundingClientRect(), b = document.querySelector('.az-invite .az-bas').getBoundingClientRect(), e = document.elementFromPoint(z.right - 30, z.top + 5); return b.bottom <= z.top && e && e.closest('.az-demo') ? null : [b.bottom, z.top]; });
+  check('la grande touche ne déborde pas sur la démonstration, qui la suit', !mal.length, mal);
   o = await vole('[data-a="demo"]');
   check('« Il se pose tout seul » : la démonstration, sans l’Europe', o.m.demo === 'finale' && o.m.avion === 'comete');
-  await p.click('[data-a="retour"]');
   await p.click('[data-a="eu-prend"]'); await p.waitForSelector('.az-plan'); await p.click('.az-plan [data-a="retour"]'); await p.waitForSelector('[data-a="voyage"]');
-  await p.click('[data-a="voyage"][data-v="riviera"]'); await p.waitForSelector('.az-planc');
+  await p.click('[data-a="voyage"][data-v="rome"]'); await p.waitForSelector('.az-planc');
   if (await p.locator('.az-plan').count()) { await p.click('.az-plan [data-a="retour"]'); await p.waitForSelector('[data-c="ciel"]'); }
   const met = (c, v) => p.click('[data-a="libre"][data-c="' + c + '"][data-v="' + v + '"]');
   await met('avion', 'zenith'); await met('heure', '22.5'); await met('ciel', 'orage'); await met('vent', 'mistral');
   await p.click('[data-a="bascule"][data-c="froid"], [data-a="libre"][data-c="froid"]');
   o = await vole('.az-bas [data-a="decoller"]');
-  check('vol libre : Nice → Cannes, Zénith, piste, nuit, orage, vent fort, moteurs éteints', o.m.libre && o.m.europe && o.m.avion === 'zenith' && !!o.m.depart.piste && o.m.heure === 22.5 && o.m.meteo.type === 'orage' && o.m.meteo.vent.force >= 10 && o.m.froid === true, o.m && { avion: o.m.avion, depart: o.m.depart, heure: o.m.heure, meteo: o.m.meteo, froid: o.m.froid });
+  check('vol libre : Paris → Rome, Zénith, piste, nuit, orage, vent fort, moteurs éteints', o.m.libre && o.m.europe && o.m.nom === 'Paris → Rome' && o.m.avion === 'zenith' && !!o.m.navigation.depart.piste && o.m.heure === 22.5 && o.m.meteo.type === 'orage' && o.m.meteo.vent.force >= 10 && o.m.froid === true, o.m && { avion: o.m.avion, depart: o.m.navigation.depart, heure: o.m.heure, meteo: o.m.meteo, froid: o.m.froid });
   check('aucun temps réel demandé sans qu’on le veuille', meteo === 0, meteo);
   await met('ciel', 'reelle'); await p.waitForFunction(() => /24/.test((document.querySelector('.az-vrai') || {}).textContent || ''));
   o = await vole('.az-bas [data-a="decoller"]');
-  check('« Le vrai temps » : lu une fois, affiché avec sa source, et donné au vol', meteo === 1 && /Open-Meteo/.test(await texte('.az-vrai')) && Math.abs(o.m.meteo.vent.force - 6) < 0.6 && o.m.meteo.temperature > 20, [meteo, o.m.meteo]);
+  check('« Le vrai temps » : lu une fois au départ, une fois à l’arrivée, affiché avec sa source, et donné au vol', meteo === 2 && /Open-Meteo/.test(await texte('.az-vrai')) && Math.abs(o.m.meteo.vent.force - 6) < 0.6 && o.m.meteo.temperature > 20, [meteo, o.m.meteo]);
   await met('ciel', 'beau');
 
   /* les réglages et le carnet */

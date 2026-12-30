@@ -159,6 +159,11 @@ p = neuf({ avion: 'comete', heure: 10, ciel: 'nuages', vent: 'soutenu', froid: t
 let m = mod._libre(p);
 check('tout y est : avion, heure, ciel, plan recopié, navigation', m.libre && m.europe && m.id === 'libre' && m.nom === 'Paris → Nice' && /^Paris, piste\u00a0\d\d/.test(m.lieu) && m.avion === 'comete' && m.heure === 10 && m.meteo.vent.force > 0 && m.meteo.nom && !m.vrai && m.froid === true &&
   JSON.stringify(m.plan) === JSON.stringify(p.libre.plan) && m.plan !== p.libre.plan && m.navigation.vol.points.length > 1 && m.navigation.depart.piste && m.navigation.destination.piste, Object.keys(m));
+{ // le ciel et le vent choisis sont ceux du vol
+  const mv = (ciel, vent) => { p.libre.ciel = ciel; p.libre.vent = vent; return mod._libre(p).meteo; }, t = ['beau', 'nuages', 'couvert', 'pluie', 'orage', 'givre', 'brume'].map(c => mv(c, 'calme')), v = ['calme', 'brise', 'soutenu', 'mistral'].map(q => mv('beau', q).vent.force);
+  check('le ciel choisi est celui du vol : pluie, orage, givre, brouillard ; et le vent aussi', t.map(q => q.visibilite).join() === '45000,28000,14000,7000,13000,8000,1200' && t[4].type === 'orage' && t[5].type === 'givre' && t[3].pluie > 0.5 && t[6].base < 100 && v.every((q, i) => !i || q > v[i - 1]), [t, v]);
+  p.libre.ciel = 'nuages'; p.libre.vent = 'soutenu';
+}
 P.prend('vers', 'LFMN'); p.libre.plan.debut = 'vol'; m = mod._libre(p);
 check('en vol : on est déjà en l’air, moteurs en marche', !m.navigation.refus && !m.navigation.depart.piste && isFinite(m.navigation.depart.y) && !m.froid && m.lieu === 'En route vers Nice', [m.lieu, m.navigation.depart]);
 p.libre.plan.debut = 'approche'; m = mod._libre(p); const d = m.navigation.depart, q = B.piste(m.navigation.destination.piste);
@@ -303,6 +308,12 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
     localStorage.setItem('gg-avion-vol', garde); p = neuf(); if (base === 'avec') cas.vol(); else laBase = null; const h = voit('vol refusé, un autre attend, ' + base + ' la base', p, 'libre', { erreur: raison }); laBase = B; localStorage.removeItem('gg-avion-vol');
     if (h.split(raison).length !== 2 || !/data-a="reprend"/.test(h)) muets.push('un autre vol attend, ' + base + ' la base');
   });
+  /* la démonstration, elle, n’a pas besoin de l’Europe : sa raison à elle se lit à côté de sa touche, même si l’Europe manque, se charge ou vient d’échouer */
+  [['manque', ''], ['charge', ''], ['non', 'L’Europe n’a pas pu s’ouvrir.']].forEach(([etat, erreur]) => ['', 'laissé'].forEach(vol => {
+    if (vol) localStorage.setItem('gg-avion-vol', garde);
+    p = neuf(); laBase = null; const h = voit('démonstration refusée ' + etat + ' ' + vol, p, 'libre', { erreur: raison, deDemo: true, europe: { etat, manque: 3.6e6, erreur } }); laBase = B; localStorage.removeItem('gg-avion-vol');
+    if (h.indexOf('role="alert">' + raison + '</p><button type="button" class="az-ligne az-demo"') < 0 || h.split(raison).length !== 2 || erreur && h.indexOf(erreur) < 0) muets.push('démonstration ' + etat + ' ' + vol);
+  }));
   check('un vol qui n’a pas pu partir : la raison se lit une fois, juste au-dessus de la touche, quel que soit le plan du menu', !muets.length, muets);
 }
 { // ce que la page dit est ce qui arrivera
@@ -312,6 +323,11 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
   check('moteurs éteints ou en marche : la page le dit', /moteurs éteints/.test(froid) && !/en marche/.test(froid) && /en marche/.test(chaud) && !/éteints/.test(chaud) && !/éteints|en marche/.test(vol));
   p = neuf({ ciel: 'beau' }); const vents = (mod._html(p, 'libre').match(/data-c="vent"[^>]*>[^<]*/g) || []).map(t => t.replace(/.*>/, ''));
   check('le vent le plus fort s’appelle « Fort » : le mistral ne souffle qu’en Provence', vents.length === 4 && vents[3] === 'Fort', vents);
+}
+{ // les réglages ne promettent pas un vol libre hors ligne tant que la carte de l’Europe manque, et « Tout garder » la compte
+  const la = { su: true, muet: false, manquants: 0, postes: 0, hd: 1.6e7 }, page = (base, hdManquants, manque) => { p = neuf(); laBase = base; const h = voit('hors ligne ' + !!base + ' ' + hdManquants + ' ' + manque, p, 'reglages', Object.assign({ hdManquants, europe: { manque, place: { octets: 0, plafond: 1.5e8 } } }, la)).match(/<div class="az-decor">.*?<\/div>/)[0]; laBase = B; return h; };
+  const t = [page(null, 0, 3.6e6), page(null, 1.6e7, 3.6e6), page(null, 0, -1), page(B, 1.6e7, 0), page(B, 0, 0)]; la.manquants = 1.6e7; const jamais = page(null, 1.6e7, 3.6e6);
+  check('« Tout garder hors ligne » compte la carte de l’Europe ; le vol libre sans réseau n’est promis que quand elle est là', /avant le vol, une seule fois\. Le vol libre demande aussi la carte de l’Europe\..*hors ligne \(36\u00a0Mo\)/.test(jamais) && /demande aussi la carte de l’Europe.*Tout garder hors ligne \(3,6\u00a0Mo\)/.test(t[0]) && /demande aussi la carte de l’Europe.*hors ligne \((19,6|20)\u00a0Mo\)/.test(t[1]) && /demande aussi la carte de l’Europe.*Tout garder hors ligne<\/button>/.test(t[2]) && /hors ligne \(16\u00a0Mo\)/.test(t[3]) && !/l’Europe/.test(t[3]) && /vol libre marchent même sans réseau/.test(t[4]) && !/<button/.test(t[4]) && !t.slice(0, 4).some(h => /même sans réseau/.test(h)), t.concat(jamais));
 }
 { // un téléphone qui ne lit pas les photos les plus fines : c’est dit une fois, là où l’Europe s’obtient et là où elle se range
   const phrase = /Ce téléphone ne lit pas les photos les plus fines/g, ou = flou => { p = neuf(); laBase = null; const h = voit('invitation', p, 'libre', { europe: { etat: 'manque', manque: 3.6e6, flou } }); laBase = B; return [h, voit('place', p, 'reglages', { europe: { flou, place: { octets: 3.5e6, plafond: 1.5e8 } } })].map(t => (t.match(phrase) || []).length).join(); };

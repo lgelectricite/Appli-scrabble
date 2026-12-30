@@ -1,6 +1,6 @@
 /*
  * « Ciel d’Azur » dans le vrai Safari : node tests/safari/avion_europe.js mac|iphone
- * De Nice à Marseille par la grande carte, en temps réel aux moments lourds : le bord de la région, l’entrée en Europe, l’arrivée.
+ * De Nice à Marseille en vol libre, comme le joueur : l’Europe téléchargée depuis le menu, la piste de Nice, la carte en vol, « Y aller », l’arrivée, en temps réel aux moments lourds.
  * La page tient-elle, combien de mémoire (page et puce graphique, comme l’iPhone les compte), quelles erreurs. GG_TOURS : combien de fois (défaut : 2).
  */
 'use strict';
@@ -33,11 +33,13 @@ const SOL = async () => {
 const debout = async () => { if (await W.ev(() => window.__vie) !== 'debout') throw new Error('la page a été rechargée'); };
 async function accueil() {
   await W.va(U);
-  await W.ev(() => { localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { commande: 'doigt', assistance: 'realiste' }, libre: { avion: 'comete', depart: 'nice', heure: 11, ciel: 'beau', vent: 'calme' }, vus: {} })); localStorage.setItem('essai-oreille', '1'); return 1; });
+  await W.ev(() => { localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { commande: 'doigt', assistance: 'realiste' }, libre: { avion: 'comete', heure: 11, ciel: 'beau', vent: 'calme', plan: { de: 'LFMN', noms: { de: 'Nice', vers: '' } } }, vus: {} })); localStorage.setItem('essai-oreille', '1'); return 1; });
   await W.va(U); await W.attends(() => !!(window.GG && GG.sim && GG.sim.charge)); console.log('    toiles ' + await W.ev(P.toilesDeLecture)); await W.guette(); await P.entre(W, 'avion', '[data-a="onglet"][data-v="libre"]', path.join(C, 'accueil.png'));
 }
 async function decolle() {
-  await W.clique('[data-a="onglet"][data-v="libre"]'); await W.attends(() => !!document.querySelector('[data-a="libre"][data-c="avion"]')); await P.attends(500);
+  await W.clique('[data-a="onglet"][data-v="libre"]'); await W.attends(() => !!document.querySelector('[data-a="eu-prend"], [data-a="decoller"]'), 60000); await P.attends(500);
+  if (await W.ev(() => !!document.querySelector('[data-a="eu-prend"]'))) await W.clique('[data-a="eu-prend"]');
+  await W.attends(() => !!document.querySelector('[data-a="decoller"]:not([disabled])'), 120000); await P.attends(500);
   await W.clique('[data-a="decoller"]'); await W.attends(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein')), 60000);
   if (await W.ev(() => !!document.querySelector('[data-a="telecharger"]'))) { await W.clique('[data-a="telecharger"]'); await W.attends(() => !!document.querySelector('[data-a="decoller"]'), 240000); await P.attends(300); await W.clique('[data-a="decoller"]'); }
   await W.attends(() => !!(window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()) || !document.getElementById('sim-plein') && !!document.querySelector('.az-erreur'), 180000);
@@ -51,9 +53,9 @@ async function quitte() { await W.clique('.sim-cmd [data-id="pause"]'); await W.
 
 async function marseille(tour) {
   await decolle(); await vole(6, 'Nice, sur la piste'); await photo('piste-' + tour); (await W.evp(SOL)).forEach(l => console.log('    sol : ' + l)); await droit(2400);
-  await W.ev(() => { const P = GG.sim.test.jeu().P, a = P.a; GG.sim.vol.replacer(a, { x: P.limites.x0 + 4500, y: 2400, z: 6000, cap: 262, vitesse: P.fiche.vitesses.vref * 2, pente: 0, gaz: 0.7, volets: 0, train: false, carburant: a.carburant, assistance: P.assiste ? 'assiste' : 'realiste' }); P.enVol = 1; P.c.train = false; P.c.volets = 0; return 1; });
-  await W.attends(() => !!document.querySelector('.av-choc'), 90000); await P.attends(900); await photo('bord-' + tour, true); mem('au bord, l’Europe prête');
-  await W.clique('.av-choc [data-a="continuer"]'); await W.attends(() => { const j = GG.sim.test.jeu(); return !!(j && j.P.europe); }, 60000); await droit(2400); await vole(25, 'entré en Europe'); await photo('europe-' + tour); (await W.evp(SOL)).filter(l => /Europe/.test(l)).forEach(l => console.log('    sol : ' + l));
+  /* en l’air, à trente kilomètres à l’ouest de Nice, cap sur Marseille */
+  await W.ev(() => { const j = GG.sim.test.jeu(), P = j.P, a = P.a, o = j.m.origine || { x: 0, z: 0 }, n = GG.sim.europe.charge.prete().aeroport('LFMN'); GG.sim.vol.replacer(a, { x: n.x - 30000 - o.x, y: 2400, z: n.z - o.z, cap: 262, vitesse: P.fiche.vitesses.vref * 2, pente: 0, gaz: 0.7, volets: 0, train: false, carburant: a.carburant, assistance: P.assiste ? 'assiste' : 'realiste' }); P.enVol = 1; P.c.train = false; P.c.volets = 0; return 1; });
+  await vole(25, 'en vol, au-dessus de l’Europe'); await photo('europe-' + tour); (await W.evp(SOL)).filter(l => /Europe/.test(l)).forEach(l => console.log('    sol : ' + l));
   await W.clique('.sim-cmd [data-id="carte"]'); await W.attends(() => !!document.querySelector('.av-carte')); await P.attends(700); await W.clique('.av-carte [data-a="moins"]'); await P.attends(1000);
   const v = await W.ev(() => { const c = GG.sim.test.jeu().carte(), a = GG.sim.europe.charge.prete().aeroport('LFML'), v = c.C.vue(), t = document.querySelector('.av-ca-toile'); const x = t.clientWidth / 2 + (a.x - v.x) / v.mpp, y = t.clientHeight / 2 + (a.z - v.z) / v.mpp, r = t.getBoundingClientRect(), couche = r.width > r.height === t.clientWidth > t.clientHeight; return couche ? [r.left + x, r.top + y] : [r.right - y, r.top + x]; });
   await W.doigt(v[0], v[1]); await W.attends(() => !!document.querySelector('.av-carte.fiche'), 15000); await P.attends(600); await photo('marseille-' + tour, true);

@@ -1,6 +1,6 @@
 /*
- * De Nice à Marseille sans se poser : l’Europe de « Ciel d’Azur » dans un vrai navigateur (docs/EUROPE.md, § 5.9). Un vol libre part de la Côte d’Azur et
- * arrive au bord de la région ; l’appli propose de le continuer sur la grande carte : même avion, même endroit, même carburant. On ouvre alors la carte, on
+ * De Nice à Marseille sans se poser : l’Europe de « Ciel d’Azur » dans un vrai navigateur (docs/EUROPE.md, § 5.9). Un vol libre sur le décor de la Côte d’Azur (le menu
+ * n’en propose plus depuis la version 86 : la mission lui est remise telle quelle) arrive au bord de la région ; l’appli propose de le continuer sur la grande carte : même avion, même endroit, même carburant. On ouvre alors la carte, on
  * touche Marseille, « Y aller », et le pilote automatique s’y pose à l’ILS. Le même bord sur un réseau très lent, puis « Passer la croisière » vers Montpellier,
  * et en petit avion, de Courchevel à Lyon ; sans réseau : une alarme, une carte de fin, un demi-tour.
  * En chemin, ce qu’un iPhone réserverait à chaque image (tests/outils/memoire-safari.js).
@@ -29,12 +29,12 @@ async function ouvre(browser, o) {
   await p.route(/open-meteo\.com/, r => r.abort());
   if (o.sansEurope) await p.route(/\/data\/europe\//, r => r.abort());
   await p.goto(URL); await p.waitForSelector('.game-tile[data-g="avion"]');
-  await p.evaluate(q => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { qualite: 'eco', commande: 'doigt', assistance: q.aide }, libre: { avion: q.avion, depart: 'nice', heure: 11, ciel: 'beau', vent: 'calme', ou: q.plan ? 'europe' : 'azur', plan: q.plan || null }, vus: {} })), o);
-  await p.click('.game-tile[data-g="avion"]'); await p.click('[data-a="onglet"][data-v="libre"]');
-  if (o.plan) { await p.waitForSelector('[data-a="eu-prend"], [data-a="decoller"]'); if (await p.locator('[data-a="eu-prend"]').count()) await p.click('[data-a="eu-prend"]'); await p.waitForSelector('[data-a="decoller"]:not([disabled])'); }
-  await p.waitForSelector('[data-a="libre"][data-c="avion"]');
-  J.toiles = await p.evaluate(() => document.querySelectorAll('canvas').length);
-  await p.click('[data-a="decoller"]');
+  await p.evaluate(q => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { qualite: 'eco', commande: 'doigt', assistance: q.aide }, libre: { avion: q.avion, heure: 11, ciel: 'beau', vent: 'calme', plan: q.plan || null }, vus: {} })), o);
+  await p.click('.game-tile[data-g="avion"]'); await p.waitForSelector('[data-a="onglet"][data-v="libre"]');
+  if (o.plan) { await p.click('[data-a="onglet"][data-v="libre"]'); await p.waitForSelector('[data-a="eu-prend"], [data-a="decoller"]'); if (await p.locator('[data-a="eu-prend"]').count()) await p.click('[data-a="eu-prend"]'); await p.waitForSelector('[data-a="decoller"]:not([disabled])'); }
+  J.toiles = await p.evaluate(() => document.querySelectorAll('canvas:not(.azur canvas)').length);          /* les vignettes du menu ne sont pas au jeu */
+  if (o.plan) await p.click('[data-a="decoller"]');
+  else await p.evaluate(avion => GG.byId.avion._decolle({ libre: true, id: 'libre', nom: 'Vol libre', lieu: 'Nice, piste 04 droite', avion, depart: { piste: 'nice-04r', sens: '04R' }, heure: 11, meteo: { nom: 'Grand beau', nuages: 0.2, base: 1800, visibilite: 40000, vent: { de: 120, force: 1, rafales: 0 }, pluie: 0, houle: 0.15 }, incassable: false }), o.avion);
   await p.waitForFunction(() => document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'));
   if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]'); await p.click('[data-a="decoller"]'); }
   await p.waitForFunction(() => window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat());
@@ -127,7 +127,7 @@ async function ouvre(browser, o) {
   check('Marseille : posé, entier, sur sa piste', s.phase === 'vol' && s.auSol && !s.cause && Math.hypot(s.X - m.x, s.Z - m.z) < 3500, s);
   n = await J.memoire(); check('à l’aéroport de Marseille aussi (' + enMo(n) + ')', leger(n), n);
   await J.tape('.sim-cmd [data-id="pause"]'); await p.locator('.av-pause [data-a="quitter"]').click(); await p.waitForFunction(() => !document.getElementById('sim-plein') && !GG.sim.test.etat()); await p.waitForSelector('[data-a="onglet"]'); await attends(400);
-  s = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('#sim-plein, .sim-voile, .sim-panneau, .av-hud, .av-carte').length, vols: (JSON.parse(localStorage.getItem('gg-avion')).carnet || {}).vols }));
+  s = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas:not(.azur canvas)').length, sim: document.querySelectorAll('#sim-plein, .sim-voile, .sim-panneau, .av-hud, .av-carte').length, vols: (JSON.parse(localStorage.getItem('gg-avion')).carnet || {}).vols }));
   check('on quitte : tout est rangé, et le carnet compte un vol de plus, pas deux', !s.sim && s.toiles === J.toiles && s.vols === 4, [J.toiles, s]);          /* trois vols avant celui-ci */
   await J.ctx.close();
 
